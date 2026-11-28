@@ -169,7 +169,7 @@ class Daemon(ApiHost):
         a = self._aim
         if not a:
             return None
-        if time.monotonic() - a["ts"] > 12.0:             # dejó de llegar el seguimiento de la app
+        if time.monotonic() - a["ts"] > 30.0:             # dejó de llegar el seguimiento de la app (la app refresca cada 10 s)
             self._aim = None
             return None
         t = {"t": "app", "name": a["name"], "az": a["az"]}

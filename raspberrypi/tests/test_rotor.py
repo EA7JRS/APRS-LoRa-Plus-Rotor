@@ -175,7 +175,7 @@ class Host(api.ApiHost):
         a = self._aim
         if not a:
             return None
-        if time.monotonic() - a["ts"] > 12.0:
+        if time.monotonic() - a["ts"] > 30.0:
             self._aim = None
             return None
         t = {"t": "app", "name": a["name"], "az": a["az"]}
@@ -231,7 +231,7 @@ class TestApiConfig(unittest.TestCase):
         self.assertNotIn("trk", json.loads(s.handle('{"c":"get"}', h)[0]))
         # Caduca si deja de llegar el seguimiento (TTL)
         s.handle('{"c":"pos","az":80,"name":"W1AW"}', h)
-        h._aim["ts"] -= 20
+        h._aim["ts"] -= 40
         self.assertNotIn("trk", json.loads(s.handle('{"c":"get"}', h)[0]))
 
     def test_update_command(self):
