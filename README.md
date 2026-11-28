@@ -72,6 +72,8 @@ Capturas de la **versión 5.5.1** generadas en el PC con `firmware/test_host/lcd
 | GPS u-blox propio por un conector (NMEA por UART), con filtro de equipo parado y static hold (m8 / m10 / x20) | ✔ | ✔ | ✔ | ✔ | ✔ | — | — | ✔ (Uputronics) |
 | Actualización por la WebUI | placas de 8 MB | ✔ | ✔ | ✔ | ✔ | ✔ | — | ✔ (botón «Actualizar software»; o `git pull` + `install.sh`) |
 
+> **Previsto (futuro):** control directo en la Raspberry Pi — relés / puente H por GPIO (`lgpio`) y realimentación de posición por **ADS1115** (I²C) o **MCP3008** (SPI), como el control directo del ESP32 pero desde el demonio Python (driver `direct`). Aún no implementado; hoy la Pi mueve con `stepper`, `hamlib`/rotctld o la antena Sea Tel.
+
 ## Versión
 
 Todos los repositorios del proyecto llevan **el mismo número de versión**: el rotor es la **5.5.1**, como el tracker APRS LoRa+. Se publican juntos.
