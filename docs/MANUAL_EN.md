@@ -55,7 +55,7 @@ On the **Raspberry Pi** the rotor is run by Hamlib's `rotctld`, so **any rotor H
 | Direct drive | ✔ | ✔ | relays + 1 ADC (or ADS1115) | ✔ | PCF8574 relays (I2C) + 1 ADC (or ADS1115) | ✔ | ✔ | — |
 | Serial gateway | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | any Hamlib model |
 | WiFi (rotctld, JSON, WebUI) | ✔ | ✔ | ✔ (2.4 and 5 GHz) | ✔ | ✔ | ✔ | — | ✔ |
-| BLE for the app (can be turned off in ⚙ > Estación) | ✔ | ✔ | ✔ | ✔ | ✔ | pending | — | ✔ |
+| BLE for the app (can be turned off in ⚙ > Conectividad) | ✔ | ✔ | ✔ | ✔ | ✔ | pending | — | ✔ |
 | Shows the target followed from the app (WebUI and screen) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — | ✔ |
 | Bluetooth SPP (GS-232) for the tracker | ✔ | — | — | — | — | ✔ | — | ✔ |
 | LoRa APRS | external module | external module | — | — | — | SX1262 HAT | SX1262 HAT | KISS TNC |
@@ -208,7 +208,8 @@ At `http://APRS-Rotor.local/` (boards) or `http://IP:8080/` (Raspberry Pi). User
 | **Objetivo en seguimiento** (target being tracked) | (below GPS) when tracking sun / moon / P2P / satellite: name, az/el and distance in the chosen units; a satellite adds max elevation and LOS; or "below the horizon, waiting". It also shows the **target you follow from the Android app** (an APRS station, a CW beacon or the tracker's aim, with a 🎯 and its name): the app labels it in each command and the card clears itself if it stops arriving |
 | **Calibración** (calibration) | point A, point B and offset fix (direct drive) |
 | **CAT** | (with `cat.proto`) frequency, step, modes, A/B, CTCSS tone, S-meter (the same as the screen and the app), PTT and Doppler tracking |
-| **Estación** (station) | (⚙ menu) callsign and fixed coordinates, plus the **Bluetooth (BLE) para la app** (Bluetooth for the app) checkbox: turns the BLE link (`bt.ble`) on or off. Turn it off if another program uses this device's Bluetooth (e.g. Meshtastic on a Raspberry Pi); the app then connects over **Wi-Fi (TCP 4534)** with the IP or the `.local` name |
+| **Estación** (station) | (⚙ menu) callsign and the station's fixed coordinates |
+| **Conectividad** (connectivity) | (⚙ menu) **Bluetooth** — on the Raspberry Pi, **BLE** (`bt.ble`) and **SPP GS-232** (`bt.spp`) checkboxes; on the boards, the Bluetooth mode. **Wi-Fi** — on the boards, mode, SSID, password and NTP; on the Raspberry Pi the OS handles Wi-Fi. **Network** — rotctld and its port, the app's JSON port (4534) and the WebUI port. Turn off BLE if another program uses this device's Bluetooth (e.g. Meshtastic); the app then connects over Wi-Fi with the IP or the `.local` name |
 | **Configuración** (configuration) | the whole file: *Leer* (read), edit, *Guardar y reiniciar* (save and restart); passwords show as `********` and are left unchanged |
 | **Actualizar firmware** (update firmware) | upload a `firmware.bin` |
 | **Acerca de** (about) | version, board and © 2026 Manuel - EA7JRS |
