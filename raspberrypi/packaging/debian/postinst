@@ -1,0 +1,27 @@
+#!/bin/sh
+# Copyright (C) 2026 Manuel - EA7JRS - GPL-3.0-or-later
+set -e
+
+CONF=/etc/aprs-lora-plus-rotor
+
+# Configuracion por defecto la primera vez (no se toca en las actualizaciones)
+if [ ! -d "$CONF" ]; then
+    mkdir -p "$CONF"
+    chmod 700 "$CONF"
+fi
+if [ ! -f "$CONF/config.json" ]; then
+    if PYTHONPATH=/opt/aprs-lora-plus-rotor python3 -m aprs_lora_plus_rotor.main --print-default > "$CONF/config.json.tmp" 2>/dev/null; then
+        mv "$CONF/config.json.tmp" "$CONF/config.json"
+        chmod 600 "$CONF/config.json"
+    else
+        rm -f "$CONF/config.json.tmp"
+    fi
+fi
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl enable aprs-lora-plus-rotor.service >/dev/null 2>&1 || true
+    systemctl restart aprs-lora-plus-rotor.service || true
+fi
+
+exit 0

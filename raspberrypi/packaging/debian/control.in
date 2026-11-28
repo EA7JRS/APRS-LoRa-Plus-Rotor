@@ -1,0 +1,20 @@
+Package: aprs-lora-plus-rotor
+Version: __VERSION__
+Architecture: all
+Maintainer: Manuel - EA7JRS <ea7jrs.manuel@gmail.com>
+Depends: python3 (>= 3.9), libhamlib-utils, python3-dbus-next, bluez
+Recommends: python3-lgpio, python3-smbus, python3-serial, gpsd, gpsd-clients, pps-tools, ntpsec
+Section: hamradio
+Priority: optional
+Installed-Size: __SIZE__
+Homepage: https://github.com/EA7JRS/APRS-LoRa-Plus-Rotor
+Description: APRS LoRa+ Rotor - controlador de rotores (Hamlib rotctld, app y tracker APRS LoRa+)
+ Controlador de rotores compatible con Hamlib para la Raspberry Pi: servidor
+ rotctld, WebUI, enlace con la app Android y el tracker APRS LoRa+ (BLE / WiFi),
+ motores paso a paso con el Waveshare Stepper Motor HAT, antena marina Sea Tel,
+ seguimiento de sol / luna / satelites, radioastronomia (linea H1) y mas.
+ .
+ Tras instalar, el servicio aprs-lora-plus-rotor arranca con una configuracion
+ por defecto en /etc/aprs-lora-plus-rotor/config.json (rotor Dummy de Hamlib:
+ cambialo por el tuyo). Para los HAT (motores paso a paso, GPS Uputronics) y los
+ ajustes de arranque usa el script raspberrypi/install.sh del repositorio.

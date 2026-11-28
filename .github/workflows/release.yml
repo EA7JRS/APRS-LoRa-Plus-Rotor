@@ -81,6 +81,29 @@ jobs:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: gh release upload "$TAG" rotor-${{ matrix.target.env }}.zip --clobber --repo "$GITHUB_REPOSITORY"
 
+    deb:
+        runs-on: ubuntu-latest
+        env:
+            TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: ${{ inputs.ref || env.TAG }}
+            - uses: actions/setup-python@v5
+              with:
+                  python-version: "3.13"
+            - name: La etiqueta coincide con __version__ del demonio
+              run: |
+                  V=$(sed -n 's/^__version__ *= *"\([^"]*\)".*/\1/p' raspberrypi/aprs_lora_plus_rotor/__init__.py)
+                  echo "__version__=$V, etiqueta=$TAG"
+                  test "v$V" = "$TAG" || { echo "::error::La etiqueta $TAG no es v$V"; exit 1; }
+            - name: Construir el paquete Debian (apt)
+              run: raspberrypi/packaging/build-deb.sh "$PWD/dist"
+            - name: Adjuntar a la release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: gh release upload "$TAG" dist/aprs-lora-plus-rotor_*_all.deb --clobber --repo "$GITHUB_REPOSITORY"
+
     site:
         needs: build
         runs-on: ubuntu-latest

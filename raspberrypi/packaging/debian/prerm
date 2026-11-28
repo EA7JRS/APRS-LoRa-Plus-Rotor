@@ -1,0 +1,12 @@
+#!/bin/sh
+# Copyright (C) 2026 Manuel - EA7JRS - GPL-3.0-or-later
+set -e
+
+if [ "$1" = remove ] || [ "$1" = deconfigure ]; then
+    if [ -d /run/systemd/system ]; then
+        systemctl stop aprs-lora-plus-rotor.service || true
+        systemctl disable aprs-lora-plus-rotor.service >/dev/null 2>&1 || true
+    fi
+fi
+
+exit 0

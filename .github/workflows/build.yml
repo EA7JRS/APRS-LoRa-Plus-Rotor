@@ -23,6 +23,10 @@ jobs:
                   python-version: "3.11"
             - name: Pruebas del demonio de la Raspberry Pi
               run: if [ -d raspberrypi/tests ]; then cd raspberrypi && python -m unittest discover -s tests -v; fi
+            - name: El paquete Debian (apt) se construye
+              run: |
+                  raspberrypi/packaging/build-deb.sh "$PWD/dist"
+                  dpkg-deb -I dist/aprs-lora-plus-rotor_*_all.deb
 
     firmware:
         runs-on: ubuntu-latest

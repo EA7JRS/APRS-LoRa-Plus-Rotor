@@ -1,0 +1,14 @@
+#!/bin/sh
+# Copyright (C) 2026 Manuel - EA7JRS - GPL-3.0-or-later
+set -e
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+
+# Al purgar (apt purge) se borra la configuracion; un remove normal la conserva
+if [ "$1" = purge ]; then
+    rm -rf /etc/aprs-lora-plus-rotor
+fi
+
+exit 0
