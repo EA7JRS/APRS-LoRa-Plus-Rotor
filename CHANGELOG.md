@@ -2,6 +2,18 @@
 
 Mismo número de versión en todos los repositorios del proyecto (tracker, rotor, app, gateway).
 
+## 5.5.3
+
+Mismo número que el tracker y la app Android (la 5.5.2 del rotor no se publicó).
+
+- **Pantalla principal como la WebUI de la Raspberry**: Az y El en las esquinas de abajo de la esfera, esfera centrada y más grande, tarjetas **GPS** y **Objetivo** en la columna derecha (apaisadas), botón **◐** auto / claro / oscuro (auto = sol sobre el horizonte) y **⚙** en la cabecera.
+- **Menú ⚙**: **Ajustes** (brillo, paleta App / Rotor, atenuar, Bluetooth BLE / SPP, reiniciar manteniendo pulsado), **Información** (con la fila *Reloj*), **Radio (CAT)**, **Memorias** y **Antena**.
+- **CAT ampliado**: teclado de frecuencia y 15 bandas que recuerdan la última frecuencia y modo, 20 memorias, split, CTCSS (tabla de 50 tonos), filtro con SDRconnect, nivel en dB sobre S9 en todos los motores; **barrido de señal 360°** con diagrama polar (CSV en la microSD), **auto-pico ±10°** con el S-meter y **balizas IBP** de NCDXF / IARU (camino corto o largo). En la pantalla, la WebUI y la Raspberry (`rigtools.py`). Órdenes `catset band / bw`, `mem`, `sweep`, `peak`, `track ibp`.
+- **Reloj RTC PCF85063** en la C5-LCD-3.5 y la AMOLED-2.41: da la hora al arrancar sin red ni GPS y se ajusta con GPS / NTP.
+- **Conectores de las placas con pantalla**: microSD también en la C5 (SPI de la pantalla) y en la AMOLED (SD_MMC); **IMU QMI8658** como inclinómetro (actitud o sensor de elevación `direct.el.sensor` 3); **batería** (AXP2101 en la C5, ADC en la AMOLED) y **SHTC3** (temperatura y humedad de la caja, C5); **CAN NMEA 2000** en solo escucha en la LCD-7 / 7B (rumbo, viento, posición y hora del bus).
+- Las placas **ESP32 de 4 MB** y la **Pico 2 / 2 W** se quedan con lo que tenían: lo nuevo es para las S3 de 16 MB, la C5 y la Raspberry.
+- Todo sin probar en las placas ni con emisoras reales.
+
 ## 5.5.1
 
 - **Objetivo seguido desde la app, en la WebUI y la pantalla**: al seguir desde la app Android una estación APRS, una baliza CW o la puntería del tracker, la app etiqueta ahora cada orden `pos` con el **nombre** del objetivo; la caja lo publica como `trk` de tipo `app` y la tarjeta **Objetivo en seguimiento** (y la línea de estado) lo muestran con un 🎯 y su nombre, igual que el sol/luna/satélite. Se borra solo si deja de llegar (12 s) o con un «ir» suelto, *stop*, *park* o seguimiento del cielo. (App Android a la par.)
