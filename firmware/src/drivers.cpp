@@ -437,6 +437,7 @@ namespace Drv {
         const RC::SignalSweep::Act a = sweepS.tick(now, az, moving, e ? e->state().level : NAN, ta, te);
         if (a == RC::SignalSweep::AIM) { if (r.hasEl()) r.setPos(ta, te); else r.setAz(ta); }
         if (!sweepS.running() && !sweepS.peak()) {
+        #if ROTOR_HAS_SD                                    // gmtime_r trae las divisiones de 64 bits a la IRAM: solo con microSD
             char st[32];
             const time_t t = time(nullptr);
             struct tm g;
@@ -445,6 +446,7 @@ namespace Drv {
             char name[48];
             strftime(name, sizeof name, "sweep-%Y%m%d-%H%M%S.csv", &g);
             SdLog::writeFile(name, sweepS.csv(st));
+        #endif
             logf("barrido: máximo %.1f° (%.1f dB)\n", sweepS.bestAz(), sweepS.bestDb());
         }
     }
