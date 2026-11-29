@@ -88,6 +88,8 @@ namespace Cat {
     void loop() {
         if (!eng) return;
         const uint32_t now = millis();
+        static uint32_t lastNote = 0;
+        if (now - lastNote >= 1000) { lastNote = now; Cfg.rigMem.note(eng->state()); }   // cada banda recuerda su frecuencia y modo
         // Límite de emisión continua (por si se pierde la orden de soltar el PTT)
         if (eng->state().ptt) {
             if (!pttSince) pttSince = now ? now : 1;

@@ -143,6 +143,7 @@ namespace Config {
         ct["proto"] = c.catProto; ct["baud"] = c.catBaud; ct["rx"] = c.catRx; ct["tx"] = c.catTx; ct["civ"] = c.catCiv;
         ct["model"] = c.catModel; ct["pollMs"] = c.catPollMs; ct["ptt"] = c.catPtt; ct["pttMaxS"] = c.catPttMaxS; ct["trackStep"] = c.catTrackStep;
         ct["rigctld"] = c.rigctld; ct["rigctldPort"] = c.rigctldPort; ct["host"] = c.catHost; ct["port"] = c.catPort;
+        c.rigMem.toJson(ct);
         JsonObject wd = d["wind"].to<JsonObject>();
         wd["on"] = c.windOn; wd["park"] = c.windParkMs; wd["resume"] = c.windResumeMs; wd["hold"] = c.windHoldMin;
         wd["anemoPin"] = c.anemoPin; wd["kmhPerHz"] = c.anemoKmhHz; wd["pullup"] = c.anemoPullup;
@@ -347,6 +348,7 @@ namespace Config {
         get(ct, "proto", n.catProto); get(ct, "baud", n.catBaud); get(ct, "rx", n.catRx); get(ct, "tx", n.catTx); get(ct, "civ", n.catCiv);
         getS(ct, "model", n.catModel); get(ct, "pollMs", n.catPollMs); get(ct, "ptt", n.catPtt); get(ct, "pttMaxS", n.catPttMaxS); get(ct, "trackStep", n.catTrackStep);
         get(ct, "rigctld", n.rigctld); get(ct, "rigctldPort", n.rigctldPort); getS(ct, "host", n.catHost); get(ct, "port", n.catPort);
+        n.rigMem.fromJson(ct);
         n.aprs.callsign = RC::Aprs::upper(n.aprs.callsign);
         if (!validate(n, err)) return false;
         c = n;

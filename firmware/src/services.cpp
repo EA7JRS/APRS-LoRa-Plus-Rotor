@@ -162,6 +162,10 @@ void RotorApiHost::saveAttZero(double r, double p, double y) {
     Config::save();
 }
 bool RotorApiHost::skyStart(int target, std::string& err) { return Drv::skyStart(target, err); }
+RC::IbpTarget* RotorApiHost::ibp() { return &Drv::ibp(); }
+RC::RigMemory* RotorApiHost::rigMemory() { return Cat::engine() ? &Cfg.rigMem : nullptr; }
+void RotorApiHost::saveRigMemory() { Cfg.rigMem.dirty = false; Config::save(); }
+RC::SignalSweep* RotorApiHost::sweeper() { return Cat::engine() ? &Drv::sweep() : nullptr; }
 bool RotorApiHost::catPttAllowed() { return Cfg.catPtt && Cat::engine() && !Cat::engine()->receiver(); }
 
 // ---------------------------------------------------------------------------------------------------------------------------

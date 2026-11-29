@@ -1208,6 +1208,176 @@ static void testBox() {
     CHECK(!a.bat && a.usb && !a.charging && a.mv == 0);
 }
 
+static void testRigMem() {
+    CHECK(bandOf(14074000) == bandByName("20m") && bandOf(145800000) == bandByName("2m") && bandOf(12000000) == -1);
+    CHECK(BAND_N == 15 && std::string(BANDS[bandByName("70cm")].mode) == "FM");
+    YaesuEngine y;
+    std::string out;
+    y.tick(0, out); feedS(y, "FA014074000;", 5);
+    y.setMode("PKTUSB");
+    RigMemory m;
+    m.note(y.state());
+    CHECK(m.lastF[bandByName("20m")] == 14074000ULL && m.lastM[bandByName("20m")] == "PKTUSB");
+    // A 2 m (sin nada guardado: la de partida) y vuelta a 20 m (lo último)
+    CHECK(m.gotoBand(bandByName("2m"), y) && y.state().freq == 145500000ULL && y.state().mode == "FM" && m.dirty);
+    y.setFreq(145825000);
+    CHECK(m.gotoBand(bandByName("20m"), y) && y.state().freq == 14074000ULL && y.state().mode == "PKTUSB");
+    CHECK(m.lastF[bandByName("2m")] == 145825000ULL);
+    // Memorias
+    y.setFreq(145800000); y.setMode("FM"); y.setTone(670);
+    CHECK(m.save(-1, "ISS", y.state()) && m.mem.size() == 1 && m.mem[0].name == "ISS" && m.mem[0].tone == 670);
+    y.setFreq(7074000); y.setMode("PKTUSB");
+    CHECK(m.save(-1, "", y.state()) && m.mem[1].name == "7.0740");
+    CHECK(m.recall(0, y) && y.state().freq == 145800000ULL && y.state().mode == "FM");
+    CHECK(!m.recall(5, y) && m.remove(1) && m.mem.size() == 1 && !m.remove(3));
+    for (int i = 0; i < 30; i++) m.save(-1, "x", y.state());
+    CHECK(m.mem.size() == RigMemory::MAX);
+    // Configuración: ida y vuelta
+    JsonDocument d;
+    m.toJson(d.to<JsonObject>());
+    RigMemory n;
+    n.fromJson(d.as<JsonVariantConst>());
+    CHECK(n.mem.size() == RigMemory::MAX && n.mem[0].name == "ISS" && n.mem[0].tone == 670 && n.lastF[bandByName("20m")] == 14074000ULL && n.lastM[bandByName("2m")] == "FM");
+    JsonDocument bad;
+    deserializeJson(bad, "{\"bands\":{\"20m\":[7074000,\"USB\"]},\"mem\":[{\"n\":\"a\",\"f\":-5},{\"f\":1e12},{\"f\":432100000,\"t\":300}]}");
+    RigMemory b; b.fromJson(bad.as<JsonVariantConst>());
+    CHECK(b.lastF[bandByName("20m")] == 0 && b.mem.size() == 1 && b.mem[0].tone == 0 && b.mem[0].name == "432.1000");
+}
+
+static void testSweep() {
+    SignalSweep sw;
+    std::string e;
+    CHECK(!sw.start(0, 355, 0.1, 0, false, 0, e) && e == "step 0.5-45");
+    CHECK(!sw.start(10, 5, 5, 0, false, 0, e));
+    CHECK(sw.start(0, 40, 10, 0, false, 0, e) && sw.count() == 5);
+    // Antena simulada: máximo en 23° (parábola de -5 dB a ±10°)
+    auto level = [](double az) { const double d = az - 23; return -0.05 * d * d + 10; };
+    double cur = 300, az = 0, el = 0;
+    uint32_t t = 0;
+    int aims = 0;
+    SignalSweep::Act a = SignalSweep::NONE;
+    while (t < 200000 && (a = sw.tick(t, cur, false, level(cur), az, el)) != SignalSweep::DONE) {
+        if (a == SignalSweep::AIM) { aims++; cur = az; }        // el rotor llega de golpe
+        t += 50;
+    }
+    CHECK(a == SignalSweep::DONE && aims == 5 && sw.done() && !sw.running());
+    NEAR(sw.bestAz(), 23, 0.01); NEAR(sw.bestDb(), 10, 0.01);
+    CHECK(fabs(sw.points()[2].db - level(20)) < 1e-9 && sw.csv("T").find("T,20.0,9.6") != std::string::npos);
+    // Auto-pico: ±6 en pasos de 2 alrededor de 20 y termina apuntando al máximo
+    CHECK(sw.start(14, 26, 2, 5, true, 0, e) && sw.count() == 7 && sw.peak());
+    t = 0; cur = 20; aims = 0;
+    double last = NAN;
+    while (t < 200000) {
+        a = sw.tick(t, cur, false, level(cur), az, el);
+        if (a == SignalSweep::AIM) { aims++; cur = az; last = az; if (!sw.running()) break; }
+        if (a == SignalSweep::DONE) break;
+        t += 50;
+    }
+    CHECK(aims == 8 && !sw.running() && sw.done()); NEAR(last, 23, 0.01); NEAR(el, 5, 0);
+    // Punto al que no llega (timeout) y sin S-meter: sin lectura
+    sw.timeoutMs = 1000;
+    CHECK(sw.start(100, 110, 5, 0, false, 0, e));
+    t = 0; cur = 0;
+    while ((a = sw.tick(t, cur, true, NAN, az, el)) != SignalSweep::DONE && t < 60000) t += 50;
+    CHECK(a == SignalSweep::DONE && std::isnan(sw.points()[1].db) && std::isnan(sw.bestAz()));
+    // Por 0°: 350 -> 10 llega a 0 desde 360
+    CHECK(sw.start(350, 370, 10, 0, false, 0, e));
+    CHECK(sw.tick(0, 0, false, 1, az, el) == SignalSweep::AIM); NEAR(az, 350, 0);
+    sw.tick(50, 350, false, 1, az, el); sw.tick(900, 350, false, 1, az, el); sw.tick(2500, 350, false, 1, az, el);
+    CHECK(sw.tick(2550, 350, false, 1, az, el) == SignalSweep::AIM); NEAR(az, 0, 0);
+    sw.stop(); CHECK(!sw.running());
+}
+
+static void testIbp() {
+    using namespace Ibp;
+    CHECK(Ibp::bandOf(14100000) == 0 && Ibp::bandOf(28201500) == 4 && Ibp::bandOf(14110000) == -1);
+    // 00:00:00 UTC: 4U1UN en 14.100, YV5B en 18.110 (empezó un hueco antes), OA4B en 21.150...
+    const int64_t mid = 1795910400;                                    // 2026-11-29 00:00:00 UTC
+    CHECK(slot(mid) == 0 && onAir(0, mid) == 0 && onAir(1, mid) == 17 && onAir(2, mid) == 16 && onAir(4, mid) == 14);
+    CHECK(onAir(0, mid + 10) == 1 && onAir(0, mid + 179) == 17 && onAir(0, mid + 180) == 0 && secondsLeft(mid + 3) == 7);
+    // 4U1UN pasa por 18.110 en el hueco 1 (el de VE8AT en 14.100)
+    CHECK(onAir(1, mid + 10) == 0 && onAir(0, mid + 10) == 1);
+    double lat, lon;
+    CHECK(locator("IM76hr", lat, lon)); NEAR(lat, 36.7292, 0.001); NEAR(lon, -5.375, 0.001);
+    CHECK(!locator("ZZ99", lat, lon) && !locator("IM7", lat, lon));
+    // De Jerez (IM76) a Nueva York: ~295° y ~5700 km; camino largo +180
+    double az, km; int b;
+    CHECK(aim(0, mid, 36.69, -6.13, false, az, km, b) && b == 0); NEAR(az, 295.5, 1.5); NEAR(km, 5770, 60);
+    double az2, km2;
+    CHECK(aim(0, mid, 36.69, -6.13, true, az2, km2, b)); NEAR(fmod(az2 - az + 360, 360), 180, 1e-9); NEAR(km2, 40030 - km, 1e-6);
+    // Objetivo de SkyRotor: sigue la baliza mientras la emisora está en 14.100
+    YaesuEngine y; std::string out; y.tick(0, out); feedS(y, "FA014100000;", 5);
+    IbpTarget t; t.rig = &y;
+    FakeRotor r; SkyRotor sk; sk.attach(&r); sk.ext = &t;
+    CHECK(sk.start(SKY_IBP, 36.69, -6.13, true, mid + 12, 10000) && sk.tracking());
+    NEAR(r.az, sk.az(), 1e-9); CHECK(t.beacon == 1);                    // VE8AT
+    JsonDocument d; t.info(d.to<JsonObject>());
+    CHECK(d["n"] == "VE8AT" && d["band"] == "20m" && d["left"] == 8);
+    y.setFreq(7074000);                                                 // fuera: espera sin mover
+    r.az = 0; sk.tick(mid + 30, 30000); NEAR(r.az, 0, 0);
+    CHECK(skyParse("ibp") == SKY_IBP && std::string(skyName(SKY_IBP)) == "ibp");
+}
+
+struct CatHost2 : CatHost {
+    RigMemory mem;
+    SignalSweep sw;
+    IbpTarget ib;
+    SkyRotor sk;
+    int saves = 0;
+    CatHost2() { sk.attach(&r); sk.ext = &ib; ib.rig = &y; }
+    Rotor& rotor() override { return sk; }
+    SkyRotor* sky() override { return &sk; }
+    RigMemory* rigMemory() override { return &mem; }
+    void saveRigMemory() override { saves++; mem.dirty = false; }
+    SignalSweep* sweeper() override { return &sw; }
+    IbpTarget* ibp() override { return &ib; }
+    const char* pin() override { return ""; }
+    bool skyStart(int target, std::string& e) override {
+        if (!sk.start(target, 36.69, -6.13, true, 1795910412, 5000)) { e = "no"; return false; }
+        return true;
+    }
+};
+
+static void testCatApi2() {
+    CatHost2 h;
+    ApiSession s;
+    std::vector<std::string> o;
+    std::string out;
+    h.y.tick(0, out); feedS(h.y, "FA014074000;", 5); feedS(h.y, "SM0120;", 6);
+    o.clear(); s.handle("{\"c\":\"cat\"}", h, o);
+    CHECK(o[0].find("\"band\":\"20m\"") != std::string::npos && o[0].find("\"lv\":0") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"catset\",\"band\":\"2m\"}", h, o);
+    CHECK(o[0].find("ok") != std::string::npos && h.y.state().freq == 145500000ULL && h.saves == 1);
+    o.clear(); s.handle("{\"c\":\"catset\",\"band\":\"3m\"}", h, o); CHECK(o[0].find("band") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"catset\",\"bw\":2400}", h, o); CHECK(o[0].find("rejected") != std::string::npos);   // Yaesu: no
+    o.clear(); s.handle("{\"c\":\"mem\",\"op\":\"save\",\"n\":\"Repe\"}", h, o);
+    CHECK(o[0].find("\"e\":\"mem\"") != std::string::npos && o[0].find("\"n\":\"Repe\"") != std::string::npos && h.saves == 2);
+    h.y.setFreq(7100000);
+    o.clear(); s.handle("{\"c\":\"mem\",\"op\":\"go\",\"i\":0}", h, o); CHECK(h.y.state().freq == 145500000ULL);
+    o.clear(); s.handle("{\"c\":\"mem\",\"op\":\"go\",\"i\":4}", h, o); CHECK(o[0].find("err") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"mem\"}", h, o); CHECK(o[0].find("\"bands\":[\"160m\"") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"mem\",\"op\":\"del\",\"i\":0}", h, o); CHECK(h.mem.mem.empty());
+    // Barrido y auto-pico
+    o.clear(); s.handle("{\"c\":\"sweep\",\"on\":true,\"from\":0,\"to\":90,\"step\":10}", h, o);
+    CHECK(o[0].find("ok") != std::string::npos && h.sw.running() && h.sw.count() == 10);
+    o.clear(); s.handle("{\"c\":\"get\"}", h, o); CHECK(o[0].find("\"sweep\":{\"run\":true") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"sweep\",\"on\":false}", h, o); CHECK(!h.sw.running() && h.r.stopped);
+    o.clear(); s.handle("{\"c\":\"sweep\"}", h, o); CHECK(o[0].find("\"pts\":[[0,null]") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"peak\",\"on\":true,\"span\":100}", h, o); CHECK(o[0].find("span 1-90") != std::string::npos);
+    h.r.az = 100;
+    o.clear(); s.handle("{\"c\":\"peak\",\"on\":true}", h, o);
+    CHECK(o[0].find("ok") != std::string::npos && h.sw.peak() && h.sw.points().front().az == 90 && h.sw.count() == 11);
+    o.clear(); s.handle("{\"c\":\"get\"}", h, o); CHECK(o[0].find("\"peak\":{\"running\":true") != std::string::npos);
+    // IBP
+    feedS(h.y, "FA014100000;", 10);
+    o.clear(); s.handle("{\"c\":\"track\",\"t\":\"ibp\",\"lp\":true}", h, o);
+    CHECK(o[0].find("ok") != std::string::npos && h.ib.longPath && h.sk.tracking());
+    o.clear(); s.handle("{\"c\":\"get\"}", h, o);
+    CHECK(o[0].find("\"t\":\"ibp\"") != std::string::npos && o[0].find("\"n\":\"VE8AT\"") != std::string::npos && o[0].find("\"lp\":true") != std::string::npos);
+    FakeHost nh; ApiSession s2; s2.authed = true;
+    o.clear(); s2.handle("{\"c\":\"mem\"}", nh, o); CHECK(o[0].find("no cat") != std::string::npos);
+}
+
 int main() {
     testRotctld();
     testGs232();
@@ -1241,6 +1411,10 @@ int main() {
     testMoveLog();
     testRtc();
     testBox();
+    testRigMem();
+    testSweep();
+    testIbp();
+    testCatApi2();
     printf("%d comprobaciones, %d fallos\n", checks, fails);
     return fails ? 1 : 0;
 }

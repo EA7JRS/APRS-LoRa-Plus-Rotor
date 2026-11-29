@@ -24,6 +24,7 @@
 #include "rc_control.h"
 #include "rc_aprs.h"
 #include "rc_cat.h"
+#include "rc_rigmem.h"
 #include "board.h"
 
 #define ROTOR_VERSION "5.5.1"            // el mismo numero que el tracker APRS LoRa+ (todos los repositorios del proyecto van a la par)
@@ -116,6 +117,7 @@ struct RotorConfig {
     std::string catModel;                   // nombre que se muestra ("IC-9700")
     int         catPollMs = 120;
     bool        catPtt = false;             // permitir PTT desde la red, la app y la pantalla
+    RC::RigMemory rigMem;                   // cat.bands (última frecuencia y modo de cada banda) y cat.mem (memorias)
     int         catPttMaxS = 180;           // limite de emision continua: pasado este tiempo se suelta el PTT
     int         catTrackStep = 50;          // Hz: cambio minimo para resintonizar con el Doppler
     bool        rigctld = true;             // servidor rigctld (Hamlib NET rigctl) si hay CAT

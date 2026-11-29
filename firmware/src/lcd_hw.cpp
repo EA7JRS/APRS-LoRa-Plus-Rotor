@@ -434,8 +434,11 @@ namespace LcdHw {
         const RC::SkyRotor& sk = Drv::sky();
         if (sk.tracking()) {
             char t[64];
-            const char* who = sk.target() == RC::SKY_SUN ? "Sol" : "Luna";
-            if (sk.below()) snprintf(t, sizeof t, "%s bajo el horizonte (%.0f°): esperando", who, sk.el());
+            const bool ibp = sk.target() == RC::SKY_IBP;
+            const char* who = ibp ? Drv::ibp().label() : sk.target() == RC::SKY_SUN ? "Sol" : "Luna";
+            if (ibp && Drv::ibp().beacon < 0) snprintf(t, sizeof t, "IBP: sintoniza 14.100-28.200");
+            else if (ibp) snprintf(t, sizeof t, "Baliza %s %s · %.0f° · %.0f km · %d s", who, RC::Ibp::BEACONS[Drv::ibp().beacon].where, sk.az(), Drv::ibp().km, Drv::ibp().left);
+            else if (sk.below()) snprintf(t, sizeof t, "%s bajo el horizonte (%.0f°): esperando", who, sk.el());
             else snprintf(t, sizeof t, "Siguiendo %s %.1f° / %.1f°", sk.target() == RC::SKY_SUN ? "el sol" : "la luna", sk.az(), sk.el());
             for (char* p = t; *p; p++) if (*p == '.') *p = ',';
             st.sky = t;

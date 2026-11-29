@@ -14,15 +14,26 @@
 #include "rc_common.h"
 #include "rc_heading.h"
 #include "astro.h"
+#include <ArduinoJson.h>
 
 namespace RC {
-    enum SkyTarget : uint8_t { SKY_OFF = 0, SKY_SUN = 1, SKY_MOON = 2 };
+    enum SkyTarget : uint8_t { SKY_OFF = 0, SKY_SUN = 1, SKY_MOON = 2, SKY_IBP = 3 };
 
-    inline const char* skyName(int t) { return t == SKY_SUN ? "sun" : t == SKY_MOON ? "moon" : "off"; }
+    inline const char* skyName(int t) { return t == SKY_SUN ? "sun" : t == SKY_MOON ? "moon" : t == SKY_IBP ? "ibp" : "off"; }
+
+    // Objetivo calculado fuera (balizas IBP...): posición, datos para el evento y nombre corto para la pantalla
+    class SkyExt {
+    public:
+        virtual ~SkyExt() {}
+        virtual bool position(int target, int64_t unixS, double lat, double lon, double& az, double& el) = 0;
+        virtual void info(JsonObject t) const { (void)t; }
+        virtual const char* label() const { return ""; }
+    };
     inline int skyParse(const char* s) {
         if (!s) return -1;
         if (!strcmp(s, "sun")) return SKY_SUN;
         if (!strcmp(s, "moon")) return SKY_MOON;
+        if (!strcmp(s, "ibp")) return SKY_IBP;
         if (!strcmp(s, "off")) return SKY_OFF;
         return -1;
     }
@@ -45,13 +56,14 @@ namespace RC {
         double   lowEl = 0.0;                   // por debajo de esta elevacion: espera
         bool     refraction = true;
         uint32_t periodMs = 2000;
+        SkyExt*  ext = nullptr;                 // objetivos de fuera (SKY_IBP)
 
         void attach(Rotor* r) { r_ = r; }
 
         // Empieza a seguir (false sin posicion de la estacion o sin hora); off con SKY_OFF
         bool start(int target, double lat, double lon, bool havePos, int64_t unixS, uint32_t nowMs) {
             if (target == SKY_OFF) { stopTracking(); return true; }
-            if (!havePos || unixS < 1704067200 || (target != SKY_SUN && target != SKY_MOON)) return false;
+            if (!havePos || unixS < 1704067200 || (target != SKY_SUN && target != SKY_MOON && !(target == SKY_IBP && ext))) return false;
             target_ = target; lat_ = lat; lon_ = lon;
             lastMs_ = nowMs - periodMs; aimed_ = false;
             tick(unixS, nowMs);
@@ -65,7 +77,9 @@ namespace RC {
             if (target_ == SKY_OFF || !r_ || nowMs - lastMs_ < periodMs) return;
             lastMs_ = nowMs;
             double az, el;
-            if (!skyPosition(target_, lat_, lon_, unixS, refraction, az, el)) return;
+            const bool got = (target_ == SKY_SUN || target_ == SKY_MOON) ? skyPosition(target_, lat_, lon_, unixS, refraction, az, el)
+                                                                        : (ext && ext->position(target_, unixS, lat_, lon_, az, el));
+            if (!got) return;
             az_ = az; el_ = el;
             below_ = el < lowEl;
             if (below_) return;

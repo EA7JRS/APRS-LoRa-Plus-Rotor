@@ -21,12 +21,16 @@
 // Lo implementa igual el demonio de la Raspberry Pi (raspberrypi/aprs_lora_plus_rotor/api.py) para que la app hable con todos igual.
 #include <ArduinoJson.h>
 #include <vector>
+#include <time.h>
 #include "rc_common.h"
 #include "rc_rotctld.h"
 #include "rc_cat.h"
 #include "rc_wind.h"
 #include "rc_sky.h"
 #include "rc_attitude.h"
+#include "rc_rigmem.h"
+#include "rc_sweep.h"
+#include "rc_ibp.h"
 #include "wind.h"          // plotter_core: beaufort()
 
 namespace RC {
@@ -59,6 +63,10 @@ namespace RC {
         virtual void        saveAttZero(double r, double p, double y) { (void)r; (void)p; (void)y; }   // guarda la tara en la configuracion
         // Empieza a seguir (SKY_SUN / SKY_MOON) o para (SKY_OFF); el anfitrion pone la posicion de la estacion y la hora
         virtual bool        skyStart(int target, std::string& err) { (void)target; err = "no sky"; return false; }
+        virtual IbpTarget*  ibp() { return nullptr; }                       // objetivo «ibp» (balizas del NCDXF con la frecuencia del CAT)
+        virtual RigMemory*  rigMemory() { return nullptr; }                 // bandas y memorias de la emisora
+        virtual void        saveRigMemory() {}                              // guarda bandas y memorias en la configuración
+        virtual SignalSweep* sweeper() { return nullptr; }                  // barrido de señal / auto-pico con el S-meter
     };
 
     class ApiSession {
@@ -156,6 +164,14 @@ namespace RC {
                 if (in["txf"].is<double>()) { const double f = in["txf"].as<double>(); good &= f > 0 && f < 1e11 && g->setTxFreq((uint64_t)llround(f)); }
                 if (in["split"].is<bool>()) good &= g->setSplit(in["split"].as<bool>());
                 if (in["tone"].is<double>()) { const double t = in["tone"].as<double>(); good &= t >= 0 && t <= 260 && g->setTone((int)lround(t * 10)); }
+                if (in["bw"].is<int>()) { const int bw = in["bw"].as<int>(); good &= bw >= 100 && bw <= 500000 && g->setBandwidth(bw); }
+                if (in["band"].is<const char*>()) {             // banda de aficionado: lo último que hubo en ella
+                    RigMemory* m = h.rigMemory();
+                    const int b = bandByName(in["band"].as<const char*>());
+                    if (!m || b < 0) { err(out, c, "band"); return; }
+                    good &= m->gotoBand(b, *g);
+                    h.saveRigMemory();
+                }
                 if (in["vfo"].is<const char*>()) {
                     const std::string v = in["vfo"].as<const char*>();
                     good &= v == "swap" ? g->toggleVfo() : g->setVfo(v == "B" ? 'B' : 'A');
@@ -166,6 +182,54 @@ namespace RC {
                     good &= g->setPtt(on);
                 }
                 if (good) ok(out, c); else err(out, c, "rejected");
+                return;
+            }
+            if (c == "mem") {                                   // memorias: {"op":"save","i":n,"n":nombre} / "go" / "del"; sin op, la lista
+                Rig* g = h.rig();
+                RigMemory* m = h.rigMemory();
+                if (!g || !m) { err(out, c, "no cat"); return; }
+                const std::string op = in["op"] | "";
+                const int i = in["i"] | -1;
+                bool good = true;
+                if (op == "save") good = m->save(i, in["n"] | "", g->state());
+                else if (op == "go") good = m->recall(i, *g);
+                else if (op == "del") good = m->remove(i);
+                else if (!op.empty()) { err(out, c, "op"); return; }
+                if (!good) { err(out, c, op == "save" && m->mem.size() >= RigMemory::MAX ? "full" : "i"); return; }
+                if (m->dirty) h.saveRigMemory();
+                JsonDocument d;
+                m->listJson(d.to<JsonObject>(), &g->state());
+                d["e"] = "mem";
+                out.push_back(dump(d));
+                return;
+            }
+            if (c == "sweep" || c == "peak") {                  // barrido de señal / auto-pico con el S-meter del CAT
+                SignalSweep* sw = h.sweeper();
+                Rig* g = h.rig();
+                if (!sw || !g) { err(out, c, c == "peak" ? "no probe (configura el CAT)" : "no cat"); return; }
+                if (in["on"].is<bool>() && !in["on"].as<bool>()) { sw->stop(); r.stop(); ok(out, c); return; }
+                if (in["on"].is<bool>()) {
+                    std::string e;
+                    double az, el;
+                    r.getPos(az, el);
+                    if (!r.hasEl()) el = 0;
+                    bool started;
+                    if (c == "peak") {
+                        const double span = in["span"] | 10.0, step = in["step"] | 2.0;
+                        started = span >= 1 && span <= 90 && sw->start(az - span, az + span, step, el, true, h.nowMs(), e);
+                        if (e.empty() && !started) e = "span 1-90";
+                    } else {
+                        started = sw->start(in["from"] | 0.0, in["to"] | 355.0, in["step"] | 5.0, in["el"] | el, false, h.nowMs(), e);
+                    }
+                    if (!started) { err(out, c, e.c_str()); return; }
+                    if (SkyRotor* sk = h.sky()) sk->stopTracking();
+                    ok(out, c);
+                    return;
+                }
+                JsonDocument d;                                  // sin «on»: el último resultado
+                d["e"] = "sweep";
+                sweepJson(sw, d.as<JsonObject>(), true);
+                out.push_back(dump(d));
                 return;
             }
             if (c == "cattrack") {
@@ -195,6 +259,11 @@ namespace RC {
             if (c == "track") {                                 // {"c":"track","t":"sun"|"moon"|"off"}
                 const int t = skyParse(in["t"] | "");
                 if (t < 0) { err(out, c, "t"); return; }
+                if (t == SKY_IBP) {
+                    IbpTarget* ib = h.ibp();
+                    if (!ib || !h.rig()) { err(out, c, "no cat"); return; }
+                    ib->longPath = in["lp"] | false;
+                }
                 std::string e;
                 if (h.skyStart(t, e)) ok(out, c); else err(out, c, e.c_str());
                 return;
@@ -231,7 +300,35 @@ namespace RC {
             windInfo(h, d);
             skyInfo(h, d);
             attInfo(h, d);
+            if (SignalSweep* sw = h.sweeper(); sw && (sw->running() || sw->done())) {
+                // barrido: "sweep":{"run","i","n","az","best","db","peak"}; auto-pico como la Pi: "peak":{"running","n","done","daz","del"}
+                if (sw->peak()) {
+                    JsonObject p = d["peak"].to<JsonObject>();
+                    p["running"] = sw->running(); p["n"] = sw->index() + (sw->done() ? 1 : 0); p["done"] = sw->done();
+                    if (sw->done()) {
+                        const auto& pts = sw->points();
+                        const double c = (pts.front().az + pts.back().az) / 2;
+                        if (!std::isnan(sw->bestAz())) { p["daz"] = round1(sw->bestAz() - c); p["del"] = 0; }
+                        else p["err"] = "sin S-meter";
+                    }
+                } else sweepJson(sw, d["sweep"].to<JsonObject>(), false);
+            }
             return dump(d);
+        }
+
+        static void sweepJson(SignalSweep* sw, JsonObject o, bool points) {
+            o["run"] = sw->running();
+            o["i"] = sw->index();
+            o["n"] = sw->count();
+            if (sw->running()) o["az"] = round1(sw->target());
+            if (sw->done() && !std::isnan(sw->bestAz())) { o["best"] = round1(sw->bestAz()); o["db"] = round1(sw->bestDb()); }
+            if (!points) return;
+            JsonArray a = o["pts"].to<JsonArray>();
+            for (const SignalSweep::Pt& p : sw->points()) {
+                JsonArray x = a.add<JsonArray>();
+                x.add(round1(p.az));
+                if (std::isnan(p.db)) x.add(nullptr); else x.add(round1(p.db));
+            }
         }
 
         // "att":{"on":proteccion activa,"r":escora,"p":cabeceo,"y":giro del mastil,"age":s,"old":dato viejo}; sin dato ni activa, nada
@@ -279,6 +376,7 @@ namespace RC {
             t["az"] = round1(s->az());
             t["el"] = round1(s->el());
             t["below"] = s->below();
+            if (s->target() == SKY_IBP && s->ext) s->ext->info(t);
         }
 
         // Estado de la emisora: {"e":"cat","l":enlace,"f":Hz,"m":modo,"tf":Hz,"sp":split,"v":"A","ptt":..,"sm":0-15,"tn":CTCSS Hz,"pa":ptt permitido,
@@ -298,7 +396,11 @@ namespace RC {
             d["v"] = std::string(1, s.vfo);
             d["ptt"] = s.ptt;
             d["sm"] = s.smeter;
+            if (!std::isnan(s.level)) d["lv"] = round1(s.level);
+            if (s.bw > 0) d["bw"] = s.bw;
             if (s.tone > 0) d["tn"] = s.tone / 10.0;
+            { const int b = bandOf(s.freq); if (b >= 0) d["band"] = BANDS[b].name; }
+            { const int b = Ibp::bandOf(s.freq); if (b >= 0) d["ibp"] = Ibp::BEACONS[Ibp::onAir(b, (int64_t)time(nullptr))].call; }
             d["pa"] = h.catPttAllowed();
             if (CatTracker* t = h.catTracker()) {
                 JsonObject tr = d["tr"].to<JsonObject>();

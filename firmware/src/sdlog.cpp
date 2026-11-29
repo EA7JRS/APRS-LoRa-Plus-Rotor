@@ -232,6 +232,16 @@ namespace SdLog {
         h += String("</ul><p>") + String((unsigned long)freeMB) + " MB libres</p>";
     }
 
+    bool writeFile(const char* name, const std::string& data) {
+        if (!mounted) return false;
+        File f = CARD.open(String(DIR) + "/" + name, FILE_WRITE);
+        if (!f) return false;
+        const size_t n = f.write((const uint8_t*)data.data(), data.size());
+        f.close();
+        updateFree();
+        return n == data.size();
+    }
+
     bool webOpen(const String& name, fs::File& f) {
         if (!mounted || name.indexOf('/') >= 0 || name.indexOf("..") >= 0 || !name.endsWith(".csv")) return false;
         flush();
@@ -244,5 +254,6 @@ namespace SdLog {
     bool ok() { return false; }
     std::string summary() { return ""; }
     void info(JsonObject o) { o["on"] = false; }
+    bool writeFile(const char*, const std::string&) { return false; }
 #endif
 }

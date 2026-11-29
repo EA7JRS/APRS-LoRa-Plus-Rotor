@@ -15,6 +15,8 @@
 #include "rc_rotctl_client.h"
 #include "rc_halfduplex.h"
 #include "box.h"
+#include "cat.h"
+#include "sdlog.h"
 #include <time.h>
 #if ROTOR_HAS_WIFI
     #include <WiFi.h>
@@ -418,6 +420,34 @@ namespace Drv {
     RC::WindGuard& wind() { return windG; }
     RC::HeadingRotor& heading() { return headR; }
     RC::AttitudeRotor& attitude() { return attR; }
+    static RC::IbpTarget   ibpT;
+    static RC::SignalSweep sweepS;
+    RC::IbpTarget& ibp() { return ibpT; }
+    RC::SignalSweep& sweep() { return sweepS; }
+
+    // Barrido de señal / auto-pico: mueve el rotor punto a punto y lee el S-meter del CAT; al acabar, CSV en la microSD
+    static void sweepLoop(uint32_t now) {
+        if (!sweepS.running()) return;
+        RC::CatEngine* e = Cat::engine();
+        RC::Rotor& r = rotor();
+        double az, el;
+        r.getPos(az, el);
+        const bool moving = (r.status() & (RC::ST_MOVING | RC::ST_BUSY)) != 0;
+        double ta, te;
+        const RC::SignalSweep::Act a = sweepS.tick(now, az, moving, e ? e->state().level : NAN, ta, te);
+        if (a == RC::SignalSweep::AIM) { if (r.hasEl()) r.setPos(ta, te); else r.setAz(ta); }
+        if (!sweepS.running() && !sweepS.peak()) {
+            char st[32];
+            const time_t t = time(nullptr);
+            struct tm g;
+            gmtime_r(&t, &g);
+            strftime(st, sizeof st, "%Y-%m-%dT%H:%M:%SZ", &g);
+            char name[48];
+            strftime(name, sizeof name, "sweep-%Y%m%d-%H%M%S.csv", &g);
+            SdLog::writeFile(name, sweepS.csv(st));
+            logf("barrido: máximo %.1f° (%.1f dB)\n", sweepS.bestAz(), sweepS.bestDb());
+        }
+    }
     RC::SkyRotor& sky() { return skyR; }
 
     bool skyStart(int target, std::string& err) {
@@ -527,6 +557,7 @@ namespace Drv {
             if (Lan::position(la, lo)) skyR.setStation(la, lo);
             skyR.tick((int64_t)time(nullptr), millis());
         }
+        sweepLoop(millis());
         if (Cfg.driver == 1) { serial.poll(); return; }
         if (Cfg.driver == 2) {
         #if ROTOR_HAS_WIFI
@@ -546,7 +577,11 @@ namespace Drv {
         outPin(Cfg.brakePin, direct.az.out().brakeRelease || (Cfg.elEnabled && direct.el.out().brakeRelease));
     }
 
-    RC::Rotor& rotor() { windR.attach(&realRotor()); attR.attach(&windR); headR.attach(&attR); skyR.attach(&headR); return skyR; }
+    RC::Rotor& rotor() {
+        windR.attach(&realRotor()); attR.attach(&windR); headR.attach(&attR); skyR.attach(&headR);
+        skyR.ext = &ibpT; ibpT.rig = Cat::engine();
+        return skyR;
+    }
 
     const char* name() {
         if (Cfg.driver == 1) return RC::serialProtoName(Cfg.serProto);

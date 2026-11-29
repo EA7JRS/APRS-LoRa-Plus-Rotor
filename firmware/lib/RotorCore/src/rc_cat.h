@@ -63,6 +63,8 @@ namespace RC {
         bool        split = false;
         int         smeter = -1;            // 0-15: S0..S9 = 0..9, S9+10..+60 = 10..15; -1 sin dato
         int         tone = 0;               // CTCSS de emisión en décimas de Hz (670 = 67,0 Hz); 0 = apagado
+        double      level = NAN;            // nivel en dB sobre S9 (más fino que smeter: barrido y auto-pico); NaN sin dato
+        int         bw = 0;                 // ancho del filtro en Hz (solo si la emisora lo dice); 0 = no se sabe
     };
 
     // Tonos CTCSS en décimas de Hz: la lista de 50 de Yaesu (orden CN) y la de 42 de Kenwood (orden TN)
@@ -77,6 +79,9 @@ namespace RC {
     // dB sobre S9 como el nivel STRENGTH de Hamlib (S9 = 0, S0 = -54)
     inline int smeterDb(int s) { return s < 0 ? -54 : (s <= 9 ? (s - 9) * 6 : (s - 9) * 10); }
     inline int smeterFrom255(int v) { if (v < 0) return -1; if (v <= 120) return (v * 9 + 60) / 120; const int s = 9 + ((v - 120) * 6 + 60) / 121; return s > 15 ? 15 : s; }
+    // Nivel en dB sobre S9 de las escalas 0-255 (Icom / Yaesu: S9 = 120, S9+60 = 241) y 0-30 (Kenwood: S9 = 15, +60 = 30)
+    inline double levelFrom255(int v) { if (v < 0) return NAN; return v <= 120 ? -54.0 + 54.0 * v / 120.0 : 60.0 * (v - 120) / 121.0; }
+    inline double levelFrom30(int v)  { if (v < 0) return NAN; return v <= 15 ? -54.0 + 54.0 * v / 15.0 : 60.0 * (v - 15) / 15.0; }
     inline int smeterFrom30(int v)  { if (v < 0) return -1; if (v <= 15) return (v * 9 + 7) / 15; const int s = 9 + ((v - 15) * 6 + 7) / 15; return s > 15 ? 15 : s; }
 
     // Normaliza un nombre de modo (de la app, la pantalla o rigctld): "DIG"/"DATA" -> PKTUSB, "FM-N" -> FM...
@@ -113,6 +118,8 @@ namespace RC {
         virtual bool setSplit(bool on) = 0;
         // CTCSS de emisión (subida de los satélites FM: SO-50, PO-101...): décimas de Hz, 0 = apagado. false si la emisora no puede
         virtual bool setTone(int dHz) { (void)dHz; return false; }
+        // Ancho del filtro de recepción en Hz (SDRconnect). false si la emisora no puede
+        virtual bool setBandwidth(int hz) { (void)hz; return false; }
         virtual const char* info() const = 0;
     };
 
@@ -134,7 +141,7 @@ namespace RC {
                 if (now - sentAt_ < replyMs) return;
                 waiting_ = false;                               // sin respuesta
                 expectLen_ = 0;
-                if (++misses_ >= 4 && st_.link) { st_.link = false; st_.smeter = -1; }
+                if (++misses_ >= 4 && st_.link) { st_.link = false; st_.smeter = -1; st_.level = NAN; }
             }
             if (sent_ && !q_.empty() && now - sentAt_ < (q_.front().urgent ? cmdGapMs : pollGapMs)) return;
             if (q_.empty()) {
@@ -173,7 +180,7 @@ namespace RC {
         virtual bool receiver() const { return false; }         // solo recibe (SDR): sin PTT ni subida
         // Enlaces por red: el transporte avisa al conectar y al cortarse
         virtual void onConnect(uint32_t now) { (void)now; reset(); }
-        virtual void onDisconnect() { reset(); st_.link = false; st_.smeter = -1; }
+        virtual void onDisconnect() { reset(); st_.link = false; st_.smeter = -1; st_.level = NAN; }
         void reset() { q_.clear(); rx_.clear(); waiting_ = false; sent_ = false; expectLen_ = 0; pollIdx_ = 0; misses_ = 0; }
 
     protected:
@@ -311,7 +318,7 @@ namespace RC {
                     if (cmd == 0x04) gotReply();
                     return;
                 case 0x1C: if (dn >= 2 && d[0] == 0x00) { st_.ptt = d[1] != 0; gotReply(); } return;
-                case 0x15: if (dn >= 3 && d[0] == 0x02) { st_.smeter = smeterFrom255(bcd2int(d + 1)); gotReply(); } return;
+                case 0x15: if (dn >= 3 && d[0] == 0x02) { st_.smeter = smeterFrom255(bcd2int(d + 1)); st_.level = levelFrom255(bcd2int(d + 1)); gotReply(); } return;
                 case 0x1A: if (dn >= 2 && d[0] == 0x06) { dataMode_ = d[1] != 0; refreshMode(); gotReply(); } return;
                 case 0x25: if (dn >= 5 && d[0] == 0x01) { st_.txFreq = unbcd(d + 1, dn - 1 > 5 ? 5 : dn - 1); gotReply(); } return;
             }
@@ -410,7 +417,7 @@ namespace RC {
             else if (r.compare(0, 2, "FB") == 0 && allDigits(r, 2, v)) { st_.txFreq = v; gotReply(); }
             else if (r.compare(0, 3, "MD0") == 0 && r.size() >= 4) { st_.mode = modeName(r[3]); gotReply(); }
             else if (r.compare(0, 2, "TX") == 0 && r.size() >= 3) { st_.ptt = r[2] != '0'; gotReply(); }
-            else if (r.compare(0, 3, "SM0") == 0 && allDigits(r, 3, v)) { st_.smeter = smeterFrom255((int)v); gotReply(); }
+            else if (r.compare(0, 3, "SM0") == 0 && allDigits(r, 3, v)) { st_.smeter = smeterFrom255((int)v); st_.level = levelFrom255((int)v); gotReply(); }
             else if (r.compare(0, 2, "FT") == 0 && r.size() >= 3) { st_.split = r[2] == '1' || r[2] == '3'; gotReply(); }
         }
         static std::string modeName(char c) {
@@ -490,8 +497,8 @@ namespace RC {
                 const bool isA = r[1] == 'A';
                 if ((isA && st_.vfo == 'B') || (!isA && st_.vfo != 'B')) st_.txFreq = v; else st_.freq = v;
                 gotReply();
-            } else if (r.compare(0, 3, "SM0") == 0 && allDigits(r, 3, v)) { st_.smeter = smeterFrom30((int)v); gotReply(); }
-            else if (r.compare(0, 2, "SM") == 0 && allDigits(r, 2, v)) { st_.smeter = smeterFrom30((int)v); gotReply(); }
+            } else if (r.compare(0, 3, "SM0") == 0 && allDigits(r, 3, v)) { st_.smeter = smeterFrom30((int)v); st_.level = levelFrom30((int)v); gotReply(); }
+            else if (r.compare(0, 2, "SM") == 0 && allDigits(r, 2, v)) { st_.smeter = smeterFrom30((int)v); st_.level = levelFrom30((int)v); gotReply(); }
             else if (r.compare(0, 2, "DA") == 0 && r.size() >= 3) { data_ = r[2] == '1'; refreshMode(); gotReply(); }
             else if (r.compare(0, 2, "MD") == 0 && r.size() >= 3) { modeCode_ = r[2] - '0'; refreshMode(); gotReply(); }
         }
@@ -575,7 +582,7 @@ namespace RC {
                     case 0x0C: case 0x8C: st_.mode = "PKTFM"; break;
                 }
             } else if (expectKind_ == K_RX) {
-                if (!st_.ptt) st_.smeter = p[0] & 0x0F;
+                if (!st_.ptt) { st_.smeter = p[0] & 0x0F; st_.level = smeterDb(st_.smeter); }
             } else if (expectKind_ == K_TX) {
                 st_.ptt = (p[0] & 0x80) == 0;
             }
@@ -648,7 +655,7 @@ namespace RC {
             st_.mode = m;
             return true;
         }
-        bool setBandwidth(int hz) { if (!hs_) return false; setProp("filter_bandwidth", std::to_string(hz)); return true; }
+        bool setBandwidth(int hz) override { if (!hs_) return false; setProp("filter_bandwidth", std::to_string(hz)); st_.bw = hz; return true; }
         bool setTxFreq(uint64_t) override { return false; }
         bool setSplit(bool) override { return false; }
         bool setTone(int) override { return true; }                   // receptor: no hay nada que emitir
@@ -743,7 +750,8 @@ namespace RC {
                 const double d = dbm_ + 73.0;
                 int sm = d <= 0 ? (int)lround(9 + d / 6.0) : (int)lround(9 + d / 10.0);
                 st_.smeter = sm < 0 ? 0 : (sm > 15 ? 15 : sm);
-            }
+                st_.level = d;
+            } else if (prop == "filter_bandwidth" && !v.empty()) st_.bw = atoi(v.c_str());
         }
     public:
         // El transporte llama a esto en cada vuelta: sin mensajes en silenceMs, enlace perdido
@@ -813,7 +821,7 @@ namespace RC {
                 case K_F: { const double f = atof(l.c_str()); if (f > 0) st_.freq = (uint64_t)llround(f); gotReply(); break; }
                 case K_I: { const double f = atof(l.c_str()); if (f > 0) st_.txFreq = (uint64_t)llround(f); gotReply(); break; }
                 case K_M: if (mode1_.empty()) { mode1_ = l.empty() ? "?" : l; st_.mode = normMode(l == "FM" ? "FM" : l); } else gotReply(); break;
-                case K_L: { const int db = atoi(l.c_str()); const int sm = db <= 0 ? 9 + (int)lround(db / 6.0) : 9 + (int)lround(db / 10.0); st_.smeter = sm < 0 ? 0 : (sm > 15 ? 15 : sm); gotReply(); break; }
+                case K_L: { const int db = atoi(l.c_str()); const int sm = db <= 0 ? 9 + (int)lround(db / 6.0) : 9 + (int)lround(db / 10.0); st_.smeter = sm < 0 ? 0 : (sm > 15 ? 15 : sm); st_.level = db; gotReply(); break; }
                 case K_T: st_.ptt = atoi(l.c_str()) != 0; gotReply(); break;
                 default: break;
             }

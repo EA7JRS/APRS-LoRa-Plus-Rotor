@@ -50,6 +50,10 @@ public:
     RC::AttitudeRotor* attitude() override;
     void            saveAttZero(double r, double p, double y) override;
     bool            skyStart(int target, std::string& err) override;
+    RC::IbpTarget*  ibp() override;
+    RC::RigMemory*  rigMemory() override;
+    void            saveRigMemory() override;
+    RC::SignalSweep* sweeper() override;
 };
 extern RotorApiHost ApiHost;
 
