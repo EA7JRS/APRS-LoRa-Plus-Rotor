@@ -17,9 +17,9 @@
 #include <ArduinoJson.h>
 
 namespace RC {
-    enum SkyTarget : uint8_t { SKY_OFF = 0, SKY_SUN = 1, SKY_MOON = 2, SKY_IBP = 3 };
+    enum SkyTarget : uint8_t { SKY_OFF = 0, SKY_SUN = 1, SKY_MOON = 2, SKY_IBP = 3, SKY_HAB = 4 };   // HAB: globo (rc_hab.h)
 
-    inline const char* skyName(int t) { return t == SKY_SUN ? "sun" : t == SKY_MOON ? "moon" : t == SKY_IBP ? "ibp" : "off"; }
+    inline const char* skyName(int t) { return t == SKY_SUN ? "sun" : t == SKY_MOON ? "moon" : t == SKY_IBP ? "ibp" : t == SKY_HAB ? "hab" : "off"; }
 
     // Objetivo calculado fuera (balizas IBP...): posición, datos para el evento y nombre corto para la pantalla
     class SkyExt {
@@ -34,6 +34,7 @@ namespace RC {
         if (!strcmp(s, "sun")) return SKY_SUN;
         if (!strcmp(s, "moon")) return SKY_MOON;
         if (!strcmp(s, "ibp")) return SKY_IBP;
+        if (!strcmp(s, "hab")) return SKY_HAB;
         if (!strcmp(s, "off")) return SKY_OFF;
         return -1;
     }
@@ -56,14 +57,14 @@ namespace RC {
         double   lowEl = 0.0;                   // por debajo de esta elevacion: espera
         bool     refraction = true;
         uint32_t periodMs = 2000;
-        SkyExt*  ext = nullptr;                 // objetivos de fuera (SKY_IBP)
+        SkyExt*  ext = nullptr;                 // objetivos de fuera (SKY_IBP, SKY_HAB)
 
         void attach(Rotor* r) { r_ = r; }
 
         // Empieza a seguir (false sin posicion de la estacion o sin hora); off con SKY_OFF
         bool start(int target, double lat, double lon, bool havePos, int64_t unixS, uint32_t nowMs) {
             if (target == SKY_OFF) { stopTracking(); return true; }
-            if (!havePos || unixS < 1704067200 || (target != SKY_SUN && target != SKY_MOON && !(target == SKY_IBP && ext))) return false;
+            if (!havePos || unixS < 1704067200 || (target != SKY_SUN && target != SKY_MOON && !((target == SKY_IBP || target == SKY_HAB) && ext))) return false;
             target_ = target; lat_ = lat; lon_ = lon;
             lastMs_ = nowMs - periodMs; aimed_ = false;
             tick(unixS, nowMs);
@@ -81,7 +82,7 @@ namespace RC {
                                                                         : (ext && ext->position(target_, unixS, lat_, lon_, az, el));
             if (!got) return;
             az_ = az; el_ = el;
-            below_ = el < lowEl;
+            below_ = (target_ == SKY_SUN || target_ == SKY_MOON) && el < lowEl;   // IBP y HAB apuntan siempre (al horizonte)
             if (below_) return;
             if (aimed_ && angDiff(az, aimAz_) < stepDeg && fabs(el - aimEl_) < stepDeg) return;
             double e = el;
@@ -101,13 +102,16 @@ namespace RC {
         uint32_t aims() const { return aims_; }
 
         // Ordenes de los clientes: dejan de seguir
-        bool setPos(double a, double e) override { stopTracking(); return r_->setPos(a, e); }
-        bool setAz(double a) override { stopTracking(); return r_->setAz(a); }
-        bool stop() override { stopTracking(); return r_->stop(); }
-        bool stopAz() override { stopTracking(); return r_->stopAz(); }
+        bool setPos(double a, double e) override { client(); return r_->setPos(a, e); }
+        bool setAz(double a) override { client(); return r_->setAz(a); }
+        bool stop() override { client(); return r_->stop(); }
+        bool stopAz() override { client(); return r_->stopAz(); }
         bool stopEl() override { return r_->stopEl(); }
-        bool park() override { stopTracking(); return r_->park(); }
-        bool move(int d, int s) override { stopTracking(); return r_->move(d, s); }
+        bool park() override { client(); return r_->park(); }
+        bool move(int d, int s) override { client(); return r_->move(d, s); }
+        // Cuenta las ordenes de los clientes (y «dejar de seguir»): el seguimiento automatico de globos espera un rato tras ellas
+        uint32_t clientSeq() const { return clientSeq_; }
+        void     markClient() { clientSeq_++; }
         void getPos(double& a, double& e) override { r_->getPos(a, e); }
         uint32_t status() override { return r_->status(); }
         const char* info() override { return r_->info(); }
@@ -122,6 +126,7 @@ namespace RC {
         int      target_ = SKY_OFF;
         double   lat_ = 0, lon_ = 0, az_ = 0, el_ = 0, aimAz_ = 0, aimEl_ = 0;
         bool     below_ = false, aimed_ = false;
-        uint32_t lastMs_ = 0, aims_ = 0;
+        uint32_t lastMs_ = 0, aims_ = 0, clientSeq_ = 0;
+        void client() { stopTracking(); clientSeq_++; }
     };
 }

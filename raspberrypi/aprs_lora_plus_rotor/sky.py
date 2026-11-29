@@ -12,12 +12,12 @@ import time
 from . import astro, geo, rigtools
 from .heading import ang_diff
 
-OFF, SUN, MOON, P2P, SAT, RADEC, IBP = 0, 1, 2, 3, 4, 5, 6
-NAMES = {OFF: "off", SUN: "sun", MOON: "moon", P2P: "p2p", SAT: "sat", RADEC: "radec", IBP: "ibp"}
+OFF, SUN, MOON, P2P, SAT, RADEC, IBP, HAB = 0, 1, 2, 3, 4, 5, 6, 7
+NAMES = {OFF: "off", SUN: "sun", MOON: "moon", P2P: "p2p", SAT: "sat", RADEC: "radec", IBP: "ibp", HAB: "hab"}
 
 
 def parse(s) -> int:
-    return {"off": OFF, "sun": SUN, "moon": MOON, "p2p": P2P, "sat": SAT, "radec": RADEC, "ibp": IBP}.get(s, -1) if isinstance(s, str) else -1
+    return {"off": OFF, "sun": SUN, "moon": MOON, "p2p": P2P, "sat": SAT, "radec": RADEC, "ibp": IBP, "hab": HAB}.get(s, -1) if isinstance(s, str) else -1
 
 
 def position(target: int, lat: float, lon: float, t: float, refraction: bool = True) -> tuple[float, float] | None:
@@ -58,6 +58,8 @@ class SkyRotor:
         self.ibp_lp = False                                   # camino largo
         self.ibp_band = self.ibp_beacon = -1
         self.ibp_left = 0
+        self.hab = None                                       # HAB: globo por sus balizas APRS (hab.HabTarget)
+        self.client_t = -1e9                                  # ultima orden de un cliente (el automatico de globos espera)
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -83,6 +85,8 @@ class SkyRotor:
             return "no peer position (P2P: locator / coords, app or APRS)"
         if target == SAT and self.sat is None:
             return "no satellite selected"
+        if target == HAB and self.hab is None:
+            return "no hab"
         self.target, (self.lat, self.lon), self.alt = target, pos, float(alt)
         self.sat_pass, self._pass_at = None, -1e9
         self._aimed, self._last = None, -1e9
@@ -147,6 +151,12 @@ class SkyRotor:
             az, self.dist, self.ibp_beacon = a[0], a[1] * 1000.0, a[2]
             el = 0.0
             self.ibp_left = rigtools.ibp_left(tt)
+        elif self.target == HAB:
+            p = self.hab.position(self.lat, self.lon, self.alt, time.time() if t is None else t)
+            if p is None:
+                return                                        # sin baliza o vieja: espera
+            az, el = p
+            self.dist = self.hab.dist
         elif self.target == RADEC:
             az, el = astro.radec_to_azel(self.ra, self.dec, self.lat, self.lon, time.time() if t is None else t)
             if self.refraction:
@@ -154,7 +164,7 @@ class SkyRotor:
         else:
             az, el = position(self.target, self.lat, self.lon, time.time() if t is None else t, self.refraction)
         self.az, self.el = az, el
-        self.below = self.target not in (P2P, IBP) and el < self.min_el   # P2P e IBP siempre apuntan (al horizonte)
+        self.below = self.target not in (P2P, IBP, HAB) and el < self.min_el   # P2P, IBP y HAB siempre apuntan (al horizonte)
         if self.below:
             return
         if self._aimed and ang_diff(az, self._aimed[0]) < self.step and abs(el - self._aimed[1]) < self.step:
@@ -190,6 +200,8 @@ class SkyRotor:
                 d.update(n=b[0], loc=b[1], band=rigtools.IBP_BANDS[self.ibp_band][1], km=round(self.dist / 1000.0), left=self.ibp_left)
                 if self.ibp_lp:
                     d["lp"] = True
+        elif self.target == HAB:
+            self.hab.info(d)
         elif self.target == RADEC:
             d["ra"], d["dec"] = round(self.ra, 3), round(self.dec, 3)
             if self.ra_name:
@@ -197,26 +209,30 @@ class SkyRotor:
         return d
 
     # Ordenes de los clientes: dejan de seguir
-    def set_pos(self, az, el):
+    def client(self):
         self.stop_tracking()
+        self.client_t = time.monotonic()
+
+    def set_pos(self, az, el):
+        self.client()
         return self._inner.set_pos(az, el)
 
     def set_az(self, az):
-        self.stop_tracking()
+        self.client()
         return self._inner.set_az(az)
 
     def stop(self):
-        self.stop_tracking()
+        self.client()
         return self._inner.stop()
 
     def stop_az(self):
-        self.stop_tracking()
+        self.client()
         return self._inner.stop_az()
 
     def park(self):
-        self.stop_tracking()
+        self.client()
         return self._inner.park()
 
     def move(self, *a, **k):
-        self.stop_tracking()
+        self.client()
         return self._inner.move(*a, **k)

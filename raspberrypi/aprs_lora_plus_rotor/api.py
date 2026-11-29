@@ -36,7 +36,9 @@ class ApiHost:
     def set_radec(self, d: dict) -> str: return "no sky"                          # RADEC: punto del cielo (ra/dec o l/b)
     def set_attitude(self, roll: float, pitch: float, yaw: float = 0.0) -> str: return "no attitude"  # IMU: escora / cabeceo / giro
     def att_zero(self) -> str: return "no attitude"
-    def gyro_zero(self) -> str: return "no gyro"                                # giroscopios: la antena esta donde dice el rotor                              # tara: la actitud actual pasa a 0
+    def gyro_zero(self) -> str: return "no gyro"
+    def hab_call(self, call: str) -> str: return "no hab"                     # track hab: indicativo del globo ('' = el detectado)
+    def hab_fix(self, call: str, lat: float, lon: float, alt, t, src: str) -> str: return "no hab"   # posicion desde la app                                # giroscopios: la antena esta donde dice el rotor                              # tara: la actitud actual pasa a 0
 
     def info(self) -> dict: return {}
     def pos_extra(self) -> dict: return {}
@@ -373,10 +375,14 @@ class ApiSession:
                 err(c, e)                                   # punto del cielo mal dado
             elif t == sky.IBP and not (h.cat and h.cat.rig):
                 err(c, "no cat")
+            elif t == sky.HAB and (e := h.hab_call(str(d.get("call", "") or ""))):
+                err(c, e)
             else:
                 if t == sky.IBP and h.sky is not None:
                     h.sky.ibp_lp = bool(d.get("lp"))
                 e = h.sky_start(t)
+                if t == sky.OFF and h.sky is not None:
+                    h.sky.client_t = time.monotonic()      # el automatico de globos espera
                 ok(c) if not e else err(c, e)
         elif c == "tle":                                # descargar/actualizar el TLE (en segundo plano)
             e = h.update_tle()
@@ -387,6 +393,13 @@ class ApiSession:
             else:
                 e = h.set_attitude(float(_num(d.get("r")) or 0.0), float(_num(d.get("p")) or 0.0), float(_num(d.get("y")) or 0.0))
             ok(c) if not e else err(c, e)
+        elif c == "hab":                                # posicion del globo desde la app: {"call","lat","lon","alt" m,"t" unix}
+            lat, lon = _num(d.get("lat")), _num(d.get("lon"))
+            if lat is None or lon is None:
+                err(c, "lat/lon")
+            else:
+                e = h.hab_fix(str(d.get("call", "") or ""), lat, lon, _num(d.get("alt")), _num(d.get("t")), str(d.get("src", "app")))
+                ok(c) if not e else err(c, e)
         elif c == "gyro":                               # {"c":"gyro","zero":true}: cero de la cabeza (gyro.py)
             if not d.get("zero"):
                 err(c, "zero")

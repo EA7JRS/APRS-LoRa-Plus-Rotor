@@ -461,9 +461,18 @@ namespace LcdHw {
         const RC::SkyRotor& sk = Drv::sky();
         if (sk.tracking()) {
             char t[64];
-            const bool ibp = sk.target() == RC::SKY_IBP;
-            const char* who = ibp ? Drv::ibp().label() : sk.target() == RC::SKY_SUN ? "Sol" : "Luna";
-            if (ibp && Drv::ibp().beacon < 0) snprintf(t, sizeof t, "IBP: sintoniza 14.100-28.200");
+            const bool ibp = sk.target() == RC::SKY_IBP, hab = sk.target() == RC::SKY_HAB;
+            const char* who = ibp ? Drv::ibp().label() : hab ? Drv::hab().label() : sk.target() == RC::SKY_SUN ? "Sol" : "Luna";
+            const RC::HabTarget& hb = Drv::hab();
+            if (hab && !hb.have()) snprintf(t, sizeof t, "Globo %s: esperando su baliza", who);
+            else if (hab) {
+                const RC::HabTarget::Fix& f = hb.last();
+                const double v = hb.climb();
+                char vr[24] = "";
+                if (!isnan(v)) snprintf(vr, sizeof vr, " · %+.1f m/s", v);
+                snprintf(t, sizeof t, "Globo %s · %.0f m%s · %.0f° / %.0f°", who, isnan(f.alt) ? 0.0 : f.alt, vr, sk.az(), sk.el());
+            }
+            else if (ibp && Drv::ibp().beacon < 0) snprintf(t, sizeof t, "IBP: sintoniza 14.100-28.200");
             else if (ibp) snprintf(t, sizeof t, "Baliza %s %s · %.0f° · %.0f km · %d s", who, RC::Ibp::BEACONS[Drv::ibp().beacon].where, sk.az(), Drv::ibp().km, Drv::ibp().left);
             else if (sk.below()) snprintf(t, sizeof t, "%s bajo el horizonte (%.0f°): esperando", who, sk.el());
             else snprintf(t, sizeof t, "Siguiendo %s %.1f° / %.1f°", sk.target() == RC::SKY_SUN ? "el sol" : "la luna", sk.az(), sk.el());

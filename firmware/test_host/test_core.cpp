@@ -1158,6 +1158,61 @@ static void testSky() {
     o.clear(); a2.handle("{\"c\":\"track\",\"t\":\"sun\"}", fh, o); CHECK(o[0].find("no sky") != std::string::npos);
 }
 
+// Globos (HAB): balizas APRS, deteccion, estimacion y seguimiento
+struct HabHost : SkyHost {
+    HabTarget hb; SkyExtMux mx;
+    HabHost() { mx.hab = &hb; sk.ext = &mx; }
+    HabTarget* hab() override { return &hb; }
+    int64_t unixNow() override { return unixS; }
+};
+static void testHab() {
+    using namespace RC::Hab;
+    Pos p;
+    // Sin comprimir con altitud en el comentario (pies) y simbolo de globo
+    CHECK(parse("EA7XYZ-11>APRS,WIDE2-1:!3632.40N/00617.40WO/A=098425 Globo", p));
+    CHECK(p.src == "EA7XYZ-11" && p.table == '/' && p.sym == 'O'); NEAR(p.lat, 36.54, 1e-6); NEAR(p.lon, -6.29, 1e-6); NEAR(p.alt, 30000.0, 0.1);
+    CHECK(isBalloon(p, 6000));
+    // Con sello de tiempo y cabecera LoRa
+    CHECK(parse(std::string("<\xff\x01") + "EB1ABC>APLRT1:@123456z3632.40N/00617.40W>090/010", p) && p.sym == '>' && isnan(p.alt));
+    // Comprimida del ejemplo de APRS 1.01: 49.5 N, 72.75 W; con cs de altitud «S]S» = 10004 pies
+    CHECK(parse("N0CALL>APRS:=/5L!!<*e7OS]S", p)); NEAR(p.lat, 49.5, 1e-4); NEAR(p.lon, -72.75, 1e-4); NEAR(p.alt / 0.3048, 10004, 2);
+    CHECK(p.table == '/' && p.sym == 'O');
+    CHECK(!parse("N0CALL>APRS:>estado", p) && !parse("basura", p));
+    // Deteccion: SSID -11, altura sin ser avion; un avion alto no
+    Pos q; q.src = "EC1AA-11"; q.table = '/'; q.sym = '>'; CHECK(isBalloon(q, 6000));
+    q.src = "EC1AA-9"; q.alt = 9000; CHECK(isBalloon(q, 6000)); q.sym = '^'; CHECK(!isBalloon(q, 6000)); q.sym = '>'; CHECK(!isBalloon(q, 0));
+    CHECK(callMatch("EA7XYZ-11", "EA7XYZ") && callMatch("EA7XYZ-11", "ea7xyz-11") && !callMatch("EA7XYZ-12", "EA7XYZ-11"));
+    // Acimut / elevacion: 30 km de altura a 100 km al norte
+    double az, el, d; azel(36.0, -6.0, 0, 36.0 + 100000.0 / 111195.0, -6.0, 30000, az, el, d);
+    NEAR(az, 0, 0.01); NEAR(d, 100000, 50); NEAR(el, atan2(30000 - d * d / 2 / R_EARTH, d) * 180 / M_PI, 1e-6); CHECK(el > 16 && el < 16.6);
+    // Objetivo: deteccion automatica, estimacion con la velocidad de las dos ultimas (hasta predictS)
+    HabTarget h; h.predictS = 120;
+    CHECK(h.onFrame("EA7XYZ-11>APRS:!3600.00N/00600.00WO/A=016404", 1000, "lora") == 2 && h.call == "EA7XYZ-11");
+    CHECK(h.onFrame("EA7XYZ-11>APRS:!3601.00N/00600.00WO/A=019685", 1060, "lora") == 1);   // 1' al norte y +1000 m en 60 s
+    CHECK(h.onFrame("EB2ZZZ-11>APRS:!3700.00N/00600.00WO", 1070, "lora") == 0);            // otro globo con este vivo: no cambia
+    double la, lo, al;
+    CHECK(h.estimate(1090, la, lo, al)); NEAR(la, 36 + 1.5 / 60, 1e-6); NEAR(al, 6000 + 500, 1);
+    CHECK(h.estimate(1060 + 600, la, lo, al)); NEAR(la, 36 + 3.0 / 60, 1e-6);              // tope de 120 s
+    NEAR(h.climb(), 1000.0 / 60, 0.01);
+    CHECK(!h.estimate(1060 + 1801, la, lo, al));                                             // vieja: espera
+    CHECK(h.onFrame("EB2ZZZ-11>APRS:!3700.00N/00600.00WO", 1060 + 1900, "lora") == 2 && h.call == "EB2ZZZ-11");
+    h.autoDetect = false; h.setCall("");
+    CHECK(h.onFrame("EC9QQQ-11>APRS:!3700.00N/00600.00WO", 5000, "lora") == 0 && h.call.empty());
+    // Por la API: track hab con indicativo, posicion de la app, trk en pos, y dejar de seguir cuenta como orden
+    HabHost hh; ApiSession a;
+    std::vector<std::string> o;
+    a.handle("{\"c\":\"track\",\"t\":\"hab\",\"call\":\"EA7XYZ-11\"}", hh, o); CHECK(o[0] == "{\"e\":\"ok\",\"c\":\"track\"}" && hh.sk.target() == SKY_HAB);
+    o.clear(); a.handle("{\"c\":\"get\"}", hh, o); CHECK(o[0].find("\"t\":\"hab\"") != std::string::npos && o[0].find("\"wait\":\"fix\"") != std::string::npos);
+    o.clear(); a.handle("{\"c\":\"hab\",\"call\":\"EA7XYZ-11\",\"lat\":36.9,\"lon\":-6.29,\"alt\":25000}", hh, o); CHECK(o[0].find("ok") != std::string::npos);
+    o.clear(); a.handle("{\"c\":\"hab\",\"call\":\"EB1OTRO\",\"lat\":36.9,\"lon\":-6.29}", hh, o); CHECK(o[0].find("other call") != std::string::npos);
+    hh.t += 3000; hh.sk.tick(hh.unixS, hh.t);
+    NEAR(hh.r.az, 0, 0.2); CHECK(hh.r.el > 30 && hh.r.el < 32);                             // 41 km al norte, 25 km de alto: 31 grados
+    o.clear(); a.handle("{\"c\":\"get\"}", hh, o); CHECK(o[0].find("\"n\":\"EA7XYZ-11\"") != std::string::npos && o[0].find("\"alt\":25000") != std::string::npos);
+    const uint32_t seq = hh.sk.clientSeq();
+    o.clear(); a.handle("{\"c\":\"track\",\"t\":\"off\"}", hh, o); CHECK(!hh.sk.tracking() && hh.sk.clientSeq() == seq + 1);
+    CHECK(skyParse("hab") == SKY_HAB && std::string(skyName(SKY_HAB)) == "hab");
+}
+
 // Rotor por la red: el cliente rotctld contra el rotctld del propio núcleo (la otra caja)
 static void pump(RotctlClientRotor& c, RotctlSession& srv, FakeRotor& far, uint32_t t) {
     std::string out, back;
@@ -1568,6 +1623,7 @@ int main() {
     testPosHold();
     testUbx();
     testSky();
+    testHab();
     testAnemo();
     testCatCiv();
     testCatYaesu();

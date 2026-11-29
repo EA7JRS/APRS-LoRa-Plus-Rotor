@@ -164,6 +164,9 @@ namespace Config {
         JsonObject gp = d["gps"].to<JsonObject>();
         gp["on"] = c.gpsOn; gp["uart"] = c.gpsUart; gp["rx"] = c.gpsRx; gp["tx"] = c.gpsTx; gp["baud"] = c.gpsBaud;
         gp["ublox"] = c.gpsUblox; gp["holdCms"] = c.gpsHoldCms; gp["holdM"] = c.gpsHoldM;
+        JsonObject hb = d["hab"].to<JsonObject>();
+        hb["call"] = c.habCall; hb["auto"] = c.habAuto; hb["autoAlt"] = c.habAutoAlt; hb["holdS"] = c.habHoldS;
+        hb["predictS"] = c.habPredictS; hb["maxAgeS"] = c.habMaxAgeS; hb["alt"] = c.habAlt;
         JsonObject gy = d["gyro"].to<JsonObject>();
         gy["on"] = c.gyroOn; gy["src"] = c.gyroSrc; gy["base"] = c.gyroBase; gy["head"] = c.gyroHead;
         gy["baseSign"] = c.gyroBaseSign; gy["headSign"] = c.gyroHeadSign;
@@ -242,6 +245,10 @@ namespace Config {
         if (c.elPins.sensor < 0 || c.elPins.sensor > 3 || (c.elPins.sensor == 3 && !ROTOR_HAS_IMU_CFG)) { err = "direct.el.sensor 0-3 (3 = IMU de la placa)"; return false; }
         if (c.canOn && !ROTOR_HAS_CAN_CFG) { err = "can.on: esta placa no tiene CAN"; return false; }
         if (c.canKbps != 125 && c.canKbps != 250 && c.canKbps != 500 && c.canKbps != 1000) { err = "can.kbps 125 / 250 / 500 / 1000"; return false; }
+        if (c.habCall.size() > 9 || c.habAutoAlt < 0 || c.habAutoAlt > 50000 || c.habHoldS < 0 || c.habHoldS > 86400 ||
+            c.habPredictS < 0 || c.habPredictS > 900 || c.habMaxAgeS < 60 || c.habMaxAgeS > 86400 || c.habAlt < -500 || c.habAlt > 9000) {
+            err = "hab.call (hasta 9) / autoAlt 0-50000 / holdS 0-86400 / predictS 0-900 / maxAgeS 60-86400 / alt"; return false;
+        }
         if (c.gyroOn) {
             if (!ROTOR_HAS_GYRO) { err = "gyro.on: no en esta placa (solo S3 / C5 con WiFi)"; return false; }
             if (c.gyroSrc != 1 && c.gyroSrc != 2) { err = "gyro.src 1 (NMEA 2000) / 2 (RS485)"; return false; }
@@ -366,6 +373,9 @@ namespace Config {
         getD(at, "rollZero", n.attRollZero); getD(at, "pitchZero", n.attPitchZero); getD(at, "yawZero", n.attYawZero);
         get(d["imu"], "use", n.imuUse); get(d["imu"], "axis", n.imuAxis); get(d["imu"], "sign", n.imuSign);
         get(d["can"], "on", n.canOn); get(d["can"], "kbps", n.canKbps);
+        JsonVariantConst hb = d["hab"];
+        getS(hb, "call", n.habCall); get(hb, "auto", n.habAuto); get(hb, "autoAlt", n.habAutoAlt); get(hb, "holdS", n.habHoldS);
+        get(hb, "predictS", n.habPredictS); get(hb, "maxAgeS", n.habMaxAgeS); get(hb, "alt", n.habAlt);
         JsonVariantConst gy = d["gyro"];
         get(gy, "on", n.gyroOn); get(gy, "src", n.gyroSrc); get(gy, "base", n.gyroBase); get(gy, "head", n.gyroHead);
         get(gy, "baseSign", n.gyroBaseSign); get(gy, "headSign", n.gyroHeadSign);

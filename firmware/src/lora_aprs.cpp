@@ -133,6 +133,7 @@ namespace LoraAprs {
                 rxAt = now;
                 if (st == RADIOLIB_ERR_NONE && len > 0) {
                     std::string frame((const char*)buf, len > sizeof(buf) ? sizeof(buf) : len);
+                    Drv::habFrame(frame, "lora");                // globos (rc_hab.h)
                     std::string tx[4];
                     size_t n = 0;
                     if (ctl.onFrame(frame, now, Board::utc(), Drv::rotor(), tx, 4, n)) {

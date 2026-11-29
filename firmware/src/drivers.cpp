@@ -421,7 +421,27 @@ namespace Drv {
     RC::WindGuard& wind() { return windG; }
     RC::HeadingRotor& heading() { return headR; }
     RC::AttitudeRotor& attitude() { return attR; }
+    bool skyStart(int target, std::string& err);
     static RC::IbpTarget   ibpT;
+    static RC::HabTarget   habT;                        // globo por sus balizas APRS (rc_hab.h)
+    static RC::SkyExtMux   extT;
+    static uint32_t        clientSeq = 0, clientMs = 0;
+    RC::HabTarget& hab() { return habT; }
+    void habConfig() {
+        habT.setCall(Cfg.habCall); habT.autoDetect = Cfg.habAuto; habT.autoAlt = Cfg.habAutoAlt;
+        habT.predictS = Cfg.habPredictS; habT.maxAgeS = Cfg.habMaxAgeS;
+    }
+    // Baliza APRS oida (LoRa de la placa): posicion del globo y, con hab.auto, empieza a seguirlo si el rotor esta libre
+    // (sin otro seguimiento y sin ordenes de los clientes en hab.holdS)
+    void habFrame(const std::string& frame, const char* src) {
+        const int r = habT.onFrame(frame, (int64_t)time(nullptr), src);
+        if (!r) return;
+        if (r == 2) logf("HAB: globo detectado %s\n", habT.call.c_str());
+        const uint32_t now = millis();
+        if (!Cfg.habAuto || skyR.tracking() || (clientMs && now - clientMs < (uint32_t)Cfg.habHoldS * 1000u)) return;
+        std::string e;
+        if (skyStart(RC::SKY_HAB, e)) logf("HAB: siguiendo a %s\n", habT.call.c_str());
+    }
     static RC::SignalSweep sweepS;
     RC::IbpTarget& ibp() { return ibpT; }
     RC::SignalSweep& sweep() { return sweepS; }
@@ -512,6 +532,7 @@ namespace Drv {
 
     void begin() {
         windConfig();
+        habConfig();
         anemoBegin();
         if (Cfg.driver == 1) {
             openSerial();
@@ -555,9 +576,11 @@ namespace Drv {
     void loop() {
         windG.tick(millis());
         anemoLoop(millis());
+        if (skyR.clientSeq() != clientSeq) { clientSeq = skyR.clientSeq(); clientMs = millis(); }   // orden de un cliente
         if (skyR.tracking()) {                              // la estacion puede moverse (posicion de la red): se pone al dia
             double la, lo;
             if (Lan::position(la, lo)) skyR.setStation(la, lo);
+            if (skyR.target() == RC::SKY_HAB) { const double a = Lan::gpsView().alt; habT.stationAlt = isnan(a) ? Cfg.habAlt : a; }
             skyR.tick((int64_t)time(nullptr), millis());
         }
         sweepLoop(millis());
@@ -583,7 +606,8 @@ namespace Drv {
     RC::Rotor& rotor() {
         // clientes -> sol / luna -> rumbo -> actitud -> sujetar con los giroscopios -> viento -> rotor
         windR.attach(&realRotor()); Gyro::hold().attach(&windR); attR.attach(&Gyro::hold()); headR.attach(&attR); skyR.attach(&headR);
-        skyR.ext = &ibpT; ibpT.rig = Cat::engine();
+        extT.ibp = &ibpT; extT.hab = &habT;
+        skyR.ext = &extT; ibpT.rig = Cat::engine();
         return skyR;
     }
 

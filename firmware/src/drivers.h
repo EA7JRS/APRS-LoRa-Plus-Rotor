@@ -16,6 +16,7 @@
 #include "rc_attitude.h"
 #include "rc_sky.h"
 #include "rc_ibp.h"
+#include "rc_hab.h"
 #include "rc_sweep.h"
 
 namespace Drv {
@@ -34,6 +35,9 @@ namespace Drv {
     void        windConfig();                   // copia wind.* de la configuracion
     RC::HeadingRotor& heading();                // compensacion del rumbo (rotor en un barco o un coche; src/lan.cpp le da el rumbo)
     RC::IbpTarget& ibp();                       // objetivo «ibp» del seguimiento (balizas del NCDXF)
+    RC::HabTarget& hab();                       // objetivo «hab»: globo por sus balizas APRS
+    void        habConfig();                    // copia hab.* de la configuracion
+    void        habFrame(const std::string& frame, const char* src);   // baliza APRS oida (LoRa)
     RC::SignalSweep& sweep();                   // barrido de señal / auto-pico con el S-meter del CAT
     RC::AttitudeRotor& attitude();              // compensacion de actitud (escora / cabeceo / giro del mastil, de una IMU por la orden "att")
     RC::SkyRotor& sky();                        // seguir el sol o la luna (por fuera de todo: Drv::rotor() es este)

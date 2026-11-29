@@ -52,7 +52,8 @@ from .attitude import AttitudeRotor
 from .lan import Lan
 from .wind import WindGuard, WindRotor
 from .gyro import Gyro, HoldRotor
-from .sky import SkyRotor, P2P, SAT, RADEC
+from .hab import HabTarget, call_match
+from .sky import SkyRotor, P2P, SAT, RADEC, HAB
 from .stepper import StepperRotor
 from . import stepper
 from .gnss import OwnGps
@@ -91,6 +92,7 @@ class Daemon(ApiHost):
         self.sky = SkyRotor(self.heading, float(sk["step"]), float(sk["minEl"]), bool(sk["refraction"]),
                             curvature=bool(d["p2p"]["curv"]))
         self.sky.peer_src = d["p2p"]["src"]
+        self.sky.hab = HabTarget(d["hab"])                 # globos por sus balizas APRS (hab.py)
         self.satdb = sat.SatDb(d["sat"])                       # TLE amateur: lista y pasos de satelites
         self.sky.horizon_h = float(d["sat"]["horizonH"])
         if d["sat"]["name"]:
@@ -310,6 +312,20 @@ class Daemon(ApiHost):
 
     def set_attitude(self, roll: float, pitch: float, yaw: float = 0.0) -> str:
         self.att.set_attitude(roll, pitch, yaw)              # escora, cabeceo y giro del mastil (IMU / giroscopo)
+        return ""
+
+    def hab_call(self, call: str) -> str:
+        if call:
+            self.sky.hab.set_call(call)
+        return "" if (self.sky.hab.call or self.sky.hab.auto) else "call"
+
+    def hab_fix(self, call: str, lat: float, lon: float, alt, t, src: str) -> str:
+        hb = self.sky.hab
+        if call and not hb.call:
+            hb.set_call(call)
+        if call and not call_match(call, hb.call):
+            return "other call"
+        hb.fix(lat, lon, alt, t if t is not None else time.time(), src or "app")
         return ""
 
     def gyro_zero(self) -> str:
@@ -740,6 +756,14 @@ class Daemon(ApiHost):
             peer = parse_position(tnc2, pp["call"])
             if peer:
                 self.sky.set_peer(peer[0], peer[1], peer[2], "aprs")
+        r = self.sky.hab.on_frame(tnc2, time.time(), "aprs")    # globos (hab.py)
+        if r:
+            if r == 2:
+                log.info("HAB: globo detectado %s", self.sky.hab.call)
+            hb = self.cfg.data["hab"]
+            if hb["auto"] and not self.sky.tracking and time.monotonic() - self.sky.client_t >= float(hb["holdS"]):
+                if not self.sky_start(HAB):
+                    log.info("HAB: siguiendo a %s", self.sky.hab.call)
         mine, tx = self.aprs.on_frame(tnc2, rot=self.rotor)
         if mine:
             log.info("APRS: %s", self.aprs.last_result)

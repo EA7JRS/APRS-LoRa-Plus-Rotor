@@ -85,6 +85,20 @@ Cada eje:
 | `on` | false | escucha NMEA 2000 (sin transmitir) en GPIO 20 / 19; rumbo, viento, posición y hora a la red local. **Apaga el USB nativo** (EXIO5 elige CAN) |
 | `kbps` | 250 | 125 / 250 / 500 / 1000 (NMEA 2000: 250) |
 
+## `hab` (globos estratosféricos por APRS; placas y Raspberry Pi)
+
+| Clave | Por defecto | |
+|---|---|---|
+| `call` | "" | indicativo del globo (con SSID = exacto; sin SSID = cualquiera); vacío = el primero que se detecte |
+| `auto` | true | al oír un globo, el rotor lo sigue solo si está libre (sin otro seguimiento ni órdenes de los clientes en `holdS`) |
+| `autoAlt` | 6000 | m: también cuenta como globo lo que pase de esta altura sin símbolo de avión (0 = solo símbolo «/O» y SSID −11) |
+| `holdS` | 300 | s sin órdenes de los clientes (ni «Dejar de seguir») antes de seguir un globo solo |
+| `predictS` | 120 | s que estima la posición después de la última baliza (velocidad horizontal y vertical de las dos últimas) |
+| `maxAgeS` | 1800 | s: con la última baliza más vieja, espera; un globo nuevo puede sustituirlo |
+| `alt` | 0 | placas: altura de la estación (m) sin GPS |
+
+Las balizas llegan por la radio LoRa de la placa (433,775 MHz), el TNC KISS de la Raspberry (`aprs.enabled`, `aprs.kiss`: p. ej. direwolf en 144,800 MHz) o la app (orden `hab`).
+
 ## `gyro` (giroscopios junto a la antena; placas S3 de 16 MB, C5 y Raspberry Pi; ver [GYRO.md](GYRO.md))
 
 | Clave | Por defecto | |

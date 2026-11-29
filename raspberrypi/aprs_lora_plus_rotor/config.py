@@ -65,6 +65,10 @@ DEFAULTS["sat"] = {"tleUrl": "https://raw.githubusercontent.com/EA7JRS/APRS-LoRa
 # p. ej. can0 a 250 kbit/s), 2 = RS485 Modbus (IMU WitMotion por "dev"). base / head = direccion de cada sensor (origen NMEA
 # 2000 o Modbus; -1 = no lo hay). La base con el compas da un rumbo rapido para apuntar adelantado (leadMs, step); la cabeza
 # sujeta la antena contra el viento (hold, tol, maxCorr) y da el fallo SLIP (slip). La orden "gyro" zero pone headOff / elOff.
+# Globos (HAB) por sus balizas APRS (hab.py): call fijo (vacio = el primero que se detecte); auto = al oir uno (simbolo /O,
+# SSID -11 o por encima de autoAlt m sin ser avion) el rotor lo sigue si esta libre (sin otro seguimiento ni ordenes de los
+# clientes en holdS s); predictS = segundos que estima tras la ultima baliza; maxAgeS = con la ultima mas vieja, espera.
+DEFAULTS["hab"] = {"call": "", "auto": True, "autoAlt": 6000, "holdS": 300, "predictS": 120, "maxAgeS": 1800}
 DEFAULTS["gyro"] = {"on": False, "src": 1, "base": -1, "head": -1, "baseSign": 1, "headSign": 1,
                     "baseOff": 0.0, "headOff": 0.0, "elOff": 0.0, "tau": 20.0, "leadMs": 300, "step": 0.5,
                     "hold": True, "tol": 1.0, "maxCorr": 15.0, "slip": 10.0, "can": "can0", "dev": "/dev/ttyUSB0", "baud": 9600}
@@ -204,6 +208,10 @@ def validate(c: dict) -> str:
             return "sat.refreshH >= 0 / sat.horizonH 0.5-72"
         if st["amsat"] and not (st["amsatUrl"].startswith("http://") or st["amsatUrl"].startswith("https://")):
             return "sat.amsatUrl http(s)://"
+        hb = c["hab"]
+        if len(str(hb["call"])) > 9 or not 0 <= float(hb["autoAlt"]) <= 50000 or not 0 <= float(hb["holdS"]) <= 86400 \
+                or not 0 <= float(hb["predictS"]) <= 900 or not 60 <= float(hb["maxAgeS"]) <= 86400:
+            return "hab.call (hasta 9) / autoAlt 0-50000 / holdS 0-86400 / predictS 0-900 / maxAgeS 60-86400"
         g = c["gyro"]
         if g["on"]:
             if int(g["src"]) not in (1, 2):

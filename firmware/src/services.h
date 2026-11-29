@@ -52,6 +52,8 @@ public:
     void            saveAttZero(double r, double p, double y) override;
     bool            skyStart(int target, std::string& err) override;
     RC::IbpTarget*  ibp() override;
+    RC::HabTarget*  hab() override;
+    int64_t         unixNow() override { return (int64_t)time(nullptr); }
     RC::RigMemory*  rigMemory() override;
     void            saveRigMemory() override;
     bool            lcdSet(int bright, int dimS, int mode) override;

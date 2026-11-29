@@ -178,6 +178,16 @@ struct RotorConfig {
     int         gpsHoldCms = 80;            // umbral de velocidad del static hold del chip (cm/s)
     int         gpsHoldM = 10;              // distancia maxima del static hold del chip (m)
 
+    // Globos (HAB) por sus balizas APRS (rc_hab.h): hab.call fijo (vacio = el primero que se detecte), hab.auto = al oir uno
+    // el rotor lo sigue si esta libre (sin otro seguimiento ni ordenes de los clientes en holdS segundos)
+    std::string habCall;
+    bool        habAuto = true;
+    int         habAutoAlt = 6000;          // m: tambien cuenta como globo lo que pase de esta altura sin ser avion (0 = solo simbolo / SSID)
+    int         habHoldS = 300;             // s sin ordenes de los clientes antes de seguirlo solo
+    int         habPredictS = 120;          // s que estima despues de la ultima baliza
+    int         habMaxAgeS = 1800;          // s: con la ultima baliza mas vieja, espera
+    int         habAlt = 0;                 // m: altura de la estacion sin GPS
+
     // Giroscopios junto a la antena (rc_gyro.h, src/gyro.cpp): base (mastil) y cabeza (en la antena), lejos de la placa.
     // Llegan por NMEA 2000 (127257 / 127251, nodo XIAO + BNO085; necesita can.on) o por RS485 Modbus (IMU WitMotion).
     bool        gyroOn = false;

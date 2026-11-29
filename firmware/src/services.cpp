@@ -179,6 +179,7 @@ void RotorApiHost::saveAttZero(double r, double p, double y) {
 }
 bool RotorApiHost::skyStart(int target, std::string& err) { return Drv::skyStart(target, err); }
 RC::IbpTarget* RotorApiHost::ibp() { return &Drv::ibp(); }
+RC::HabTarget* RotorApiHost::hab() { return &Drv::hab(); }
 RC::RigMemory* RotorApiHost::rigMemory() { return Cat::engine() ? &Cfg.rigMem : nullptr; }
 void RotorApiHost::saveRigMemory() { Cfg.rigMem.dirty = false; Config::save(); }
 bool RotorApiHost::lcdSet(int bright, int dimS, int mode) { return LcdHw::webSet(bright, dimS, mode); }

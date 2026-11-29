@@ -169,7 +169,9 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="c" id="gotoc"><h3 style="margin:0 0 6px">Ir a</h3><div class="row" style="margin:0"><input id="gaz" type="number" step="0.1" placeholder="AZ" style="width:76px"><input id="gel" type="number" step="0.1" placeholder="EL" style="width:76px" class="elb"><button onclick="go()">Ir</button><button onclick="cmd({c:'clear'})">Borrar fallo</button></div>
 <p class="mut">Mantén pulsado CCW / CW / UP / DOWN para mover a mano.</p></div>
 <div class="c" id="ctlc"><h3 style="margin:0 0 6px">Seguir</h3>
-<div class="row" style="margin:0"><button onclick="cmd({c:'track',t:'sun'})">☀ Sol</button><button onclick="cmd({c:'track',t:'moon'})">☾ Luna</button><button data-plat="pi" onclick="satPick()">🛰 SAT</button><button data-plat="pi" onclick="h1Toggle()">📡 H1</button><button onclick="cmd({c:'track',t:'off'})">Dejar de seguir</button></div>
+<div class="row" style="margin:0"><button onclick="cmd({c:'track',t:'sun'})">☀ Sol</button><button onclick="cmd({c:'track',t:'moon'})">☾ Luna</button><button data-plat="pi" onclick="satPick()">🛰 SAT</button><button data-plat="pi" onclick="h1Toggle()">📡 H1</button><button onclick="habToggle()" title="Globo estratosférico por sus balizas APRS">🎈 HAB</button><button onclick="cmd({c:'track',t:'off'})">Dejar de seguir</button></div>
+<div id="habp" style="display:none;border-top:1px solid var(--bd);padding-top:8px;margin-top:8px"><div class="row"><input id="habCall" placeholder="Indicativo (vacío = el que se oiga)" style="flex:1;min-width:150px"><button onclick="habGo()">Seguir globo</button></div>
+<p class="mut">Sigue al globo por sus balizas APRS (las que oye la caja o le manda la app), con su altura y la estimación entre balizas. Con <b>hab.auto</b>, al oír un globo el rotor lo sigue solo si está libre (APRS / LoRa > Globos).</p></div>
 <div id="h1p" style="display:none;border-top:1px solid var(--bd);padding-top:8px;margin-top:8px">
 <div class="row"><label class="mut">Fuente <select id="h1pre" onchange="h1Pre()"><option value="">— elige o escribe —</option><option value="g0,0">Centro galáctico (l0 b0)</option><option value="g90,0">Cygnus, plano galáctico (l90 b0)</option><option value="g140,0">Perseo, plano (l140 b0)</option><option value="g180,0">Anticentro (l180 b0)</option><option value="r350.85,58.815">Casiopea A</option><option value="r299.868,40.734">Cygnus A</option></select></label></div>
 <div class="row"><label class="mut">RA ° <input id="h1ra" type="number" step="0.01" style="width:90px"></label><label class="mut">Dec ° <input id="h1dec" type="number" step="0.01" style="width:90px"></label><label class="mut">gal l ° <input id="h1l" type="number" step="0.1" style="width:80px"></label><label class="mut">gal b ° <input id="h1b" type="number" step="0.1" style="width:80px"></label></div>
@@ -402,6 +404,15 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <label class="f">Secreto TOTP (base32) <input data-k="aprs.totp" type="password" data-t="pw" placeholder="(sin cambios)" autocomplete="new-password"></label>
 <label class="f ck"><input type="checkbox" data-k="aprs.reply"> Contestar con la posición</label><label class="f">Baliza de estado cada min (0 = no) <input data-k="aprs.beaconMin" type="number"></label></div>
 <p class="mut">Mensajes «P az el» de los indicativos permitidos, con código TOTP opcional (docs/APRS_CONTROL.md). Indicativo y posición: en Estación.</p></div>
+<div class="c"><h3>Globos (HAB)</h3><div class="fs">
+<label class="f">Indicativo del globo <input data-k="hab.call" placeholder="vacío = el que se oiga"></label>
+<label class="f ck"><input type="checkbox" data-k="hab.auto"> Seguir solo al oír un globo</label>
+<label class="f">Globo por encima de m <input data-k="hab.autoAlt" data-t="i" type="number" step="500"></label>
+<label class="f">Esperar tras una orden s <input data-k="hab.holdS" data-t="i" type="number" step="30"></label>
+<label class="f">Estimar hasta s <input data-k="hab.predictS" data-t="i" type="number" step="10"></label>
+<label class="f">Baliza vieja tras s <input data-k="hab.maxAgeS" data-t="i" type="number" step="60"></label>
+<label class="f" data-plat="esp">Altura de la estación m (sin GPS) <input data-k="hab.alt" data-t="i" type="number"></label></div>
+<p class="mut">Globo = símbolo APRS «/O», SSID −11 o por encima de esa altura sin ser un avión. Con «Seguir solo», el rotor lo sigue si no está siguiendo otra cosa ni ha recibido órdenes en ese tiempo. Las balizas llegan por la radio LoRa de la placa, el TNC KISS de la Raspberry o la app (orden <code>hab</code>).</p></div>
 <div class="c" data-plat="esp"><h3>Radio LoRa</h3><div class="fs">
 <label class="f">Chip <select data-k="lora.chip" data-t="i"><option value="0">Ninguno</option><option value="1">SX1262</option><option value="2">SX1268</option><option value="3">SX1276</option><option value="4">SX1278</option></select></label>
 <label class="f">Frecuencia MHz <input data-k="lora.freq" type="number" step="0.001"></label><label class="f">Ancho kHz <input data-k="lora.bw" type="number" step="0.1"></label>
@@ -697,14 +708,15 @@ const sg=H&&H.sog!=null?H.sog:null;$('sogbox').style.display=sg!=null?'':'none';
 if(sg!=null){const u=unitPref();$('sogv').textContent=(u=='metric'?sg*1.852:u=='imperial'?sg*1.15078:sg).toFixed(1);$('sogu').textContent=u=='metric'?'km/h':u=='imperial'?'mph':'kn'}
 mot.twd=W&&W.wd!=null&&W.wd>=0?W.wd:null;mot.awd=W&&W.awa!=null&&hv!=null?(((hv+W.awa)%360)+360)%360:null;
 $('dialc').classList.toggle('top',hv!=null||sg!=null)}
-const TRN={sun:'Sol',moon:'Luna',p2p:'Estación (P2P)',sat:'SAT',radec:'H1',app:'App',ibp:'IBP'};
+const TRN={hab:'Globo',sun:'Sol',moon:'Luna',p2p:'Estación (P2P)',sat:'SAT',radec:'H1',app:'App',ibp:'IBP'};
 async function poll(){try{const r=await api([{c:'get'}]);pos=r[0];$('az').textContent=pos.az.toFixed(2);
 const hasEl=pos.el!=null;if(hasEl)$('el').textContent=pos.el.toFixed(2);$('elbox').style.display=hasEl?'':'none';document.querySelectorAll('.elb').forEach(e=>e.style.visibility=hasEl?'':'hidden');
 const T=pos.trk;
 let st=pos.f!='OK'?'<span class="bad bold">'+sEsc(pos.f)+'</span>':(pos.mv?'Moviendo'+(pos.taz!=null?' a '+pos.taz.toFixed(1)+'°':''):(T?(T.below?'Esperando (bajo el horizonte)':'Siguiendo'):'Parado'));
 if(pos.maz!=null&&pos.maz>=360)st+=' · solape';if(pos.wind&&pos.wind.ws!=null)st+='<br><span class="mut">Viento '+pos.wind.ws+(pos.wind.wg!=null?'/'+pos.wind.wg:'')+' m/s'+(pos.wind.bf!=null?' F'+pos.wind.bf:'')+(pos.wind.lk?' (aparcado)':'')+'</span>';$('st').innerHTML=st;
-if(T){$('trkName').textContent=T.t=='sat'||T.t=='radec'||T.t=='app'?(T.name||TRN[T.t]):(T.t=='ibp'?(T.n||'IBP'):(TRN[T.t]||T.t));$('trkAz').textContent=T.az!=null?T.az.toFixed(2):'--';$('trkEl').textContent=T.el!=null?T.el.toFixed(2):'--';
+if(T){$('trkName').textContent=T.t=='sat'||T.t=='radec'||T.t=='app'?(T.name||TRN[T.t]):(T.t=='ibp'||T.t=='hab'?(T.n||TRN[T.t]):(TRN[T.t]||T.t));$('trkAz').textContent=T.az!=null?T.az.toFixed(2):'--';$('trkEl').textContent=T.el!=null?T.el.toFixed(2):'--';
 let ex=T.t=='radec'&&T.ra!=null?'RA '+T.ra+'° Dec '+T.dec+'°':(T.km!=null?fmtDist(T.km):'');if(T.t=='ibp')ex=T.wait?'sintoniza una frecuencia IBP':[T.band,T.loc,T.km!=null?fmtDist(T.km):'',T.left!=null?T.left+' s':'',T.lp?'camino largo':''].filter(Boolean).join(' · ');
+if(T.t=='hab')ex=T.wait=='fix'?'esperando su baliza':[T.alt!=null?fmtAlt(T.alt):'',T.vr!=null?(T.vr>=0?'+':'')+T.vr+' m/s':'',T.km!=null?fmtDist(T.km):'',T.age!=null?'hace '+T.age+' s':'',T.wait=='old'?'baliza vieja':''].filter(Boolean).join(' · ');
 if(T.t=='sat')ex+=(T.maxel!=null?' · máx '+T.maxel+'°':'')+(T.los?' · LOS '+T.los:'');$('trkInfo').textContent=ex;}
 else{$('trkName').textContent='--';$('trkAz').textContent='--';$('trkEl').textContent='--';$('trkInfo').textContent=pos.taz!=null?'→ '+pos.taz.toFixed(1)+'°'+(pos.tel!=null?' / '+pos.tel.toFixed(1)+'°':''):''}
 window.ibpOn=!!(T&&T.t=='ibp');if(window.ibpOn)$('ibpst').textContent=T.wait?'Sintoniza una frecuencia IBP':(T.n+' · '+(T.band||'')+' · '+T.az+'°'+(T.left!=null?' · '+T.left+' s':'')+(T.lp?' · largo':''));
@@ -755,6 +767,8 @@ async function inmPoint(fix){const o2={c:'inmarsat',fix:!!fix};const lon=parseFl
 async function calMark(){const r=await api([{c:'calstep',axis:$('calAx').value,mark:true}]);const o=r[0]||{};$('calOut').textContent=o.e=='ok'?'Punto A marcado. Mueve el eje y escribe los grados girados.':'Error: '+(o.m||'?')}
 async function calGain(apply){const deg=parseFloat($('calDeg').value);if(isNaN(deg)||!deg)return alert('grados A→B');const r=await api([{c:'calstep',axis:$('calAx').value,deg:deg,apply:!!apply}]);const o=r[0]||{};if(o.e=='ok')$('calOut').innerHTML='gear real ≈ <b>'+o.gear+'</b> ('+o.spd+' pasos/°)'+(apply?' · aplicado, reiniciando…':' <button onclick="calGain(true)">Aplicar</button>');else $('calOut').textContent='Error: '+(o.m=='mark first'?'marca antes el punto A':(o.m||'?'))}
 function hatRender(h){const e=$('hatInfo');if(!h){e.style.display='none';return}let s='<b>Waveshare Stepper Motor HAT.</b> ';if(h.dips&&h.dips.software)s+='Micropasos por software: suelda las 6 resistencias de 0 Ω y pon los 6 DIP a ON.';else if(h.dips){const P=[];['az','el'].forEach(ax=>{const a=h.dips[ax];if(!a)return;const d=a.dip;P.push((ax=='az'?'acimut':'elevación')+' ('+Object.keys(d).sort().map(k=>k+(d[k]?' ON':' OFF')).join(' · ')+', '+(a.micro==1?'paso completo':'1/'+a.micro)+')')});s+='DIP: '+P.join(' — ')+'.'}s+='<br>Alimentación: '+sEsc(h.supply)+'. Corriente: '+sEsc(h.current)+'.';e.innerHTML=s;e.style.display=''}
+function habToggle(){const p=$('habp');p.style.display=p.style.display=='none'?'':'none';if(CFG&&CFG.hab&&!$('habCall').value)$('habCall').value=CFG.hab.call||''}
+function habGo(){const o={c:'track',t:'hab'},v=$('habCall').value.trim().toUpperCase();if(v)o.call=v;cmd(o)}
 function h1Toggle(){const p=$('h1p');p.style.display=p.style.display=='none'?'':'none'}
 function h1Pre(){const v=$('h1pre').value;if(!v)return;const k=v.charAt(0),xy=v.slice(1).split(',');if(k=='g'){$('h1l').value=xy[0];$('h1b').value=xy[1];$('h1ra').value='';$('h1dec').value=''}else{$('h1ra').value=xy[0];$('h1dec').value=xy[1];$('h1l').value='';$('h1b').value=''}}
 function h1Track(){const o={c:'track',t:'radec'},ra=parseFloat($('h1ra').value),dec=parseFloat($('h1dec').value),l=parseFloat($('h1l').value),b=parseFloat($('h1b').value);if(!isNaN(l)&&!isNaN(b)){o.l=l;o.b=b;o.name='l'+l+' b'+b}else if(!isNaN(ra)&&!isNaN(dec)){o.ra=ra;o.dec=dec;o.name='RA'+ra.toFixed(1)}else return alert('Escribe RA/Dec o l/b');cmd(o)}

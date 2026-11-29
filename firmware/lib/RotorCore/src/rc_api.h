@@ -31,6 +31,7 @@
 #include "rc_rigmem.h"
 #include "rc_sweep.h"
 #include "rc_ibp.h"
+#include "rc_hab.h"
 #include "wind.h"          // plotter_core: beaufort()
 
 namespace RC {
@@ -57,6 +58,7 @@ namespace RC {
         virtual CatTracker* catTracker() { return nullptr; }
         virtual bool        catPttAllowed() { return false; }
         virtual uint32_t    nowMs() { return 0; }
+        virtual int64_t     unixNow() { return 0; }                             // hora Unix (UTC) del equipo
         virtual WindGuard*  wind() { return nullptr; }                      // proteccion por viento (nullptr = sin ella)
         virtual SkyRotor*   sky() { return nullptr; }                       // seguir el sol o la luna (nullptr = sin ello)
         virtual AttitudeRotor* attitude() { return nullptr; }
@@ -64,7 +66,8 @@ namespace RC {
         virtual void        saveAttZero(double r, double p, double y) { (void)r; (void)p; (void)y; }   // guarda la tara en la configuracion
         // Empieza a seguir (SKY_SUN / SKY_MOON) o para (SKY_OFF); el anfitrion pone la posicion de la estacion y la hora
         virtual bool        skyStart(int target, std::string& err) { (void)target; err = "no sky"; return false; }
-        virtual IbpTarget*  ibp() { return nullptr; }                       // objetivo «ibp» (balizas del NCDXF con la frecuencia del CAT)
+        virtual IbpTarget*  ibp() { return nullptr; }
+        virtual HabTarget*  hab() { return nullptr; }                       // objetivo «hab» (globo por sus balizas APRS)                       // objetivo «ibp» (balizas del NCDXF con la frecuencia del CAT)
         virtual RigMemory*  rigMemory() { return nullptr; }                 // bandas y memorias de la emisora
         virtual void        saveRigMemory() {}                              // guarda bandas y memorias en la configuración
         // Pantalla de la placa (WebUI > Ajustes): brillo %, segundos hasta atenuar, tema 0 auto / 1 claro / 2 oscuro;
@@ -277,8 +280,28 @@ namespace RC {
                     if (!ib || !h.rig()) { err(out, c, "no cat"); return; }
                     ib->longPath = in["lp"] | false;
                 }
+                if (t == SKY_HAB) {                             // {"c":"track","t":"hab","call":"EA7XXX-11"}; sin call, el detectado
+                    HabTarget* hb = h.hab();
+                    if (!hb) { err(out, c, "no hab"); return; }
+                    const char* cl = in["call"] | "";
+                    if (cl[0]) hb->setCall(cl);
+                    if (hb->call.empty() && !hb->autoDetect) { err(out, c, "call"); return; }
+                }
+                if (t == SKY_OFF) { if (SkyRotor* s = h.sky()) s->markClient(); }   // el automatico de globos espera
                 std::string e;
                 if (h.skyStart(t, e)) ok(out, c); else err(out, c, e.c_str());
+                return;
+            }
+            if (c == "hab") {                                   // posicion del globo desde la app: {"call","lat","lon","alt" m,"t" unix}
+                HabTarget* hb = h.hab();
+                if (!hb) { err(out, c, "no hab"); return; }
+                if (!in["lat"].is<double>() || !in["lon"].is<double>()) { err(out, c, "lat/lon"); return; }
+                const char* cl = in["call"] | "";
+                if (cl[0] && hb->call.empty()) hb->setCall(cl);
+                if (cl[0] && !Hab::callMatch(cl, hb->call)) { err(out, c, "other call"); return; }
+                const int64_t t = in["t"].is<int64_t>() ? in["t"].as<int64_t>() : h.unixNow();
+                hb->fix(in["lat"].as<double>(), in["lon"].as<double>(), in["alt"].is<double>() ? in["alt"].as<double>() : NAN, t, in["src"] | "app");
+                ok(out, c);
                 return;
             }
             if (c == "att") {                                   // actitud: {"c":"att","r":escora,"p":cabeceo,"y":giro} o {"c":"att","zero":true}
@@ -409,7 +432,7 @@ namespace RC {
             t["az"] = round1(s->az());
             t["el"] = round1(s->el());
             t["below"] = s->below();
-            if (s->target() == SKY_IBP && s->ext) s->ext->info(t);
+            if ((s->target() == SKY_IBP || s->target() == SKY_HAB) && s->ext) s->ext->info(t);
         }
 
         // Estado de la emisora: {"e":"cat","l":enlace,"f":Hz,"m":modo,"tf":Hz,"sp":split,"v":"A","ptt":..,"sm":0-15,"tn":CTCSS Hz,"pa":ptt permitido,
