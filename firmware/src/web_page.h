@@ -43,10 +43,10 @@ header #hdr{opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
 .hb.ic{min-width:36px;width:36px;padding:0}
 .hb.ic svg{width:20px;height:20px}.hb.ic.on{background:rgba(255,255,255,.14)}
 .shell{max-width:1280px;margin:auto}
-.side{position:fixed;top:58px;left:0;bottom:0;width:220px;padding:10px 8px;overflow:auto;background:var(--bg);border-right:1px solid var(--bd);box-shadow:6px 0 24px rgba(0,0,0,.35);z-index:30;transform:translateX(-105%);transition:transform .2s ease;visibility:hidden}
+.side{position:fixed;top:58px;left:0;bottom:0;width:max-content;min-width:132px;max-width:180px;padding:8px 6px;overflow:auto;background:var(--bg);border-right:1px solid var(--bd);box-shadow:6px 0 24px rgba(0,0,0,.35);z-index:30;transform:translateX(-105%);transition:transform .2s ease;visibility:hidden}
 .side.open{transform:none;visibility:visible}
-.side .grp{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:12px 10px 4px}
-.nav{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:8px;padding:8px 10px;font-size:14px;color:var(--fg);cursor:pointer}
+.side .grp{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:10px 8px 3px}
+.nav{display:block;width:100%;text-align:left;white-space:nowrap;background:transparent;border:0;border-radius:7px;padding:6px 10px;font-size:13px;color:var(--fg);cursor:pointer}
 .nav:hover{background:var(--btn)}.nav.on{background:var(--btn);box-shadow:inset 3px 0 0 var(--acc);font-weight:600}
 .content{min-width:0;padding:12px}
 .pg{display:none}.pg.on{display:block}
