@@ -164,6 +164,13 @@ namespace Config {
         JsonObject gp = d["gps"].to<JsonObject>();
         gp["on"] = c.gpsOn; gp["uart"] = c.gpsUart; gp["rx"] = c.gpsRx; gp["tx"] = c.gpsTx; gp["baud"] = c.gpsBaud;
         gp["ublox"] = c.gpsUblox; gp["holdCms"] = c.gpsHoldCms; gp["holdM"] = c.gpsHoldM;
+        JsonObject gy = d["gyro"].to<JsonObject>();
+        gy["on"] = c.gyroOn; gy["src"] = c.gyroSrc; gy["base"] = c.gyroBase; gy["head"] = c.gyroHead;
+        gy["baseSign"] = c.gyroBaseSign; gy["headSign"] = c.gyroHeadSign;
+        gy["baseOff"] = c.gyroBaseOff; gy["headOff"] = c.gyroHeadOff; gy["elOff"] = c.gyroElOff;
+        gy["tau"] = c.gyroTau; gy["leadMs"] = c.gyroLeadMs; gy["step"] = c.gyroStep; gy["hold"] = c.gyroHold;
+        gy["tol"] = c.gyroTol; gy["maxCorr"] = c.gyroMaxCorr; gy["slip"] = c.gyroSlip;
+        gy["uart"] = c.gyroUart; gy["rx"] = c.gyroRx; gy["tx"] = c.gyroTx; gy["de"] = c.gyroDe; gy["baud"] = c.gyroBaud;
         JsonObject sk = d["sky"].to<JsonObject>();
         sk["step"] = c.skyStep; sk["minEl"] = c.skyMinEl; sk["refraction"] = c.skyRefr;
     #if ROTOR_HAS_LCD
@@ -235,6 +242,28 @@ namespace Config {
         if (c.elPins.sensor < 0 || c.elPins.sensor > 3 || (c.elPins.sensor == 3 && !ROTOR_HAS_IMU_CFG)) { err = "direct.el.sensor 0-3 (3 = IMU de la placa)"; return false; }
         if (c.canOn && !ROTOR_HAS_CAN_CFG) { err = "can.on: esta placa no tiene CAN"; return false; }
         if (c.canKbps != 125 && c.canKbps != 250 && c.canKbps != 500 && c.canKbps != 1000) { err = "can.kbps 125 / 250 / 500 / 1000"; return false; }
+        if (c.gyroOn) {
+            if (!ROTOR_HAS_GYRO) { err = "gyro.on: no en esta placa (solo S3 / C5 con WiFi)"; return false; }
+            if (c.gyroSrc != 1 && c.gyroSrc != 2) { err = "gyro.src 1 (NMEA 2000) / 2 (RS485)"; return false; }
+            if (c.gyroSrc == 1 && !c.canOn) { err = "gyro.src 1: enciende can.on (NMEA 2000)"; return false; }
+            const int amax = c.gyroSrc == 1 ? 253 : 247;
+            if (c.gyroBase < -1 || c.gyroBase > amax || c.gyroHead < -1 || c.gyroHead > amax || (c.gyroBase < 0 && c.gyroHead < 0) ||
+                (c.gyroBase >= 0 && c.gyroBase == c.gyroHead)) { err = "gyro.base / gyro.head: direcciones distintas (-1 = no hay)"; return false; }
+            if ((c.gyroBaseSign != 1 && c.gyroBaseSign != -1) || (c.gyroHeadSign != 1 && c.gyroHeadSign != -1)) { err = "gyro.baseSign / headSign 1 o -1"; return false; }
+            if (!(c.gyroTau >= 1 && c.gyroTau <= 600) || c.gyroLeadMs < 0 || c.gyroLeadMs > 3000 || !(c.gyroStep >= 0.1 && c.gyroStep <= 10)) { err = "gyro.tau 1-600 / leadMs 0-3000 / step 0.1-10"; return false; }
+            if (!(c.gyroTol >= 0.2 && c.gyroTol <= 10) || !(c.gyroMaxCorr >= 0 && c.gyroMaxCorr <= 90) || !(c.gyroSlip >= 1 && c.gyroSlip <= 90)) { err = "gyro.tol 0.2-10 / maxCorr 0-90 / slip 1-90"; return false; }
+            if (c.gyroSrc == 2) {
+                if (c.gyroUart < 1 || c.gyroUart > 2 || c.gyroRx < 0 || c.gyroRx >= 100 || c.gyroTx < 0 || c.gyroTx >= 100 || c.gyroDe < -1 || c.gyroDe >= 100) { err = "gyro.uart 1 / 2, gyro.rx / tx (GPIO), gyro.de (-1 o GPIO)"; return false; }
+                if (c.gyroBaud < 2400 || c.gyroBaud > 921600) { err = "gyro.baud 2400-921600"; return false; }
+                if (c.gpsOn && c.gpsUart == c.gyroUart) { err = "gyro.uart: la usa el GPS"; return false; }
+            #if defined(SOC_UART_HP_NUM) && SOC_UART_HP_NUM < 3
+                const int gwUart = 1;                        // ESP32-C5: la pasarela va por UART1
+            #else
+                const int gwUart = 2;
+            #endif
+                if (c.driver == 1 && c.gyroUart == gwUart) { err = "gyro.uart: la usa la pasarela serie"; return false; }
+            }
+        }
         if (c.gpsOn) {
             if (!ROTOR_ESP32) { err = "gps.on: solo en las placas ESP32 con WiFi"; return false; }
             if (c.gpsUart < 1 || c.gpsUart > 2) { err = "gps.uart 1 / 2"; return false; }
@@ -337,6 +366,13 @@ namespace Config {
         getD(at, "rollZero", n.attRollZero); getD(at, "pitchZero", n.attPitchZero); getD(at, "yawZero", n.attYawZero);
         get(d["imu"], "use", n.imuUse); get(d["imu"], "axis", n.imuAxis); get(d["imu"], "sign", n.imuSign);
         get(d["can"], "on", n.canOn); get(d["can"], "kbps", n.canKbps);
+        JsonVariantConst gy = d["gyro"];
+        get(gy, "on", n.gyroOn); get(gy, "src", n.gyroSrc); get(gy, "base", n.gyroBase); get(gy, "head", n.gyroHead);
+        get(gy, "baseSign", n.gyroBaseSign); get(gy, "headSign", n.gyroHeadSign);
+        getD(gy, "baseOff", n.gyroBaseOff); getD(gy, "headOff", n.gyroHeadOff); getD(gy, "elOff", n.gyroElOff);
+        getD(gy, "tau", n.gyroTau); get(gy, "leadMs", n.gyroLeadMs); getD(gy, "step", n.gyroStep); get(gy, "hold", n.gyroHold);
+        getD(gy, "tol", n.gyroTol); getD(gy, "maxCorr", n.gyroMaxCorr); getD(gy, "slip", n.gyroSlip);
+        get(gy, "uart", n.gyroUart); get(gy, "rx", n.gyroRx); get(gy, "tx", n.gyroTx); get(gy, "de", n.gyroDe); get(gy, "baud", n.gyroBaud);
         JsonVariantConst gp = d["gps"];
         get(gp, "on", n.gpsOn); get(gp, "uart", n.gpsUart); get(gp, "rx", n.gpsRx); get(gp, "tx", n.gpsTx); get(gp, "baud", n.gpsBaud);
         getS(gp, "ublox", n.gpsUblox); get(gp, "holdCms", n.gpsHoldCms); get(gp, "holdM", n.gpsHoldM);

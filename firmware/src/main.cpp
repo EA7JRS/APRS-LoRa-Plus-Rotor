@@ -30,6 +30,7 @@
 #include "lcd_hw.h"
 #include "cat.h"
 #include "lan.h"
+#include "gyro.h"
 #include "sdlog.h"
 #include "rtc.h"
 #include "box.h"
@@ -56,6 +57,7 @@ void setup() {
     Cat::begin();                                      // antes de la red: el servidor rigctld depende de él
     Net::begin();
     Lan::begin();                                      // red local: viento, posicion y rumbo (despues de la WiFi)
+    Gyro::begin();                                     // giroscopios junto a la antena (CAN de Lan o RS485)
     Bt::begin();
     LoraAprs::begin();
     LcdHw::begin();
@@ -69,6 +71,7 @@ void loop() {
     usb.poll(Serial, Drv::rotor());                     // con usb.proto 5 (registro) solo atiende la pregunta del instalador web
     Net::loop();
     Lan::loop();
+    Gyro::loop();
     Bt::loop();
     LoraAprs::loop();
     Cat::loop();

@@ -37,7 +37,10 @@ namespace Can {
         Exio::output(CAN_SEL_EXIO);
         Exio::write(CAN_SEL_EXIO, true);                    // el USB nativo deja de funcionar: queda la WiFi
         delay(10);
-        twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT((gpio_num_t)CAN_TX, (gpio_num_t)CAN_RX, TWAI_MODE_LISTEN_ONLY);
+        // Con los giroscopios por CAN, modo normal: da el acuse de recibo (si el nodo de la antena es el unico otro equipo
+        // del bus, sin acuse repetiria cada trama), pero sigue sin mandar nada.
+        const bool ack = Cfg.gyroOn && Cfg.gyroSrc == 1;
+        twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT((gpio_num_t)CAN_TX, (gpio_num_t)CAN_RX, ack ? TWAI_MODE_NORMAL : TWAI_MODE_LISTEN_ONLY);
         g.rx_queue_len = 64;
         twai_timing_config_t t;
         switch (Cfg.canKbps) {
@@ -50,7 +53,7 @@ namespace Can {
         if (twai_driver_install(&g, &t, &f) != ESP_OK) { logf("CAN: no se pudo instalar el controlador\n"); return false; }
         if (twai_start() != ESP_OK) { twai_driver_uninstall(); logf("CAN: no arranca\n"); return false; }
         running = true;
-        logf("CAN: %d kbit/s, solo escucha (NMEA 2000); el USB nativo queda apagado\n", Cfg.canKbps);
+        logf("CAN: %d kbit/s, %s (NMEA 2000); el USB nativo queda apagado\n", Cfg.canKbps, ack ? "acuse sin emitir" : "solo escucha");
         return true;
     }
 

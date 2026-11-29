@@ -4,6 +4,7 @@
  */
 
 #include "lan.h"
+#include "gyro.h"
 #include "board.h"
 #include "config.h"
 
@@ -194,6 +195,7 @@ namespace Lan {
     }
 
     static void onFrame(uint32_t id, const uint8_t* d, int len, void*) {
+        Gyro::canFrame(id, d, len);                             // giroscopios junto a la antena (127257 / 127251)
         n2k.feedFrame(id, d, len, Source::Can, millis(), store);
     }
 
@@ -213,8 +215,11 @@ namespace Lan {
         if (on && position(la, lo)) net::setPosition(la, lo);   // para pedir el tiempo de ese punto
         RC::HeadingRotor& h = Drv::heading();
         double hdg;                                             // verdadero (HDT, VHW, Signal K) o magnetico + declinacion (HDG / HDM)
-        if (store.get(Key::Heading, now, hdg)) h.setHeading(hdg, now);
-        else if (store.get(Key::HeadingMag, now, hdg)) h.setHeading(hdg + declination(), now);
+        bool haveHdg = store.get(Key::Heading, now, hdg);
+        if (!haveHdg && store.get(Key::HeadingMag, now, hdg)) { hdg += declination(); haveHdg = true; }
+        if (haveHdg) Gyro::compass(hdg, now);                   // con giroscopio en la base, el compas solo corrige su deriva
+        if (Gyro::steering(now)) { /* la base le da el rumbo a HeadingRotor (src/gyro.cpp) */ }
+        else if (haveHdg) h.setHeading(hdg, now);
         else h.tick(now);
         wind(now);
     }

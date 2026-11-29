@@ -4,6 +4,7 @@
  */
 
 #include "drivers.h"
+#include "gyro.h"
 #include <Wire.h>
 #include <vector>
 #include "config.h"
@@ -580,7 +581,8 @@ namespace Drv {
     }
 
     RC::Rotor& rotor() {
-        windR.attach(&realRotor()); attR.attach(&windR); headR.attach(&attR); skyR.attach(&headR);
+        // clientes -> sol / luna -> rumbo -> actitud -> sujetar con los giroscopios -> viento -> rotor
+        windR.attach(&realRotor()); Gyro::hold().attach(&windR); attR.attach(&Gyro::hold()); headR.attach(&attR); skyR.attach(&headR);
         skyR.ext = &ibpT; ibpT.rig = Cat::engine();
         return skyR;
     }
@@ -600,7 +602,8 @@ namespace Drv {
         } else {
             f = direct.fault();
         }
-        return f == RC::F_NONE && windG.locked() ? RC::F_WIND : f;
+        if (f == RC::F_NONE && windG.locked()) return RC::F_WIND;
+        return f == RC::F_NONE && Gyro::hold().slip() ? RC::F_SLIP : f;
     }
 
     void raw(JsonObject o) {
@@ -674,6 +677,7 @@ namespace Drv {
 
     void clearFault() {
         windG.release();
+        Gyro::hold().clearSlip();
         if (Cfg.driver == 0) direct.clearFaults();
         else if (Cfg.serProto == RC::SP_RSBUS) serial.busClear();
     }

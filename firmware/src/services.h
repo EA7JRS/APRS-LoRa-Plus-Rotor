@@ -38,6 +38,7 @@ public:
     bool        setHere(const char* axis, double deg, std::string& err) override;
     void        raw(JsonObject o) override;
     void        clearFault() override;
+    bool        gyroZero(std::string& err) override;
     void        reboot() override;
     const char* pin() override;
     std::string lastAprs() override;

@@ -18,6 +18,7 @@
 #include "rc_rigctld.h"
 #include "rc_wind.h"
 #include "rc_heading.h"
+#include "rc_gyro.h"
 #include "rc_anemo.h"
 #include "rc_sky.h"
 #include "rc_rotctl_client.h"
@@ -477,6 +478,78 @@ struct AttHost : FakeHost {
 };
 
 // Compensacion de actitud (escora / cabeceo / giro del mastil): matematica, cadena y orden "att"
+// Giroscopios junto a la antena: lectores, rumbo con giro y compas, apuntar adelantado y sujetar contra el viento
+struct StillRotor : FakeRotor { bool moving = false; uint32_t status() override { return moving ? (uint32_t)ST_MOVING : 0u; } };
+static void testGyro() {
+    using namespace RC::Gyro;
+    // NMEA 2000: identificador, PGN y origen; 127257 y 127251 de ida y vuelta
+    const uint32_t id = n2kId(127257, 0x23);
+    CHECK(n2kPgn(id) == 127257 && n2kSrc(id) == 0x23);
+    CHECK(n2kPgn(0x09F80123u) == 129025);                       // PDU2
+    CHECK(n2kPgn(0x0CEA2301u) == 59904);                        // PDU1: el destino no cuenta
+    uint8_t b[8]; double y, p, r, rt;
+    make127257(1, 270, -3.5, 12.25, b);
+    CHECK(parse127257(b, 8, y, p, r)); NEAR(wrap360(y), 270, 0.01); NEAR(p, -3.5, 0.01); NEAR(r, 12.25, 0.01);
+    make127257(1, NAN, 4, NAN, b);
+    CHECK(parse127257(b, 8, y, p, r) && isnan(y) && isnan(r)); NEAR(p, 4, 0.01);
+    make127251(2, -7.5, b);
+    CHECK(parse127251(b, 8, rt)); NEAR(rt, -7.5, 1e-4);
+    make127251(2, NAN, b); CHECK(!parse127251(b, 8, rt));
+    // WitMotion: CRC del ejemplo de su manual (50 03 00 3D 00 03 -> 99 86), peticion de 0x34-0x3F y respuesta
+    { const uint8_t ex[6] = {0x50, 0x03, 0x00, 0x3D, 0x00, 0x03}; CHECK(crc16(ex, 6) == 0x8699); }
+    uint8_t q[8]; CHECK(witRequest(0x50, q) == 8);
+    CHECK(q[0] == 0x50 && q[1] == 0x03 && q[3] == 0x34 && q[5] == 12 && q[6] == 0x09 && q[7] == 0x80);
+    uint8_t w[WIT_REPLY]; witReply(0x51, 200.0, 1.5, -2.0, 15.0, w);
+    CHECK(witParse(w, WIT_REPLY, 0x51, y, p, r, rt)); NEAR(wrap360(y), 200, 0.02); NEAR(p, 1.5, 0.02); NEAR(r, -2, 0.02); NEAR(rt, 15, 0.1);
+    CHECK(!witParse(w, WIT_REPLY, 0x50, y, p, r, rt));        // otra direccion
+    w[10] ^= 1; CHECK(!witParse(w, WIT_REPLY, 0x51, y, p, r, rt));   // CRC mal
+    // Montaje: signo (yaw antihorario) y cero
+    Mount m; m.sign = -1; m.yawOff = 10; Sample sm; m.apply(sm, 30, 2, 1); NEAR(sm.yaw, 340, 1e-9);
+    // Rumbo: se pega al compas al empezar, sigue al giro de la base y el compas corrige la deriva despacio
+    HeadingFusion f; f.tauS = 10;
+    f.compass(100, 0); f.base(40, NAN, 0);
+    NEAR(f.heading(), 100, 1e-9);
+    for (int i = 1; i <= 10; i++) { f.compass(100 + i, i * 100); f.base(40 + i, NAN, i * 100); }   // gira 10 grados/s
+    NEAR(f.heading(), 110, 0.2); NEAR(f.rate(), 10, 0.5); NEAR(f.predicted(500), 115, 0.5);
+    for (int i = 11; i <= 300; i++) { f.compass(110, i * 100); f.base(50 + (i - 10) * 0.01, 0.0, i * 100); }   // deriva 0,1 grados/s
+    NEAR(f.heading(), 110, 1.0);                                // el compas se la quita
+    NEAR(f.rate(), 0, 1e-9);                                    // la del sensor manda
+    CHECK(f.have(30000) && !f.have(31001));
+    // Rumbo adelantado y mas a menudo con el giroscopio
+    FakeRotor fr; fr.az = 0; fr.maxA = 450;
+    HeadingRotor h; h.attach(&fr); h.enabled = true; h.minIntervalMs = 200; h.leadMs = 500; h.stepDeg = 0.5;
+    h.setRate(10); h.setHeading(90, 1000);
+    CHECK(h.setAz(180)); NEAR(fr.az, 85, 1e-9);                 // 180 - (90 + 10 * 0,5)
+    h.setHeading(91, 1100); NEAR(fr.az, 85, 1e-9);              // menos de 200 ms
+    h.setHeading(92, 1250); NEAR(fr.az, 83, 1e-9);              // 180 - 97
+    // Sujetar: el viento lleva la antena 4 grados; a los 0,8 s se corrige la orden
+    StillRotor sr; sr.az = 100; sr.maxA = 450;
+    HoldRotor hr; hr.attach(&sr); hr.enabled = true; hr.tol = 1; hr.maxCorr = 15; hr.slipDeg = 10;
+    CHECK(hr.setPos(100, 20)); NEAR(sr.az, 100, 1e-9);
+    hr.measure(100.3, 20, 0); hr.tick(10); CHECK(hr.pushes() == 0);
+    hr.measure(96, 20, 100); hr.tick(100); hr.tick(500); NEAR(sr.az, 100, 1e-9);
+    hr.tick(950); NEAR(sr.az, 104, 1e-9); CHECK(hr.pushes() == 1 && !hr.slip());
+    double a, e; hr.getPos(a, e); NEAR(a, 100, 1e-9);           // a los clientes, el objetivo
+    hr.measure(100.2, 20, 1000); hr.tick(1100); NEAR(hr.errAz(), -0.2, 1e-6);
+    // Medida en la vuelta del rotor (solape)
+    sr.az = 380; hr.measure(19, NAN, 1200); NEAR(hr.measuredAz(), 379, 1e-9);
+    // Rotor con potenciometro: ve el empuje (dice 97 y la antena esta en 97): vuelve a mandar el objetivo sin desfase
+    { StillRotor pr; pr.az = 100; HoldRotor ph; ph.attach(&pr); ph.enabled = true; ph.setPos(100, 0);
+      pr.az = 97; ph.measure(97, NAN, 0); ph.tick(1); ph.tick(900); NEAR(pr.az, 100, 1e-9); NEAR(ph.corrAz(), 0, 1e-9); CHECK(ph.pushes() == 1); }
+    // Con el rotor moviendose no empuja
+    sr.az = 104; sr.moving = true; hr.measure(90, 20, 2000); hr.tick(2000); hr.tick(3000); CHECK(hr.pushes() == 1);
+    sr.moving = false;
+    // Viento que no deja: llega al tope de la correccion y salta SLIP
+    for (int i = 0; i < 20; i++) { hr.measure(80, 20, 4000 + i * 1000); hr.tick(4000 + i * 1000); hr.tick(4900 + i * 1000); }
+    CHECK(hr.slip()); NEAR(hr.corrAz(), 15, 1e-9); NEAR(sr.az, 115, 1e-9);
+    CHECK(hr.setPos(120, 10) && !hr.slip());                    // objetivo nuevo: se quita
+    hr.resetCorr(); CHECK(hr.setPos(120, 10)); NEAR(sr.az, 120, 1e-9);
+    // Sin medida reciente no hace nada; apagado, tal cual
+    hr.tick(60000); CHECK(isnan(hr.errAz()));
+    hr.enabled = false; CHECK(hr.setPos(50, 5)); NEAR(sr.az, 50, 1e-9);
+    CHECK(std::string(faultText(F_SLIP)) == "SLIP");
+}
+
 static void testAttitude() {
     double am, em, az, el;
     AttitudeRotor::aim(123, 45, 0, 0, 0, am, em); NEAR(am, 123, 1e-9); NEAR(em, 45, 1e-9);     // 0,0,0 no cambia
@@ -1490,6 +1563,7 @@ int main() {
     testApi();
     testWind();
     testHeading();
+    testGyro();
     testAttitude();
     testPosHold();
     testUbx();

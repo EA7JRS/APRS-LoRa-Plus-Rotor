@@ -4,6 +4,7 @@
  */
 
 #include "services.h"
+#include "gyro.h"
 #include <stdarg.h>
 #include "config.h"
 #include "drivers.h"
@@ -109,6 +110,8 @@ void RotorApiHost::info(JsonObject o) {
     caps["sky"] = true;                                 // seguir el sol o la luna (orden "track")
     caps["att"] = true;                                 // compensacion de actitud (orden "att"; escora / cabeceo / giro del mastil)
     caps["sd"] = ROTOR_HAS_SD != 0;
+    caps["gyroHw"] = (bool)ROTOR_HAS_GYRO;              // giroscopios junto a la antena (gyro.*)
+    caps["gyro"] = Cfg.gyroOn && ROTOR_HAS_GYRO;
     caps["imu"] = Box::imuOk();                         // inclinómetro de la placa (direct.el.sensor 3, imu.use)
     caps["fwnet"] = FwUpd::supported();                 // actualizar desde la red (WebUI > Avanzado)
     caps["can"] = Cfg.canOn;                            // CAN NMEA 2000 escuchando (src/can.cpp)
@@ -126,6 +129,7 @@ void RotorApiHost::info(JsonObject o) {
     o["up"] = millis() / 1000;
     o["utc"] = (unsigned long long)Board::utc();
     Lan::info(o);
+    Gyro::info(o);
 #if ROTOR_HAS_SD
     SdLog::info(o["sd"].to<JsonObject>());
 #endif
@@ -139,6 +143,7 @@ void RotorApiHost::info(JsonObject o) {
 void RotorApiHost::posExtra(JsonObject o) {
     Drv::posExtra(o);
     Lan::posExtra(o);
+    Gyro::posExtra(o);
     const std::string a = LoraAprs::lastResult();
     if (!a.empty()) o["aprs"] = a;
 }
@@ -159,6 +164,7 @@ bool RotorApiHost::calibrate(const char* axis, const char* pt, double deg, std::
 bool RotorApiHost::setHere(const char* axis, double deg, std::string& err) { return Drv::setHere(axis, deg, err); }
 void RotorApiHost::raw(JsonObject o) { Drv::raw(o); }
 void RotorApiHost::clearFault() { Drv::clearFault(); }
+bool RotorApiHost::gyroZero(std::string& err) { return Gyro::zero(err); }
 void RotorApiHost::reboot() { requestReboot(); }
 const char* RotorApiHost::pin() { return Cfg.pin.c_str(); }
 std::string RotorApiHost::lastAprs() { return LoraAprs::lastResult(); }

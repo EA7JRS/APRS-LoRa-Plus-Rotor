@@ -178,6 +178,20 @@ struct RotorConfig {
     int         gpsHoldCms = 80;            // umbral de velocidad del static hold del chip (cm/s)
     int         gpsHoldM = 10;              // distancia maxima del static hold del chip (m)
 
+    // Giroscopios junto a la antena (rc_gyro.h, src/gyro.cpp): base (mastil) y cabeza (en la antena), lejos de la placa.
+    // Llegan por NMEA 2000 (127257 / 127251, nodo XIAO + BNO085; necesita can.on) o por RS485 Modbus (IMU WitMotion).
+    bool        gyroOn = false;
+    int         gyroSrc = 1;                // 1 NMEA 2000 (CAN), 2 RS485 Modbus (WitMotion)
+    int         gyroBase = -1, gyroHead = -1;   // direccion de cada sensor: origen NMEA 2000 o Modbus (-1 = no lo hay)
+    int         gyroBaseSign = 1, gyroHeadSign = 1;   // -1: el sensor da el yaw antihorario
+    double      gyroBaseOff = 0, gyroHeadOff = 0, gyroElOff = 0;   // ceros del montaje (la orden "gyro" zero pone los de la cabeza)
+    double      gyroTau = 20;               // s: el compas corrige la deriva del giro de la base
+    int         gyroLeadMs = 300;           // ms: apunta al rumbo de dentro de este tiempo (retardo del rotor)
+    double      gyroStep = 0.5;             // grados de cambio de rumbo para volver a apuntar (cada 200 ms como mucho)
+    bool        gyroHold = true;            // sujetar la antena con la cabeza (empuje del viento, pasos perdidos)
+    double      gyroTol = 1.0, gyroMaxCorr = 15, gyroSlip = 10;    // grados: margen, correccion maxima, fallo SLIP
+    int         gyroUart = 2, gyroRx = -1, gyroTx = -1, gyroDe = -1, gyroBaud = 9600;   // RS485 (src 2)
+
     // Seguir el sol o la luna (orden "track", lib/RotorCore/src/rc_sky.h)
     double      skyStep = 1.0;              // grados de cambio para volver a apuntar
     double      skyMinEl = 0.0;             // por debajo de esta elevacion espera

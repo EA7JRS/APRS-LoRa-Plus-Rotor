@@ -59,7 +59,8 @@ namespace RC {
         virtual uint32_t    nowMs() { return 0; }
         virtual WindGuard*  wind() { return nullptr; }                      // proteccion por viento (nullptr = sin ella)
         virtual SkyRotor*   sky() { return nullptr; }                       // seguir el sol o la luna (nullptr = sin ello)
-        virtual AttitudeRotor* attitude() { return nullptr; }               // compensacion de actitud (nullptr = sin ella)
+        virtual AttitudeRotor* attitude() { return nullptr; }
+        virtual bool        gyroZero(std::string& err) { err = "no gyro"; return false; }   // giroscopios: cero de la cabeza               // compensacion de actitud (nullptr = sin ella)
         virtual void        saveAttZero(double r, double p, double y) { (void)r; (void)p; (void)y; }   // guarda la tara en la configuracion
         // Empieza a seguir (SKY_SUN / SKY_MOON) o para (SKY_OFF); el anfitrion pone la posicion de la estacion y la hora
         virtual bool        skyStart(int target, std::string& err) { (void)target; err = "no sky"; return false; }
@@ -291,6 +292,12 @@ namespace RC {
                 if (!in["r"].is<double>() && !in["p"].is<double>() && !in["y"].is<double>()) { err(out, c, "r"); return; }
                 a->setAttitude(in["r"] | 0.0, in["p"] | 0.0, in["y"] | 0.0, h.nowMs());
                 ok(out, c);
+                return;
+            }
+            if (c == "gyro") {                                  // {"c":"gyro","zero":true}: la antena esta donde dice el rotor
+                std::string e;
+                if (!(in["zero"] | false)) { err(out, c, "zero"); return; }
+                if (h.gyroZero(e)) ok(out, c); else err(out, c, e.c_str());
                 return;
             }
             if (c == "reboot") { ok(out, c); h.reboot(); return; }

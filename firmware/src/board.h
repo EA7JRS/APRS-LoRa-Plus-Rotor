@@ -34,6 +34,11 @@
 #endif
 // Red local de lib/aprs_links (src/lan.cpp): solo en los ESP32 con WiFi
 #define ROTOR_HAS_LAN (ROTOR_ESP32 && ROTOR_HAS_WIFI)
+#if ROTOR_HAS_LAN && !defined(ROTOR_NO_FWNET)
+#define ROTOR_HAS_GYRO 1                    // giroscopios junto a la antena: placas S3 de 16 MB y C5 (no la ESP32 de 4 MB ni la Pico)
+#else
+#define ROTOR_HAS_GYRO 0
+#endif
 #ifndef ROTOR_HAS_BLE
     #define ROTOR_HAS_BLE 0
 #endif

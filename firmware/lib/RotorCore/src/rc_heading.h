@@ -22,6 +22,8 @@ namespace RC {
         bool     enabled = false;
         double   stepDeg = 3.0;                 // cambio de rumbo que obliga a volver a apuntar
         uint32_t staleMs = 10000;               // sin rumbo nuevo en este tiempo: stale()
+        uint32_t minIntervalMs = 1000;          // como mucho una orden cada tanto (con giroscopio, 200 ms)
+        uint32_t leadMs = 0;                    // con giroscopio: apunta al rumbo de dentro de leadMs (velocidad de giro)
 
         void attach(Rotor* r) { r_ = r; }
         Rotor& inner() { return *r_; }
@@ -31,9 +33,11 @@ namespace RC {
             hdg_ = norm360(deg); hdgMs_ = nowMs; have_ = true;
             tick(nowMs);
         }
+        void setRate(double degS) { rate_ = isnan(degS) ? 0 : degS; }
+        double rate() const { return rate_; }
         void tick(uint32_t nowMs) {
-            if (!active() || !target_ || nowMs - aimMs_ < 1000) return;
-            if (angDiff(hdg_, aimHdg_) >= stepDeg) aim(nowMs);
+            if (!active() || !target_ || nowMs - aimMs_ < minIntervalMs) return;
+            if (angDiff(aimHeading(), aimHdg_) >= stepDeg) aim(nowMs);
         }
         bool   active() const { return enabled && have_ && r_; }
         bool   have() const { return have_; }
@@ -43,7 +47,7 @@ namespace RC {
 
         // Acimut del rotor (respecto a la proa) para un acimut verdadero: de las vueltas posibles, la mas cercana a la posicion actual
         double relative(double trueAz) {
-            const double r = norm360(trueAz - hdg_);
+            const double r = norm360(trueAz - aimHeading());
             double cur, e;
             r_->getPos(cur, e);
             double best = NAN;
@@ -89,11 +93,12 @@ namespace RC {
     private:
         Rotor*   r_ = nullptr;
         bool     have_ = false, target_ = false, withEl_ = false;
-        double   hdg_ = 0, aimHdg_ = 0, tAz_ = 0, tEl_ = 0;
+        double   hdg_ = 0, aimHdg_ = 0, tAz_ = 0, tEl_ = 0, rate_ = 0;
+        double   aimHeading() const { return leadMs ? norm360(hdg_ + rate_ * leadMs / 1000.0) : hdg_; }
         uint32_t hdgMs_ = 0, aimMs_ = 0;
 
         bool aim(uint32_t nowMs, bool first = false) {
-            aimHdg_ = hdg_;
+            aimHdg_ = aimHeading();
             aimMs_ = first ? hdgMs_ : nowMs;
             const double rel = relative(tAz_);
             const bool ok = withEl_ ? r_->setPos(rel, tEl_) : r_->setAz(rel);
