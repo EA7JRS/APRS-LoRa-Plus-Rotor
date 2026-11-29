@@ -31,7 +31,7 @@ En las placas con pantalla, la caja se maneja desde la propia pantalla: esfera y
 | Esfera y mando | Emisora (CAT) con seguimiento Doppler |
 |:---:|:---:|
 | ![Esfera y mando del rotor](docs/img/rotor_pantalla_esfera.png) | ![CAT de la emisora](docs/img/rotor_pantalla_cat.png) |
-| **Menú ⚙** | **Ajustes** (brillo, atenuar, Bluetooth, reiniciar) |
+| **Menú ⚙** | **Ajustes** (brillo, atenuar, reiniciar), **Conectividad** (WiFi, IP, Bluetooth) |
 | ![Menú](docs/img/rotor_pantalla_menu.png) | ![Ajustes](docs/img/rotor_pantalla_ajustes.png) |
 | **Teclado y bandas** (tocar la frecuencia) | **Memorias**, split, CTCSS y filtro |
 | ![Teclado y bandas](docs/img/rotor_pantalla_teclado.png) | ![Memorias](docs/img/rotor_pantalla_memorias.png) |

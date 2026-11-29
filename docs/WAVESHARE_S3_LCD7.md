@@ -6,7 +6,7 @@ Entorno `waveshare_s3_lcd7`. La **LCD-7 sin B** (rev. 1.2): ESP32-S3-WROOM-1-N16
 
 No es la misma placa que la [7B](WAVESHARE_S3_LCD7B.md) (1024 × 600, CH32V003): los pines del panel y del táctil son los mismos, pero cambian el expansor, la resolución y los tiempos del panel. Los datos son los de **APRS LoRa+ Display**, que ya funciona en esta placa (entorno `waveshare_lcd7`): 16 MHz de reloj de píxel y 4 / 8 / 8 de sincronía (`waveshare_rgb_lcd_port.c` de Waveshare).
 
-La pantalla se usa **apaisada**, con la disposición de la 7B a escala de 800 × 480 y las letras de la AMOLED de 2,41": brújula a la izquierda con el acimut y la elevación en sus esquinas de abajo, tarjetas **GPS** y **Objetivo** a la derecha, botones **CCW · STOP · CW · DOWN · PARK · UP** abajo, botón **CAT** en la cabecera (con emisora configurada) ◐ para claro / oscuro / auto y ⚙ para el menú (**Ajustes**: brillo, atenuar, Bluetooth, reiniciar; **Información** con el reloj y el **Acerca de**).
+La pantalla se usa **apaisada**, con la disposición de la 7B a escala de 800 × 480 y las letras de la AMOLED de 2,41": brújula a la izquierda con el acimut y la elevación en sus esquinas de abajo, tarjetas **GPS** y **Objetivo** a la derecha, botones **CCW · STOP · CW · DOWN · PARK · UP** abajo, botón **CAT** en la cabecera (con emisora configurada) ◐ para claro / oscuro / auto y ⚙ para el menú (**Ajustes**: brillo, atenuar, reiniciar; **Conectividad**: WiFi, IP, Bluetooth; **Información** con el reloj y el **Acerca de**).
 
 **Brillo**: el CH422G solo enciende o apaga la luz (EXIO2). No hay regulación: cualquier valor de `lcd.bright` por encima de 0 es encendida. Con `lcd.dimS` la pantalla se queda encendida (no baja al 10 % como en la 7B).
 

@@ -167,7 +167,7 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     s.hasBle = true; s.hasSpp = W == 320; s.btMode = 1; s.btRun = 1; s.dimS = 300; s.themeMode = Lcd::MODE_AUTO;
     ui.draw(fb, s);
     writePpm(fb, p + "settings.ppm");
-    for (int i = 0; i < 4; i++) { const Lcd::Rect r = ui.setRowPublic(i); CHECK(r.y > L.hdrH && r.y + r.h <= H && r.h >= 40 && r.h <= H / 4); }
+    for (int i = 0; i < 3; i++) { const Lcd::Rect r = ui.setRowPublic(i); CHECK(r.y > L.hdrH && r.y + r.h <= H && r.h >= 40 && r.h <= H / 4); }
     for (int i = 0; i < 5; i++) { const Lcd::Rect r = ui.menuRectPublic(i, 5); CHECK(r.h >= 36 && r.h <= H / 7); }   // listas compactas
     {
         int sx, sy;
@@ -177,14 +177,7 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
         center(ui.setOptPublic(1, 3, 4), sx, sy);
         sc = ui.touch(true, sx, sy, 8005, s); ui.touch(false, 0, 0, 8006, s);
         CHECK(sc.cmd == Lcd::Cmd::DIM && sc.value == 900);
-        const int bn = s.hasSpp ? 3 : 2;
-        center(ui.setOptPublic(2, 0, bn), sx, sy);
-        sc = ui.touch(true, sx, sy, 8007, s); ui.touch(false, 0, 0, 8008, s);
-        CHECK(sc.cmd == Lcd::Cmd::BT && sc.value == 0);
-        s.btMode = 0;                                         // pendiente de reiniciar
-        ui.draw(fb, s);
-        writePpm(fb, p + "settings_bt.ppm");
-        center(ui.setOptPublic(3, 0, 1), sx, sy);             // reiniciar: solo manteniendo pulsado
+        center(ui.setOptPublic(2, 0, 1), sx, sy);             // reiniciar: solo manteniendo pulsado
         sc = ui.touch(true, sx, sy, 8010, s);
         CHECK(sc.cmd == Lcd::Cmd::NONE);
         sc = ui.touch(true, sx, sy, 8500, s);
@@ -196,12 +189,29 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
         ui.touch(false, 0, 0, 9800, s);
         sc = ui.touch(true, sx, sy, 9900, s); ui.touch(false, 0, 0, 9950, s);   // toque corto: nada
         CHECK(sc.cmd == Lcd::Cmd::NONE);
-        s.btMode = 1;
     }
     ui.touch(true, L.infoX, L.infoY, 7999, s);                // × vuelve al menú
     ui.touch(false, 0, 0, 7999, s);
     CHECK(ui.page == Lcd::Ui::MENU);
-    center(ui.menuRectPublic(1, 2), x, y);
+    // Conectividad: WiFi, IP y Bluetooth (como WebUI > Conectividad)
+    center(ui.menuRectPublic(1, 3), x, y);
+    ui.touch(true, x, y, 9990, s); ui.touch(false, 0, 0, 9995, s);
+    CHECK(ui.page == Lcd::Ui::CONN);
+    s.wifi = "Casa (-61 dBm)"; s.ip = "192.168.1.57 · aprs-rotor.local";
+    {
+        int sx, sy;
+        const int bn = s.hasSpp ? 3 : 2;
+        center(ui.setOptPublic(2, 0, bn), sx, sy);
+        Lcd::UiCmd sc = ui.touch(true, sx, sy, 10000, s); ui.touch(false, 0, 0, 10005, s);
+        CHECK(sc.cmd == Lcd::Cmd::BT && sc.value == 0);
+        s.btMode = 0;                                         // pendiente de reiniciar
+        ui.draw(fb, s);
+        writePpm(fb, p + "conn.ppm");
+        s.btMode = 1;
+    }
+    ui.touch(true, L.infoX, L.infoY, 10010, s); ui.touch(false, 0, 0, 10015, s);
+    CHECK(ui.page == Lcd::Ui::MENU);
+    center(ui.menuRectPublic(2, 3), x, y);
     ui.touch(true, x, y, 8000, s);
     ui.touch(false, 0, 0, 8100, s);
     CHECK(ui.page == Lcd::Ui::INFO);
@@ -321,7 +331,7 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
         ui.draw(fb, s);
         writePpm(fb, p + "menu_cat.ppm");
         for (int i = 0; i < 5; i++) { const Lcd::Rect r = ui.menuRectPublic(i, 5); CHECK(r.y + r.h <= H); }
-        int mx, my; center(ui.menuRectPublic(3, 5), mx, my);
+        int mx, my; center(ui.menuRectPublic(4, 6), mx, my);
         ui.touch(true, mx, my, 10520, s); ui.touch(false, 0, 0, 10530, s);
         CHECK(ui.page == Lcd::Ui::MEM);
         ui.draw(fb, s);
@@ -353,7 +363,7 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
         ui.touch(true, L.infoX, L.infoY, 10680, s); ui.touch(false, 0, 0, 10690, s);   // × al menú
         CHECK(ui.page == Lcd::Ui::MENU);
         // ---- antena
-        center(ui.menuRectPublic(4, 5), mx, my);
+        center(ui.menuRectPublic(5, 6), mx, my);
         ui.touch(true, mx, my, 10700, s); ui.touch(false, 0, 0, 10710, s);
         CHECK(ui.page == Lcd::Ui::ANT);
         s.sweepPts.clear();

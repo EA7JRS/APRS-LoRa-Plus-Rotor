@@ -304,7 +304,7 @@ namespace Lcd {
     public:
         explicit Ui(int w = 320, int h = 480, int theme = THEME_APP) : L(Layout::make(w, h)) { setTheme(theme); }
         const Layout L;
-        enum Page { MAIN, MENU, SET, INFO, CAT, KEY, MEM, ANT };
+        enum Page { MAIN, MENU, SET, INFO, CAT, KEY, MEM, ANT, CONN };
         Page page = MAIN;
         bool qrBig = false;                          // INFO: el QR del donativo a toda la pantalla (se toca el QR)
 
@@ -415,6 +415,7 @@ namespace Lcd {
             if (page == MAIN) mainPage(fb, s);
             else if (page == MENU) menuPage(fb, s);
             else if (page == SET) setPage(fb, s);
+            else if (page == CONN) connPage(fb, s);
             else if (page == INFO) (qrBig ? qrPage(fb) : infoPage(fb, s));
             else if (page == KEY) keyPage(fb, s);
             else if (page == MEM) memPage(fb, s);
@@ -443,6 +444,7 @@ namespace Lcd {
                 if (page == CAT) return catTouch(x, y, s);
                 if (page == MENU) return menuTouch(x, y, s);
                 if (page == SET) return setTouch(x, y, s);
+                if (page == CONN) return connTouch(x, y, s);
                 if (page == MAIN) {
                     const int b = buttonAt(x, y);
                     if (b >= 0) {
@@ -564,7 +566,7 @@ namespace Lcd {
             const std::string sub = "Rotor " + s.ver;
             if (L.linkMode == 1 || !s.catOn) fb.text(L.titleX + 1, L.subY, sub.c_str(), *L.hS, SUB);
             // Botón de ajustes (⚙, como la WebUI; abre información, Acerca de y brillo) / volver (×)
-            if (page == MENU || page == SET || page == INFO || page == KEY || page == MEM || page == ANT) {
+            if (page == MENU || page == SET || page == INFO || page == KEY || page == MEM || page == ANT || page == CONN) {
                 fb.ring(L.infoX, L.infoY, L.infoR, 2 * L.k, TITLE);
                 fb.text(L.infoX, L.infoY - L.hT->height / 2 + 1, "×", *L.hT, TITLE, CENTER);
             } else gear(fb, L.infoX, L.infoY, L.infoR, TITLE);
@@ -928,10 +930,10 @@ namespace Lcd {
 
         // ------------------------------------------------------------------------------------------------- menú ⚙
         // Lista compacta como la barra de categorías de la WebUI: una fila por entrada con su nombre, lo que hay dentro y ›.
-        enum MenuItem { MI_SET, MI_INFO, MI_CAT, MI_MEM, MI_ANT };
+        enum MenuItem { MI_SET, MI_INFO, MI_CAT, MI_MEM, MI_ANT, MI_CONN };
         int menuItems(const UiState& s, int* ids) const {
             int n = 0;
-            ids[n++] = MI_SET; ids[n++] = MI_INFO;
+            ids[n++] = MI_SET; ids[n++] = MI_CONN; ids[n++] = MI_INFO;
             if (s.catOn) { ids[n++] = MI_CAT; ids[n++] = MI_MEM; ids[n++] = MI_ANT; }
             return n;
         }
@@ -945,10 +947,10 @@ namespace Lcd {
         void menuPage(Fb& fb, const UiState& s) {
             int ids[8];
             const int n = menuItems(s, ids);
-            static const char* const TT[5] = { "Ajustes", "Información", "Radio (CAT)", "Memorias", "Antena" };
-            static const char* const DD[5] = { "Brillo, atenuación, Bluetooth, reiniciar", "Equipo, red, Acerca de",
+            static const char* const TT[6] = { "Ajustes", "Información", "Radio (CAT)", "Memorias", "Antena", "Conectividad" };
+            static const char* const DD[6] = { "Brillo, atenuación, reiniciar", "Equipo, red, Acerca de",
                                                "Emisora, sintonía, modos, Doppler", "Memorias, split, CTCSS, filtro",
-                                               "Barrido, auto-pico, balizas IBP" };
+                                               "Barrido, auto-pico, balizas IBP", "WiFi, IP, Bluetooth" };
             int tw = 0;
             for (int i = 0; i < n; i++) tw = std::max(tw, Fb::textWidth(*L.S, TT[ids[i]]));
             for (int i = 0; i < n; i++) {
@@ -970,7 +972,7 @@ namespace Lcd {
             const int n = menuItems(s, ids);
             for (int i = 0; i < n; i++) {
                 if (!menuRect(i, n).in(x, y)) continue;
-                static const Page PG[5] = { SET, INFO, CAT, MEM, ANT };
+                static const Page PG[6] = { SET, INFO, CAT, MEM, ANT, CONN };
                 page = PG[ids[i]];
                 held_ = -1;
                 break;
@@ -980,7 +982,7 @@ namespace Lcd {
 
         // ------------------------------------------------------------------------------------------------- ajustes
         // Filas compactas con su nombre y botones de elegir (como WebUI > Ajustes). Se guardan al momento.
-        static constexpr int SET_ROWS = 4, SET_REBOOT = 350;   // el tema (auto / claro / oscuro) va en su botón de la cabecera
+        static constexpr int SET_ROWS = 3, SET_REBOOT = 350;   // el tema (auto / claro / oscuro) va en su botón de la cabecera
         static constexpr uint32_t REBOOT_HOLD_MS = 1500;
         static constexpr int DIM_N = 4;
         int dimS(int j) const { static const int v[DIM_N] = { 0, 60, 300, 900 }; return v[j]; }
@@ -1031,7 +1033,31 @@ namespace Lcd {
             setLabel(fb, 1, "Atenuar", nullptr, MUT);
             static const char* const DM[DIM_N] = { "Nunca", "1 min", "5 min", "15 min" };
             for (int j = 0; j < DIM_N; j++) catButton(fb, setOpt(1, j, DIM_N), 330 + j, DM[j], s.dimS == dimS(j), false, SEL, true);
-            // Bluetooth
+            const bool pend = s.btMode != s.btRun;
+            // Reiniciar (mantener pulsado)
+            setLabel(fb, 2, "Reiniciar", L.land ? nullptr : "mantener pulsado", MUT);
+            catButton(fb, setOpt(2, 0, 1), SET_REBOOT, pend ? "Reiniciar y aplicar (mantener)" : "Mantener para reiniciar", pend, false, STOPC, true);
+        }
+        UiCmd setTouch(int x, int y, const UiState& s) {
+            UiCmd c;
+            if (setOpt(0, 0, 3).in(x, y)) { held_ = 300; c.cmd = Cmd::BRIGHT; c.value = s.bright - 10 < 10 ? 10 : s.bright - 10; return c; }
+            if (setOpt(0, 2, 3).in(x, y)) { held_ = 302; c.cmd = Cmd::BRIGHT; c.value = s.bright + 10 > 100 ? 100 : s.bright + 10; return c; }
+            for (int j = 0; j < DIM_N; j++) if (setOpt(1, j, DIM_N).in(x, y)) { held_ = 330 + j; c.cmd = Cmd::DIM; c.value = dimS(j); return c; }
+            if (setOpt(2, 0, 1).in(x, y)) held_ = SET_REBOOT;     // la orden sale al cumplir REBOOT_HOLD_MS
+            return c;
+        }
+
+        // ------------------------------------------------------------------------------------------------- conectividad
+        // Como WebUI > Conectividad: WiFi (red y señal), IP y nombre .local, y el Bluetooth (se aplica al reiniciar: Ajustes)
+        void connPage(Fb& fb, const UiState& s) {
+            for (int i = 0; i < 3; i++) card(fb, setRow(i), CARD);
+            const int g = (int)(5 * L.k);
+            auto val = [&](int row, const std::string& v) {
+                const Rect r = setOpt(row, 0, 1);
+                fb.text(r.x + g, r.y + (r.h - L.S->height) / 2, fit(*L.S, v.empty() ? "—" : v.c_str(), r.w - 2 * g).c_str(), *L.S, v.empty() ? MUT : FG);
+            };
+            setLabel(fb, 0, "WiFi", nullptr, MUT); val(0, s.wifi);
+            setLabel(fb, 1, "IP", nullptr, MUT); val(1, s.ip);
             int bv[3];
             const int bn = btOpts(s, bv);
             const bool pend = s.btMode != s.btRun;
@@ -1043,19 +1069,12 @@ namespace Lcd {
                 static const char* const BT[3] = { "Apagado", "BLE", "SPP" };
                 for (int j = 0; j < bn; j++) catButton(fb, setOpt(2, j, bn), 340 + j, BT[bv[j]], s.btMode == bv[j], false, SEL, true);
             }
-            // Reiniciar (mantener pulsado)
-            setLabel(fb, 3, "Reiniciar", L.land ? nullptr : "mantener pulsado", MUT);
-            catButton(fb, setOpt(3, 0, 1), SET_REBOOT, pend ? "Reiniciar y aplicar (mantener)" : "Mantener para reiniciar", pend, false, STOPC, true);
         }
-        UiCmd setTouch(int x, int y, const UiState& s) {
+        UiCmd connTouch(int x, int y, const UiState& s) {
             UiCmd c;
-            if (setOpt(0, 0, 3).in(x, y)) { held_ = 300; c.cmd = Cmd::BRIGHT; c.value = s.bright - 10 < 10 ? 10 : s.bright - 10; return c; }
-            if (setOpt(0, 2, 3).in(x, y)) { held_ = 302; c.cmd = Cmd::BRIGHT; c.value = s.bright + 10 > 100 ? 100 : s.bright + 10; return c; }
-            for (int j = 0; j < DIM_N; j++) if (setOpt(1, j, DIM_N).in(x, y)) { held_ = 330 + j; c.cmd = Cmd::DIM; c.value = dimS(j); return c; }
             int bv[3];
             const int bn = btOpts(s, bv);
             if (bn > 1) for (int j = 0; j < bn; j++) if (setOpt(2, j, bn).in(x, y)) { held_ = 340 + j; c.cmd = Cmd::BT; c.value = bv[j]; return c; }
-            if (setOpt(3, 0, 1).in(x, y)) held_ = SET_REBOOT;     // la orden sale al cumplir REBOOT_HOLD_MS
             return c;
         }
 
