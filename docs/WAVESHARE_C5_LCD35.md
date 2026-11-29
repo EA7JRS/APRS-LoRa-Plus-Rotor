@@ -54,3 +54,11 @@ Compila en la CI; la pantalla se ha probado en el PC (`firmware/test_host/lcd_pr
 ## CAT
 
 La emisora va por U0RXD / U0TXD (GPIO12 / GPIO11, `cat.rx` / `cat.tx`): es la única UART libre del C5, la misma que la pasarela serie, así que es CAT **o** pasarela; el CAT por red (SDRconnect, rigctl) no usa pines. Pantalla: botón **CAT** de la cabecera. Ver [CAT.md](CAT.md).
+
+## microSD, sensores y batería
+
+- **microSD** (registro de movimientos, `log.sd`, de serie apagado): comparte el bus SPI de la pantalla (SCLK 6, MOSI 7, MISO 2, CS 9). **Pon el interruptor 2 de JP8 en ON** (lo pide Waveshare para la tarjeta).
+- **IMU QMI8658** (0x6B): inclinómetro de la caja (`imu.use` 1 = actitud de la base) o sensor de elevación en el brazo (`direct.el.sensor` 3, `imu.axis`).
+- **SHTC3** (0x70): temperatura y humedad dentro de la caja.
+- **AXP2101** (0x34): batería (%, tensión, cargando, USB). Se encienden sus medidas de tensión y se apaga la del TS (la placa no lleva NTC, como en el ejemplo de Waveshare); no se toca la carga.
+- Todo en *⚙ > Información*, la WebUI y la app (`info.box`). Sin probar en la placa.

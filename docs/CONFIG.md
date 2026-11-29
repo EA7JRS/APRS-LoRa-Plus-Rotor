@@ -69,12 +69,29 @@ Cada eje:
 
 `rs485` (`false`): GS-232A/B, EasyComm II o Rot2Prog por un **RS485 de dos hilos** (semidúplex): una trama cada vez, la siguiente tras la respuesta (o 250 ms) o tras lo que tarda en salir. En el otro extremo, un convertidor RS485 ↔ RS232 / TTL al controlador. El bus propio (`proto` 4) ya va así. `de` (-1): GPIO del DE / RE de un transceptor sin conmutación automática (RTS de la UART en modo RS485 semidúplex; solo ESP32); -1 en la LCD-7 / 7B, cuyo transceptor conmuta solo.
 
-## `log` (registro de movimientos en la microSD; LCD-7 y LCD-7B)
+## `imu` (IMU QMI8658 de la placa como inclinómetro; C5-LCD-3.5 y AMOLED-2.41)
 
 | Clave | Por defecto | |
 |---|---|---|
-| `sd` | `true` en la LCD-7, `false` en la 7B | un CSV por día (UTC) en `/rotor/AAAA-MM-DD.csv` de la tarjeta (FAT32); sin hora, `/rotor/nodate.csv` con los segundos desde el arranque |
-| `cs` | 6 | GPIO de relleno para el CS de la librería SD (el de verdad es EXIO4 del expansor): no se conecta nada. Es el del conector *Sensor*: con `driver` 0 y el potenciómetro ahí (lo de serie en la 7B), elige otro libre o deja `sd` en `false` |
+| `use` | 0 | 0 solo se ve (Información, `info.box.imu`); 1 = actitud de la base del rotor (placa fija a la base, pantalla arriba): escora y cabeceo como la orden `att`, compensa con `att.on` |
+| `axis` | 0 | con `direct.el.sensor` 3 (la placa en el brazo de la antena): eje de la placa a lo largo del brazo, 0 X, 1 Y, 2 Z |
+| `sign` | 1 | −1 si ese eje va al revés |
+
+`direct.el.sensor` 3 = la IMU de la placa como sensor de elevación (grados; sin calibrar, 0 = horizontal y 90 = vertical; *Punto A / B* lo afina). El acimut no puede usarla.
+
+## `can` (bus CAN de la LCD-7 / LCD-7B)
+
+| Clave | Por defecto | |
+|---|---|---|
+| `on` | false | escucha NMEA 2000 (sin transmitir) en GPIO 20 / 19; rumbo, viento, posición y hora a la red local. **Apaga el USB nativo** (EXIO5 elige CAN) |
+| `kbps` | 250 | 125 / 250 / 500 / 1000 (NMEA 2000: 250) |
+
+## `log` (registro de movimientos en la microSD; LCD-7, LCD-7B, C5-LCD-3.5 y AMOLED-2.41)
+
+| Clave | Por defecto | |
+|---|---|---|
+| `sd` | `true` en la LCD-7, `false` en la 7B, la C5 y la AMOLED | un CSV por día (UTC) en `/rotor/AAAA-MM-DD.csv` de la tarjeta (FAT32); sin hora, `/rotor/nodate.csv` con los segundos desde el arranque |
+| `cs` | 6 | solo LCD-7 / 7B: GPIO de relleno para el CS de la librería SD (el de verdad es EXIO4 del expansor; la C5 usa el GPIO 9 del bus de la pantalla con JP8-2 en ON y la AMOLED SDMMC 4 / 5 / 6): no se conecta nada. Es el del conector *Sensor*: con `driver` 0 y el potenciómetro ahí (lo de serie en la 7B), elige otro libre o deja `sd` en `false` |
 | `everyS` | 5 | una línea de posición cada tantos segundos mientras se mueve |
 | `keepDays` | 90 | borra los días más antiguos (0 = guardarlo todo) |
 

@@ -453,7 +453,7 @@ The formulas are the plotter's (`firmware/lib/plotter_core`: `astro`, `wmm`, `wi
 
 ## 21. Movement log (microSD)
 
-LCD-7 and LCD-7B: with a FAT32 card, `log.sd` writes one CSV per day (UTC) to `/rotor/YYYY-MM-DD.csv`: commands (`MOVE` with the target), position every `log.everyS` s (5) while moving, `STOP`, `MANUAL` and faults (`FAULT` / `CLEAR`, wind included). Days older than `log.keepDays` (90) are deleted. List and download at `http://<box>/sd` (link in the WebUI info line). On by default on the LCD-7; off on the 7B (the dummy CS GPIO `log.cs` 6 is the potentiometer pin: pick another). Details in [WAVESHARE_S3_LCD7.md](WAVESHARE_S3_LCD7.md#registro-de-movimientos-microsd) (Spanish).
+LCD-7, LCD-7B, ESP32-C5-Touch-LCD-3.5 and 2.41" AMOLED: with a FAT32 card, `log.sd` writes one CSV per day (UTC) to `/rotor/YYYY-MM-DD.csv`: commands (`MOVE` with the target), position every `log.everyS` s (5) while moving, `STOP`, `MANUAL` and faults (`FAULT` / `CLEAR`, wind included). Days older than `log.keepDays` (90) are deleted. List and download at `http://<box>/sd` (link in the WebUI info line). On by default on the LCD-7; off on the 7B, the C5 and the AMOLED (on the 7B the dummy CS GPIO `log.cs` 6 is the potentiometer pin: pick another). The **C5** shares the display SPI bus (CS GPIO 9) and needs **JP8 switch 2 ON**; the **AMOLED** uses 1-bit SDMMC (CLK 4, CMD 5, D0 6). On both, `log.cs` is not used. Details in [WAVESHARE_S3_LCD7.md](WAVESHARE_S3_LCD7.md#registro-de-movimientos-microsd) (Spanish).
 
 ## 22. Point-to-point link (P2P)
 
@@ -464,3 +464,14 @@ The other end's position comes from `p2p.src`: **fixed** (Maidenhead locator or 
 ## 23. Satellite tracking (SAT)
 
 **Raspberry Pi only.** Track a satellite with the rotor: the box downloads the satellite data, computes az/el with **SGP4** from your own position (GPS, network or fixed) and points the antenna. WebUI > *Mando* > **🛰 SAT** opens the picker: satellites with their next pass (UTC time and max elevation), the ones up now on top, a **search box**, **category filters** (Amateur, CubeSats, SatNOGS, Weather, Geo, LoRa, Stations…) and an **Activos** (active) filter — the ones AMSAT heard in 24 h, with a green dot — and **Actualizar TLE** (update TLE). On selecting one, the *Objetivo* card shows `🛰 name`, az/el, max elevation, LOS and distance. The data comes from the **same project file the Android app uses** (`satdata` branch, `sats_all.txt`; set `sat.tleUrl`, plain TLE also accepted); active status from **AMSAT Status** (`sat.amsat`). Commands: `{"c":"sats"}` (list, with `grp` and `act`), `{"c":"track","t":"sat","id":"ISS (ZARYA)"}` (select and track; `id` = name or catalog number), `{"c":"tle"}` (update). Refreshes every `sat.refreshH` hours and the chosen satellite is remembered in `sat.name`. Computed with the vendored `sgp4` sub-package (MIT). Details in [SAT.md](SAT.md) (Spanish).
+
+## 24. Board sensors and CAN bus
+
+- **Inclinometer (QMI8658 IMU; C5-LCD-3.5 and 2.41" AMOLED)**: the board measures its tilt with the (filtered) accelerometer. Two uses:
+  - **Rotor base** (`imu.use` 1): the box is fixed to the base (screen up) and its roll and pitch go in like the app's `att` command; with `att.on` the rotor compensates the tilt (boat, car, leaning mast). Signs and zero with `att.*` (tare with `{"c":"att","zero":true}`).
+  - **Elevation sensor** (`direct.el.sensor` 3): the board is mounted on the antenna boom with axis `imu.axis` (0 X, 1 Y, 2 Z; `imu.sign` −1 if reversed) along the boom; the reading is already degrees (uncalibrated, 0 = horizontal); fine-tune with *Point A / B*. No elevation potentiometer needed.
+- **Temperature and humidity (SHTC3, C5)** inside the box (the electronics warm it a few degrees).
+- **Battery**: C5 through the AXP2101 (%, voltage, charging, USB); AMOLED through the GPIO17 voltage (1/3 divider, approximate %).
+- Shown on the screen (*⚙ > Información*: Batería, Caja, Inclinación), in the WebUI and in the app (`info` event, `box` object; `caps.imu`).
+- **CAN (LCD-7 and LCD-7B)**: `can.on` listens to an **NMEA 2000** bus (250 kbit/s, `can.kbps`) on the board CAN connector, without transmitting or acknowledging frames. The boat's heading, wind, position and time go in like the local network (§19): heading compensates azimuth (`lan.heading`), wind protects the rotor (`lan.wind`, source `n2k`), position feeds sun, moon, satellites and the beacon (`lan.pos`) and the boat GPS time sets the clock. **With CAN on, the native USB port stops working** (they share pins 19 / 20; the expander selects one): use the box over Wi-Fi. The bus needs its 120 Ω termination at the ends (an NMEA 2000 network already has it).
+- All **untested on the boards**.

@@ -46,3 +46,10 @@ Compila en la CI; la pantalla apaisada se ha probado en el PC (`firmware/test_ho
 ## CAT
 
 Emisora en IO8 (RX) / IO42 (TX) (`cat.rx` / `cat.tx`, UART1), a la vez que la pasarela (IO44 / IO43). Pantalla: botón **CAT** de la cabecera. Ver [CAT.md](CAT.md).
+
+## microSD, inclinómetro y batería
+
+- **microSD** por SDMMC de 1 bit (CLK IO4, CMD IO5, D0 IO6; los del ejemplo `04_SD_Card` de Waveshare): registro de movimientos (`log.sd`, de serie apagado). No uses IO2, IO4, IO5 ni IO6 del conector con la tarjeta puesta.
+- **IMU QMI8658** (0x6B): inclinómetro de la caja (`imu.use` 1 = actitud de la base) o sensor de elevación en el brazo (`direct.el.sensor` 3, `imu.axis`).
+- **Batería**: tensión por IO17 (ADC2, divisor 1/3 como el ejemplo `01_ADC_Test`) y % aproximado; la placa no dice si carga.
+- Todo en *⚙ > Información*, la WebUI y la app (`info.box`). Sin probar en la placa.

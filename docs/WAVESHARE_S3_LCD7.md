@@ -21,9 +21,9 @@ Los mismos conectores HY2.0 que la 7B:
 | **UART** (4P) | TX GPIO43, RX GPIO44 | **pasarela serie** al controlador (`driver` 1) **o** CAT de la emisora: la misma UART, una de las dos. Pon el conmutador de la placa en *UART2* (el conector); en la otra posición va al puerto USB *UART* |
 | RS485 | RX GPIO16, TX GPIO15 (transceptor con conmutación automática) | **pasarela por RS485**: el bus propio (`serial.proto` 4) o GS-232A/B, EasyComm II y Rot2Prog (`serial.rs485` true), con `serial.rx` 16 / `tx` 15 |
 | microSD | SCK 12, MISO 13, MOSI 11, CS en EXIO4 | **registro de movimientos** (`log.sd`, de serie encendido; CSV por día, descarga en `/sd` de la WebUI) |
-| CAN | GPIO19 / 20 | no se usa (comparte pines con el USB) |
+| CAN | GPIO19 / 20 | **NMEA 2000 solo escuchando** (`can.on`, 250 kbit/s): rumbo, viento, posición y hora del barco a la red local. Con el CAN encendido EXIO5 pasa a CAN y **el USB nativo deja de funcionar** (se maneja por WiFi) |
 
-El USB nativo (Type-C *USB*) hace de puerto serie: instalador web, registro y `usb.proto`. EXIO5 queda **bajo** (USB; alto sería CAN).
+El USB nativo (Type-C *USB*) hace de puerto serie: instalador web, registro y `usb.proto`. EXIO5 queda **bajo** (USB) salvo con `can.on` (alto: CAN).
 
 ## Mando: pasarela de serie
 
