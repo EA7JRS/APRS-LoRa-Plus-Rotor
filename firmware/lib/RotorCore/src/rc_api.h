@@ -439,7 +439,7 @@ namespace RC {
                 for (const auto& n : x->setFn) st.add("fn:" + n);
                 if (x->hasRit) { o["rit"] = x->rit; st.add("RIT"); }
                 if (x->hasXit) { o["xit"] = x->xit; st.add("XIT"); }
-                if (x->hasRptr) { o["rs"] = x->rs; o["ro"] = x->ro; st.add("RPTR"); }
+                if (x->hasRptr) { o["rs"] = x->rs; if (x->hasRo) o["ro"] = x->ro; st.add("RPTR"); }
             }
             if (CatTracker* t = h.catTracker()) {
                 JsonObject tr = d["tr"].to<JsonObject>();

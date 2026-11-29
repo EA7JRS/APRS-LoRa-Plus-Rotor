@@ -114,7 +114,7 @@ namespace RC {
         std::map<std::string, double> lv;       // niveles leídos
         std::map<std::string, bool>   fn;       // funciones leídas
         std::vector<std::string>      setLv, setFn;   // los que se pueden cambiar
-        bool        hasRit = false, hasXit = false, hasRptr = false;
+        bool        hasRit = false, hasXit = false, hasRptr = false, hasRo = false;
         int         rit = 0, xit = 0;           // Hz
         std::string rs;                         // desplazamiento del repetidor: "+", "-" o "" (símplex)
         long long   ro = 0;                     // Hz
@@ -207,10 +207,26 @@ namespace RC {
 
         size_t queued() const { return q_.size(); }
         virtual bool receiver() const { return false; }         // solo recibe (SDR): sin PTT ni subida
+
+        // Mandos propios del protocolo (CI-V, Yaesu, Kenwood): una tabla de XCtl por motor; se lee uno por ronda (al emitir,
+        // los medidores) y lo que la emisora rechaza se quita (ni se lee ni se ofrece)
+        const RigExt* ext() const override { return xn_ ? &ext_ : nullptr; }
+        bool setLevel(const std::string& n, double v) override { const int i = xFind(n, false); return i >= 0 && RigExt::has(ext_.setLv, n) && xSet(i, v) && (ext_.lv[n] = v, true); }
+        bool setFunc(const std::string& n, bool on) override { const int i = xFind(n, true); return i >= 0 && RigExt::has(ext_.setFn, n) && xSet(i, on ? 1 : 0) && (ext_.fn[n] = on, true); }
         // Enlaces por red: el transporte avisa al conectar y al cortarse
         virtual void onConnect(uint32_t now) { (void)now; reset(); }
         virtual void onDisconnect() { reset(); st_.link = false; st_.smeter = -1; st_.level = NAN; }
         void reset() { q_.clear(); rx_.clear(); waiting_ = false; sent_ = false; expectLen_ = 0; pollIdx_ = 0; misses_ = 0; }
+
+        // Un mando propio: nombre de Hamlib, tipo y lo que el motor necesite (prefijo de texto, o orden y suborden de CI-V)
+        struct XCtl {
+            const char* name;
+            char        k;          // 'l' nivel 0-1, 'a' AGC, 'p' preamplificador, 't' atenuador, 'n' número tal cual, 'f' función,
+                                    // 'm' medidor 0-1, 'w' ROE, 's' desplazamiento del repetidor, 'o' su separación (Hz)
+            const char* q;          // texto: prefijo de la consulta y de la respuesta («PC», «AG0»...)
+            int         a, b;       // CI-V: orden y suborden (-1 = sin); texto: escala (a) y cifras (b)
+            bool        set;        // se puede cambiar
+        };
 
     protected:
         struct Item {
@@ -234,6 +250,88 @@ namespace RC {
         }
         void gotReply() { waiting_ = false; misses_ = 0; st_.link = true; }
 
+        enum { K_EXT = 90 };
+        const XCtl* xt_ = nullptr;
+        int xn_ = 0, xIdx_ = 0, xMeter_ = 0, xCur_ = -1;
+        RigExt ext_;
+        std::set<int> xNo_;
+        void xInit(const XCtl* t, int n) {
+            xt_ = t; xn_ = n;
+            for (int i = 0; i < n; i++) {
+                if (!t[i].set) continue;
+                const char k = t[i].k;
+                if (k == 'f') ext_.setFn.push_back(t[i].name);
+                else if (k == 's') ext_.hasRptr = true;
+                else if (k == 'r') ext_.hasRit = true;
+                else if (k == 'o') ext_.hasRo = true;
+                else if (k == 'x') ext_.hasXit = true;
+                else if (k != 'm' && k != 'w' && k != 'o') ext_.setLv.push_back(t[i].name);
+            }
+        }
+        int xFind(const std::string& n, bool fn) const {
+            for (int i = 0; i < xn_; i++) if (n == xt_[i].name && ((xt_[i].k == 'f') == fn) && !xNo_.count(i)) return i;
+            return -1;
+        }
+        // La siguiente consulta de mandos (o false si no hay)
+        bool xPoll(Item& it) {
+            if (!xn_) return false;
+            for (int pass = 0; pass < 2; pass++) {
+                const bool meters = pass == 0 && st_.ptt;
+                if (pass == 0 && !meters) continue;
+                for (int k = 0; k < xn_; k++) {
+                    const int i = meters ? (xMeter_++) % xn_ : (xIdx_++) % xn_;
+                    const bool isM = xt_[i].k == 'm' || xt_[i].k == 'w';
+                    if (xNo_.count(i) || isM != meters) continue;
+                    if (!xQuery(i, it)) continue;
+                    xCur_ = i; it.kind = K_EXT; return true;
+                }
+            }
+            return false;
+        }
+        // La emisora no admite el mando que se preguntaba: fuera
+        void xReject() {
+            if (expectKind_ != K_EXT || xCur_ < 0) return;
+            xNo_.insert(xCur_);
+            const std::string n = xt_[xCur_].name;
+            auto drop = [&](std::vector<std::string>& v) { for (size_t i = 0; i < v.size(); i++) if (v[i] == n) { v.erase(v.begin() + i); break; } };
+            if (xt_[xCur_].k == 'f') { drop(ext_.setFn); ext_.fn.erase(n); }
+            else if (xt_[xCur_].k == 's') ext_.hasRptr = false;
+            else if (xt_[xCur_].k == 'r') ext_.hasRit = false;
+            else if (xt_[xCur_].k == 'x') ext_.hasXit = false;
+            else { drop(ext_.setLv); ext_.lv.erase(n); }
+        }
+        // Valor leído (ya en unidades de Hamlib) del mando i
+        void xGot(int i, double v) {
+            const XCtl& c = xt_[i];
+            if (c.k == 'f') ext_.fn[c.name] = v != 0;
+            else if (c.k == 's') { ext_.rs = v > 1.5 ? "-" : (v > 0.5 ? "+" : ""); ext_.hasRptr = true; }
+            else if (c.k == 'o') ext_.ro = (long long)v;
+            else if (c.k == 'r') { ext_.rit = (int)v; ext_.hasRit = true; }
+            else if (c.k == 'x') { ext_.xit = (int)v; ext_.hasXit = true; }
+            else ext_.lv[c.name] = v;
+        }
+        virtual bool xQuery(int i, Item& it) { (void)i; (void)it; return false; }   // la consulta del mando i
+        virtual bool xSet(int i, double v) { (void)i; (void)v; return false; }       // mandar el valor (unidades de Hamlib)
+    public:
+        bool setRit(int hz) override { for (int i = 0; i < xn_; i++) if (xt_[i].k == 'r' && xt_[i].set && !xNo_.count(i) && xSet(i, hz)) { ext_.rit = hz; return true; } return false; }
+        bool setXit(int hz) override { for (int i = 0; i < xn_; i++) if (xt_[i].k == 'x' && xt_[i].set && !xNo_.count(i) && xSet(i, hz)) { ext_.xit = hz; return true; } return false; }
+        bool setRptr(const std::string& sh, long long offs) override {
+            for (int i = 0; i < xn_; i++) {
+                if (xNo_.count(i)) continue;
+                if (xt_[i].k == 's' && xt_[i].set) { if (!xSet(i, sh == "+" ? 1 : (sh == "-" ? 2 : 0))) return false; ext_.rs = sh == "+" || sh == "-" ? sh : ""; }
+                if (xt_[i].k == 'o' && xt_[i].set && offs >= 0) { xSet(i, (double)offs); ext_.ro = offs; }
+            }
+            return ext_.hasRptr;
+        }
+    protected:
+        // Conversiones de los medidores y del AGC (Hamlib: 0 OFF, 2 FAST, 5 MEDIUM, 3 SLOW, 6 AUTO)
+        static double swrFrom255(int v) {            // Icom / Yaesu: 0 = 1,0; 48 = 1,5; 80 = 2,0; 120 = 3,0; 255 = 6 (aprox.)
+            static const int X[] = { 0, 48, 80, 120, 255 }; static const double Y[] = { 1.0, 1.5, 2.0, 3.0, 6.0 };
+            if (v <= 0) return 1.0;
+            for (int i = 1; i < 5; i++) if (v <= X[i]) return Y[i - 1] + (Y[i] - Y[i - 1]) * (v - X[i - 1]) / (X[i] - X[i - 1]);
+            return 6.0;
+        }
+
         virtual bool poll(int idx, Item& it) = 0;        // false: ya no hay más consultas en la ronda
         virtual void parse(uint32_t now) = 0;
         virtual bool cmdPtt(bool on) = 0;
@@ -243,6 +341,23 @@ namespace RC {
     class CivEngine : public CatEngine {
     public:
         uint8_t addr = 0xA2, ctl = 0xE0;
+
+        // Mandos de CI-V (manuales de referencia CI-V de Icom: IC-7300, IC-705, IC-9700, IC-7610)
+        CivEngine() {
+            static const XCtl T[] = {
+                { "RFPOWER", 'l', "", 0x14, 0x0A, true }, { "AF", 'l', "", 0x14, 0x01, true }, { "RF", 'l', "", 0x14, 0x02, true },
+                { "SQL", 'l', "", 0x14, 0x03, true }, { "MICGAIN", 'l', "", 0x14, 0x0B, true }, { "COMP", 'l', "", 0x14, 0x0E, true },
+                { "NR", 'l', "", 0x14, 0x06, true }, { "KEYSPD", 'n', "", 0x14, 0x0C, true }, { "AGC", 'a', "", 0x16, 0x12, true },
+                { "PREAMP", 'p', "", 0x16, 0x02, true }, { "ATT", 't', "", 0x11, -1, true },
+                { "NB", 'f', "", 0x16, 0x22, true }, { "NR", 'f', "", 0x16, 0x40, true }, { "ANF", 'f', "", 0x16, 0x41, true },
+                { "MN", 'f', "", 0x16, 0x48, true }, { "COMP", 'f', "", 0x16, 0x44, true }, { "VOX", 'f', "", 0x16, 0x46, true },
+                { "LOCK", 'f', "", 0x16, 0x50, true }, { "TUNER", 'f', "", 0x1C, 0x01, true },
+                { "RIT", 'f', "", 0x21, 0x01, true }, { "XIT", 'f', "", 0x21, 0x02, true }, { "RIT", 'r', "", 0x21, 0x00, true },
+                { "RPTR", 's', "", 0x0F, -1, true },
+                { "RFPOWER_METER", 'm', "", 0x15, 0x11, false }, { "SWR", 'w', "", 0x15, 0x12, false }, { "ALC", 'm', "", 0x15, 0x13, false },
+            };
+            xInit(T, (int)(sizeof(T) / sizeof(T[0])));
+        }
 
         bool setFreq(uint64_t hz) override { queue(frame(0x05, -1, bcd(hz, 5)), true); st_.freq = hz; return true; }
         bool setTxFreq(uint64_t hz) override { queue(frame(0x25, 0x01, bcd(hz, 5)), true); st_.txFreq = hz; return true; }
@@ -299,6 +414,50 @@ namespace RC {
         enum { K_SUB = 5 };
         bool dataMode_ = false, noSub_ = false;
 
+        static std::string bcd4(int v) { if (v < 0) v = 0; if (v > 9999) v = 9999; std::string d; d += (char)(((v / 1000) % 10) << 4 | ((v / 100) % 10)); d += (char)(((v / 10) % 10) << 4 | (v % 10)); return d; }
+        bool xQuery(int i, Item& it) override { it.data = frame((uint8_t)xt_[i].a, xt_[i].b, ""); return true; }
+        bool xSet(int i, double v) override {
+            const XCtl& c = xt_[i];
+            std::string d;
+            switch (c.k) {
+                case 'l': d = bcd4((int)lround(v * 255)); break;
+                case 'n': d = bcd4((int)lround((v - 6) * 255.0 / 42.0)); break;                // 6-48 ppm
+                case 'a': { const int a = (int)v; const int m = a == 2 ? 1 : a == 5 ? 2 : a == 3 ? 3 : -1; if (m < 0) return false; d = std::string(1, (char)m); break; }
+                case 'p': d = std::string(1, (char)(v >= 15 ? 2 : v >= 5 ? 1 : 0)); break;
+                case 't': { const int db = (int)v; d = std::string(1, (char)((db / 10) << 4 | (db % 10))); break; }
+                case 'f': d = std::string(1, v != 0 ? '\x01' : '\x00'); break;
+                case 's': queue(frame(0x0F, v > 1.5 ? 0x11 : v > 0.5 ? 0x12 : 0x10, ""), true); return true;
+                case 'r': { const int a = abs((int)v); d = bcd(a, 2); d += (char)(v < 0 ? 1 : 0); break; }
+                default: return false;
+            }
+            queue(frame((uint8_t)c.a, c.b, d), true);
+            return true;
+        }
+        // Respuesta a un mando: true si era suya
+        bool xParse(uint8_t cmd, const uint8_t* d, int dn) {
+            if (expectKind_ != K_EXT || xCur_ < 0) return false;
+            const XCtl& c = xt_[xCur_];
+            if (cmd != c.a) return false;
+            const int o = c.b >= 0 ? 1 : 0;                         // datos tras la suborden
+            if (c.b >= 0 && (dn < 1 || d[0] != c.b) && c.k != 's') return false;
+            const uint8_t* v = d + o;
+            const int vn = dn - o;
+            switch (c.k) {
+                case 'l': if (vn >= 2) xGot(xCur_, bcd2int(v) / 255.0); break;
+                case 'n': if (vn >= 2) xGot(xCur_, round(6 + bcd2int(v) * 42.0 / 255.0)); break;
+                case 'm': if (vn >= 2) xGot(xCur_, bcd2int(v) / 255.0); break;
+                case 'w': if (vn >= 2) xGot(xCur_, round(swrFrom255(bcd2int(v)) * 10) / 10); break;
+                case 'a': if (vn >= 1) xGot(xCur_, v[0] == 1 ? 2 : v[0] == 2 ? 5 : v[0] == 3 ? 3 : 0); break;
+                case 'p': if (vn >= 1) xGot(xCur_, v[0] * 10); break;
+                case 't': if (vn >= 1) xGot(xCur_, (v[0] >> 4) * 10 + (v[0] & 15)); break;
+                case 'f': if (vn >= 1) xGot(xCur_, v[0] != 0); break;
+                case 's': if (dn >= 1) xGot(xCur_, d[0] == 0x12 ? 1 : d[0] == 0x11 ? 2 : 0); break;
+                case 'r': if (vn >= 3) xGot(xCur_, (v[2] ? -1.0 : 1.0) * (double)unbcd(v, 2)); break;
+            }
+            gotReply();
+            return true;
+        }
+
         bool cmdPtt(bool on) override { queue(frame(0x1C, 0x00, std::string(1, on ? '\x01' : '\x00')), true); st_.ptt = on; return true; }
 
         bool poll(int idx, Item& it) override {
@@ -308,7 +467,8 @@ namespace RC {
                 case 2: it.data = frame(0x1C, 0x00, ""); return true;
                 case 3: it.data = frame(0x15, 0x02, ""); return true;
                 case 4: it.data = frame(0x1A, 0x06, ""); return true;
-                case 5: if (noSub_) return false; it.data = frame(0x25, 0x01, ""); it.kind = K_SUB; return true;
+                case 5: if (noSub_) return xPoll(it); it.data = frame(0x25, 0x01, ""); it.kind = K_SUB; return true;
+                case 6: return xPoll(it);
             }
             return false;
         }
@@ -335,9 +495,10 @@ namespace RC {
             if (from != addr || (to != ctl && to != 0x00)) return;
             const uint8_t* d = f + 5;
             const int dn = (int)n - 6;                                  // datos tras la orden, sin FD
+            if (xParse(cmd, d, dn)) return;
             switch (cmd) {
                 case 0xFB: gotReply(); return;
-                case 0xFA: if (expectKind_ == K_SUB) noSub_ = true; gotReply(); return;
+                case 0xFA: if (expectKind_ == K_SUB) noSub_ = true; xReject(); gotReply(); return;
                 case 0x00: case 0x03:
                     if (dn >= 4) { st_.freq = unbcd(d, dn > 5 ? 5 : dn); }
                     if (cmd == 0x03) gotReply();
@@ -388,7 +549,7 @@ namespace RC {
                 std::string r = rx_.substr(0, e);
                 rx_.erase(0, e + 1);
                 while (!r.empty() && (r[0] == '\r' || r[0] == '\n' || r[0] == ' ')) r.erase(0, 1);
-                if (r == "?" || r == "E" || r == "O") { gotReply(); continue; }   // orden no admitida
+                if (r == "?" || r == "E" || r == "O") { xReject(); gotReply(); continue; }   // orden no admitida (un mando: fuera)
                 if (r.size() >= 2) answer(r);
             }
         }
@@ -400,12 +561,59 @@ namespace RC {
             return true;
         }
         static bool allDigits(const std::string& s, size_t from, uint64_t& v) { return s.size() > from && digits(s, from, s.size() - from, v); }
+
+        // Mandos de texto: XCtl.q = prefijo («PC», «AG0»...), a = escala, b = cifras tras el prefijo
+        bool xQuery(int i, Item& it) override {
+            std::string q = xt_[i].q;
+            if (q.size() > 2 && q.compare(0, 2, "AC") == 0) q = "AC";                     // AC; contesta AC000
+            it.data = q + ";";
+            return true;
+        }
+        // Respuesta de texto a un mando: true si era suya. raw = las cifras tras el prefijo
+        bool xAnswer(const std::string& r) {
+            if (expectKind_ != K_EXT || xCur_ < 0) return false;
+            const XCtl& c = xt_[xCur_];
+            const size_t pl = strlen(c.q);
+            if (r.compare(0, pl, c.q) != 0) return false;
+            uint64_t raw;
+            if (!digits(r, pl, (size_t)c.b, raw) && !(c.k == 'o' && allDigits(r, pl, raw))) { gotReply(); return true; }
+            xGot(xCur_, xValue(c, (long)raw));
+            gotReply();
+            return true;
+        }
+        virtual double xValue(const XCtl& c, long raw) {
+            switch (c.k) {
+                case 'l': return raw / (double)c.a;
+                case 'm': return raw / 255.0;
+                case 'w': return round(swrFrom255((int)raw) * 10) / 10;
+                case 'p': return raw * 10;
+                case 't': return raw > 0 ? 12 : 0;
+                case 'f': return raw != 0;
+            }
+            return (double)raw;                                     // n, s, o, a (cada motor convierte el AGC)
+        }
+        std::string xFmt(const XCtl& c, long v) const { char b[40]; snprintf(b, sizeof b, "%s%0*ld;", c.q, c.b, v); return b; }
     };
 
     // Yaesu de texto: FT-991/991A, FT-891, FT-710, FTDX10, FTDX101
     class YaesuEngine : public AsciiCat {
     public:
         int freqDigits = 9;
+
+        // Mandos (manual CAT del FT-991A / FT-891 / FT-710 / FTDX10; medidores RM4 ALC, RM5 potencia, RM6 ROE como el newcat de Hamlib)
+        YaesuEngine() {
+            static const XCtl T[] = {
+                { "RFPOWER", 'l', "PC", 100, 3, true }, { "AF", 'l', "AG0", 255, 3, true }, { "RF", 'l', "RG0", 255, 3, true },
+                { "SQL", 'l', "SQ0", 100, 3, true }, { "MICGAIN", 'l', "MG", 100, 3, true }, { "COMP", 'l', "PL", 100, 3, true },
+                { "KEYSPD", 'n', "KS", 1, 3, true }, { "AGC", 'a', "GT0", 0, 1, true }, { "PREAMP", 'p', "PA0", 0, 1, true },
+                { "ATT", 't', "RA0", 0, 1, true },
+                { "NB", 'f', "NB0", 0, 1, true }, { "NR", 'f', "NR0", 0, 1, true }, { "ANF", 'f', "BC0", 0, 1, true },
+                { "COMP", 'f', "PR0", 0, 1, true }, { "VOX", 'f', "VX", 0, 1, true }, { "LOCK", 'f', "LK", 0, 1, true },
+                { "TUNER", 'f', "AC00", 0, 1, true }, { "RPTR", 's', "OS0", 0, 1, true },
+                { "RFPOWER_METER", 'm', "RM5", 255, 3, false }, { "ALC", 'm', "RM4", 255, 3, false }, { "SWR", 'w', "RM6", 255, 3, false },
+            };
+            xInit(T, (int)(sizeof(T) / sizeof(T[0])));
+        }
 
         bool setFreq(uint64_t hz) override { queue(fmtF("FA", hz)); st_.freq = hz; return true; }
         bool setTxFreq(uint64_t hz) override { queue(fmtF("FB", hz)); st_.txFreq = hz; return true; }
@@ -436,12 +644,34 @@ namespace RC {
         bool cmdPtt(bool on) override { queue(on ? "TX1;" : "TX0;"); st_.ptt = on; return true; }
         bool poll(int idx, Item& it) override {
             static const char* const q[] = { "FA;", "MD0;", "TX;", "SM0;", "FB;" };
-            if (idx >= 5) return false;
+            if (idx == 5) return xPoll(it);
+            if (idx > 5) return false;
             it.data = q[idx];
+            return true;
+        }
+        double xValue(const XCtl& c, long raw) override {
+            if (c.k == 'a') return raw == 0 ? 0 : raw == 1 ? 2 : raw == 2 ? 5 : raw == 3 ? 3 : 6;   // GT0: 0 off, 1 fast, 2 mid, 3 slow, 4-6 auto
+            return AsciiCat::xValue(c, raw);
+        }
+        bool xSet(int i, double v) override {
+            const XCtl& c = xt_[i];
+            long n;
+            switch (c.k) {
+                case 'l': n = lround(v * c.a); if (c.q[0] == 'P' && c.q[1] == 'C' && n < 5) n = 5; break;
+                case 'n': n = lround(v); break;
+                case 'a': { const int a = (int)v; n = a == 0 ? 0 : a == 2 ? 1 : a == 5 ? 2 : a == 3 ? 3 : 4; break; }
+                case 'p': n = v >= 15 ? 2 : v >= 5 ? 1 : 0; break;
+                case 't': n = v > 0 ? 1 : 0; break;
+                case 'f': n = v != 0 ? 1 : 0; break;
+                case 's': n = (long)v; break;
+                default: return false;
+            }
+            queue(xFmt(c, n));
             return true;
         }
         void answer(const std::string& r) override {
             uint64_t v;
+            if (xAnswer(r)) return;
             if (r.compare(0, 2, "FA") == 0 && allDigits(r, 2, v)) { st_.freq = v; freqDigits = (int)(r.size() - 2); gotReply(); }
             else if (r.compare(0, 2, "FB") == 0 && allDigits(r, 2, v)) { st_.txFreq = v; gotReply(); }
             else if (r.compare(0, 3, "MD0") == 0 && r.size() >= 4) { st_.mode = modeName(r[3]); gotReply(); }
@@ -462,6 +692,25 @@ namespace RC {
     // Kenwood / Elecraft
     class KenwoodEngine : public AsciiCat {
     public:
+        // Mandos (manuales PC de TS-2000 / TS-590 / TS-890). RIT / XIT: la separación sale del IF; RC + RU / RD la cambian
+        KenwoodEngine() {
+            static const XCtl T[] = {
+                { "RFPOWER", 'l', "PC", 100, 3, true }, { "AF", 'l', "AG0", 255, 3, true }, { "RF", 'l', "RG", 255, 3, true },
+                { "SQL", 'l', "SQ0", 255, 3, true }, { "MICGAIN", 'l', "MG", 100, 3, true }, { "KEYSPD", 'n', "KS", 1, 3, true },
+                { "PREAMP", 'p', "PA", 0, 1, true }, { "ATT", 't', "RA", 0, 2, true },
+                { "NB", 'f', "NB", 0, 1, true }, { "NR", 'f', "NR", 0, 1, true }, { "ANF", 'f', "BC", 0, 1, true },
+                { "VOX", 'f', "VX", 0, 1, true }, { "LOCK", 'f', "LK", 0, 1, true },
+                { "RPTR", 's', "OS", 0, 1, true }, { "RPTR_OFFS", 'o', "OF", 1, 9, true },
+            };
+            xInit(T, (int)(sizeof(T) / sizeof(T[0])));
+            ext_.setFn.push_back("RIT"); ext_.setFn.push_back("XIT");
+        }
+        bool setRit(int hz) override { return ritXit(hz, false); }
+        bool setXit(int hz) override { return ritXit(hz, true); }
+        bool setFunc(const std::string& n, bool on) override {
+            if (n == "RIT" || n == "XIT") { queue(std::string(n == "RIT" ? "RT" : "XT") + (on ? "1;" : "0;")); ext_.fn[n] = on; return true; }
+            return CatEngine::setFunc(n, on);
+        }
         bool setFreq(uint64_t hz) override { queue(fmtF(st_.vfo == 'B' ? "FB" : "FA", hz)); st_.freq = hz; return true; }
         bool setTxFreq(uint64_t hz) override { queue(fmtF(st_.vfo == 'B' ? "FA" : "FB", hz)); st_.txFreq = hz; return true; }
         bool setSplit(bool on) override {
@@ -506,17 +755,51 @@ namespace RC {
                 case 1: it.data = "SM0;"; return true;
                 case 2: it.data = st_.vfo == 'B' ? "FA;" : "FB;"; return true;
                 case 3: it.data = "DA;"; return true;
+                case 4: return xPoll(it);
             }
             return false;
+        }
+        bool ritXit(int hz, bool xit) {
+            if (hz < -99999 || hz > 99999) return false;
+            queue("RC;");
+            if (hz) { char b[24]; snprintf(b, sizeof b, "%s%05d;", hz > 0 ? "RU" : "RD", abs(hz)); queue(b); }
+            ext_.rit = ext_.xit = hz;                               // la misma separación para los dos
+            (void)xit;
+            return true;
+        }
+        bool xSet(int i, double v) override {
+            const XCtl& c = xt_[i];
+            long n;
+            switch (c.k) {
+                case 'l': n = lround(v * c.a); if (c.q[0] == 'P' && c.q[1] == 'C' && n < 5) n = 5; break;
+                case 'n': n = lround(v); break;
+                case 'p': n = v >= 5 ? 1 : 0; break;
+                case 't': n = v > 0 ? 1 : 0; break;
+                case 'f': n = v != 0 ? 1 : 0; break;
+                case 's': n = (long)v; break;
+                case 'o': n = lround(v); break;
+                default: return false;
+            }
+            queue(xFmt(c, n));
+            return true;
         }
         bool data_ = false;
         int  modeCode_ = -1;
         void answer(const std::string& r) override {
             uint64_t v;
+            if (xAnswer(r)) return;
             if (r.compare(0, 2, "IF") == 0 && r.size() >= 2 + 31) {
                 // IF: frecuencia (11), 5 huecos, RIT (5), RIT, XIT, banco, memoria (2), TX/RX [26], modo [27], VFO [28], barrido, split [30]
                 const std::string p = r.substr(2);
                 if (digits(p, 0, 11, v)) st_.freq = v;
+                {   // separación de RIT / XIT (±nnnn) y si están puestos
+                    uint64_t o;
+                    if ((p[16] == '+' || p[16] == '-') && digits(p, 17, 4, o)) {
+                        const int hz = (p[16] == '-' ? -1 : 1) * (int)o;
+                        ext_.rit = ext_.xit = hz; ext_.hasRit = ext_.hasXit = true;
+                        ext_.fn["RIT"] = p[21] == '1'; ext_.fn["XIT"] = p[22] == '1';
+                    }
+                }
                 st_.ptt = p[26] == '1';
                 if (p[27] >= '0' && p[27] <= '9') { modeCode_ = p[27] - '0'; refreshMode(); }
                 st_.vfo = p[28] == '1' ? 'B' : 'A';
@@ -836,7 +1119,6 @@ namespace RC {
         std::string lines_;
         bool noL_ = false, noT_ = false, noI_ = false;
         std::string mode1_;
-        RigExt ext_;
         int disc_ = 0, extIdx_ = 0, meterIdx_ = 0;            // disc_: preguntas de lo que tiene (0-3), 4 = hecho
         std::vector<std::string> getLv_, getFn_;
         std::set<std::string> no_;                             // consultas que la emisora no admite
@@ -927,7 +1209,7 @@ namespace RC {
                 case K_RIT: ext_.rit = atoi(l.c_str()); ext_.hasRit = true; gotReply(); break;
                 case K_XIT: ext_.xit = atoi(l.c_str()); ext_.hasXit = true; gotReply(); break;
                 case K_RS: ext_.rs = l == "+" || l == "-" ? l : ""; ext_.hasRptr = true; gotReply(); break;
-                case K_RO: ext_.ro = atoll(l.c_str()); gotReply(); break;
+                case K_RO: ext_.ro = atoll(l.c_str()); ext_.hasRo = true; gotReply(); break;
                 default: break;
             }
         }

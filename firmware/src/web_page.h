@@ -161,7 +161,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="row" id="cmodes"></div>
 <div class="row"><button id="cvfo" onclick="cmd({c:'catset',vfo:'swap'})">A / B</button><button id="ctrk" onclick="catTrk()">Seguir satélite</button><button id="cptt" class="stop">PTT</button></div></div>
 <div class="c" id="cx" style="display:none"><h3>Mandos de la emisora</h3><div class="fs" id="cxl"></div><div class="row" id="cxf" style="margin-top:10px"></div><div class="fs" id="cxo" style="margin-top:6px"></div>
-<div id="cxm" style="margin-top:10px"></div><p class="mut">Los que la emisora da por Hamlib (rigctld). Se cambian al momento.</p></div>
+<div id="cxm" style="margin-top:10px"></div><p class="mut">Los que tiene la emisora (por Hamlib, CI-V de Icom, Yaesu o Kenwood / Elecraft): solo salen los que contesta. Se cambian al momento.</p></div>
 <div class="c"><h3>Bandas</h3><div class="row" id="cbands"></div><p class="mut">Cada banda recuerda su última frecuencia y modo.</p></div>
 <p class="mut">El PTT solo emite mientras se mantiene pulsado y si está permitido (<code>cat.ptt</code>). El Doppler lo da la app o el tracker (<code>cattrack</code>); GPredict puede usar rigctld.</p>
 </section>
@@ -709,17 +709,17 @@ $('cxl').innerHTML=h;
 $('cxf').innerHTML=Object.keys(XF).filter(n=>n in fn||set.indexOf('fn:'+n)>=0).map(n=>'<button data-xf="'+n+'"'+(set.indexOf('fn:'+n)<0?' disabled':'')+'>'+XF[n]+'</button>').join('');
 let o='';if(set.indexOf('RIT')>=0)o+='<label class="f">RIT Hz <span class="row" style="margin:0"><input type="number" step="10" id="xrit" style="flex:1"><button onclick="cmd({c:\'catset\',rit:0})">0</button></span></label>';
 if(set.indexOf('XIT')>=0)o+='<label class="f">XIT Hz <span class="row" style="margin:0"><input type="number" step="10" id="xxit" style="flex:1"><button onclick="cmd({c:\'catset\',xit:0})">0</button></span></label>';
-if(set.indexOf('RPTR')>=0)o+='<label class="f">Repetidor <select id="xrs"><option value="">Símplex</option><option value="+">+</option><option value="-">−</option></select></label><label class="f">Desplazamiento kHz <input type="number" step="5" id="xro"></label>';
+if(set.indexOf('RPTR')>=0)o+='<label class="f">Repetidor <select id="xrs"><option value="">Símplex</option><option value="+">+</option><option value="-">−</option></select></label>'+('ro' in x?'<label class="f">Desplazamiento kHz <input type="number" step="5" id="xro"></label>':'');
 $('cxo').innerHTML=o;
 document.querySelectorAll('[data-xl]').forEach(el=>el.addEventListener('change',()=>{const n=el.dataset.xl;let v=+el.value;if(el.dataset.k2=='p')v=v/100;cmd({c:'catset',lvl:n,v:v})}));
 document.querySelectorAll('[data-xl][data-k2="p"]').forEach(el=>el.addEventListener('input',()=>{const t=document.querySelector('[data-xv="'+el.dataset.xl+'"]');if(t)t.textContent=el.value+' %'}));
 document.querySelectorAll('[data-xf]').forEach(b=>b.addEventListener('click',()=>cmd({c:'catset',fn:b.dataset.xf,on:!b.classList.contains('on')})));
 if($('xrit'))$('xrit').addEventListener('change',()=>cmd({c:'catset',rit:Math.round(+$('xrit').value)}));
 if($('xxit'))$('xxit').addEventListener('change',()=>cmd({c:'catset',xit:Math.round(+$('xxit').value)}));
-const rp=()=>cmd({c:'catset',rs:$('xrs').value,ro:Math.round(+$('xro').value*1000)});if($('xrs')){$('xrs').addEventListener('change',rp);$('xro').addEventListener('change',rp)}}
+const rp=()=>{const o2={c:'catset',rs:$('xrs').value};if($('xro'))o2.ro=Math.round(+$('xro').value*1000);cmd(o2)};if($('xrs'))$('xrs').addEventListener('change',rp);if($('xro'))$('xro').addEventListener('change',rp)}
 document.querySelectorAll('[data-xl]').forEach(el=>{if(el===document.activeElement)return;const v=lv[el.dataset.xl];if(v==null)return;if(el.dataset.k2=='p'){el.value=Math.round(v*100);const t=document.querySelector('[data-xv="'+el.dataset.xl+'"]');if(t)t.textContent=Math.round(v*100)+' %'}else el.value=Math.round(v)});
 document.querySelectorAll('[data-xf]').forEach(b=>{const on=!!fn[b.dataset.xf];b.classList.toggle('on',on);b.style.outline=on?'2px solid var(--sel)':''});
-const ae=document.activeElement;if($('xrit')&&ae!==$('xrit'))$('xrit').value=x.rit||0;if($('xxit')&&ae!==$('xxit'))$('xxit').value=x.xit||0;if($('xrs')&&ae!==$('xrs')&&ae!==$('xro')){$('xrs').value=x.rs||'';$('xro').value=(x.ro||0)/1000}
+const ae=document.activeElement;if($('xrit')&&ae!==$('xrit'))$('xrit').value=x.rit||0;if($('xxit')&&ae!==$('xxit'))$('xxit').value=x.xit||0;if($('xrs')&&ae!==$('xrs')&&ae!==$('xro')){$('xrs').value=x.rs||'';if($('xro'))$('xro').value=(x.ro||0)/1000}
 const ms=Object.keys(XM).filter(n=>n in lv);$('cxm').innerHTML=ms.length?'<div class="row mut">Medidores'+(cat&&cat.ptt?'':' (al emitir)')+'</div>'+ms.map(n=>{const v=lv[n],d=XM[n],pc=d[1]?Math.min(100,v*100):Math.min(100,(v-1)*50);return '<div class="row" style="margin:3px 0"><span style="width:70px" class="mut">'+d[0]+'</span><div style="flex:1;height:10px;background:var(--btn);border-radius:5px;overflow:hidden"><div style="height:100%;width:'+Math.max(0,pc)+'%;background:'+(n=='SWR'&&v>2?'var(--red)':'var(--acc)')+'"></div></div><span style="width:60px;text-align:right">'+(d[1]?Math.round(v*100)+' %':v.toFixed(1))+'</span></div>'}).join(''):''}
 function catF(){const v=parseFloat($('cfi').value);if(v>0)cmd({c:'catset',f:Math.round(v*1e6)})}
 function catT(n){if(!cat||!cat.f)return;const s=+$('cst').value;cmd({c:'catset',f:(Math.floor(cat.f/s)+n)*s+(n<0&&cat.f%s?s:0)})}

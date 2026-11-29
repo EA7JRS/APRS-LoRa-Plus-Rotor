@@ -657,8 +657,11 @@ static void testCatCiv() {
     feedS(e, std::string("\xFE\xFE\xE0\xA2\x1A\x06\x01\x01\xFD", 9), 810); CHECK(e.state().mode == "PKTFM");
     out.clear(); e.tick(1000, out); CHECK(hexs(out) == "FE FE A2 E0 25 01 FD ");
     feedS(e, std::string("\xFE\xFE\xE0\xA2\xFA\xFD", 6), 1010);  // NG: sin orden 0x25, no se vuelve a pedir
-    out.clear(); e.tick(1200, out); CHECK(hexs(out) == "FE FE A2 E0 03 FD ");
-    feedS(e, std::string("\xFE\xFE\xE0\xA2\x03\x00\x00\x07\x14\x00\xFD", 11), 1210);
+    out.clear(); e.tick(1200, out); CHECK(hexs(out) == "FE FE A2 E0 15 11 FD ");   // emitiendo: medidor de potencia
+    feedS(e, std::string("\xFE\xFE\xE0\xA2\x15\x11\x01\x28\xFD", 9), 1205);
+    CHECK(e.ext() && e.ext()->lv.count("RFPOWER_METER") && fabs(e.ext()->lv.at("RFPOWER_METER") - 128 / 255.0) < 1e-6);
+    out.clear(); e.tick(1330, out); CHECK(hexs(out) == "FE FE A2 E0 03 FD ");
+    feedS(e, std::string("\xFE\xFE\xE0\xA2\x03\x00\x00\x07\x14\x00\xFD", 11), 1335);
     CHECK(e.state().freq == 14070000ULL);
     // Órdenes
     CHECK(e.setFreq(145800000ULL));
@@ -1387,6 +1390,40 @@ struct CatHost2 : CatHost {
     }
 };
 
+// Mandos propios: Yaesu de texto y Kenwood
+static void testCatExtNative() {
+    {
+        YaesuEngine e; std::string out; uint32_t t = 0;
+        auto step = [&](const char* want, const char* reply) { t += 200; out.clear(); e.tick(t, out); if (out != want) printf("  Yaesu: esperaba «%s», sale «%s»\n", want, out.c_str()); CHECK(out == want); feedS(e, reply, t + 5); };
+        step("FA;", "FA014074000;"); step("MD0;", "MD02;"); step("TX;", "TX0;"); step("SM0;", "SM0120;"); step("FB;", "FB014074000;");
+        step("PC;", "PC050;");
+        CHECK(e.ext() && fabs(e.ext()->lv.at("RFPOWER") - 0.5) < 1e-9);
+        step("FA;", "FA014074000;"); step("MD0;", "MD02;"); step("TX;", "TX0;"); step("SM0;", "SM0120;"); step("FB;", "FB014074000;");
+        step("AG0;", "?;");                                          // no lo tiene: fuera
+        CHECK(!RigExt::has(e.ext()->setLv, "AF") && !e.setLevel("AF", 0.5));
+        CHECK(e.setLevel("RF", 0.5)); t += 200; out.clear(); e.tick(t, out); CHECK(out == "RG0128;");
+        CHECK(e.setFunc("NB", true)); t += 200; out.clear(); e.tick(t, out); CHECK(out == "NB01;");
+        CHECK(e.setLevel("AGC", 5)); t += 200; out.clear(); e.tick(t, out); CHECK(out == "GT02;");
+        CHECK(e.setLevel("RFPOWER", 0.02)); t += 200; out.clear(); e.tick(t, out); CHECK(out == "PC005;");   // mínimo 5 W
+        CHECK(e.setRptr("-", -1)); t += 200; out.clear(); e.tick(t, out); CHECK(out == "OS02;");
+    }
+    {
+        KenwoodEngine e; std::string out; uint32_t t = 0;
+        auto step = [&](const char* want, const char* reply) { t += 200; out.clear(); e.tick(t, out); if (out != want) printf("  Kenwood: esperaba «%s», sale «%s»\n", want, out.c_str()); CHECK(out == want); feedS(e, reply, t + 5); };
+        // IF: frecuencia, 5 huecos, RIT -0150, RIT encendido, XIT apagado...
+        step("IF;", "IF00014074000     -01501000000020000000;");
+        CHECK(e.ext() && e.ext()->hasRit && e.ext()->rit == -150 && e.ext()->fn.at("RIT") && !e.ext()->fn.at("XIT"));
+        step("SM0;", "SM00015;"); step("FB;", "FB00014074000;"); step("DA;", "DA0;");
+        step("PC;", "PC100;");
+        CHECK(fabs(e.ext()->lv.at("RFPOWER") - 1.0) < 1e-9);
+        CHECK(e.setRit(250)); t += 200; out.clear(); e.tick(t, out); CHECK(out == "RC;");
+        t += 200; out.clear(); e.tick(t, out); CHECK(out == "RU00250;");
+        CHECK(e.setFunc("XIT", true)); t += 200; out.clear(); e.tick(t, out); CHECK(out == "XT1;");
+        CHECK(e.setRptr("+", 600000)); t += 200; out.clear(); e.tick(t, out); CHECK(out == "OS1;");
+        t += 200; out.clear(); e.tick(t, out); CHECK(out == "OF000600000;");
+    }
+}
+
 static void testVersion() {
     CHECK(RC::versionCmp("5.5.3", "5.5.1") > 0);
     CHECK(RC::versionCmp("5.5.1", "5.5.3") < 0);
@@ -1480,6 +1517,7 @@ int main() {
     testCatApi2();
     testRigctlExt();
     testVersion();
+    testCatExtNative();
     printf("%d comprobaciones, %d fallos\n", checks, fails);
     return fails ? 1 : 0;
 }

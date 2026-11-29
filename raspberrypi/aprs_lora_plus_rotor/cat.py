@@ -83,7 +83,7 @@ class RigExt:
         self.fn: dict[str, bool] = {}
         self.set_lv: list[str] = []
         self.set_fn: list[str] = []
-        self.has_rit = self.has_xit = self.has_rptr = False
+        self.has_rit = self.has_xit = self.has_rptr = self.has_ro = False
         self.rit = self.xit = 0
         self.rs = ""
         self.ro = 0
@@ -102,7 +102,9 @@ class RigExt:
             x["xit"] = self.xit
             x["set"].append("XIT")
         if self.has_rptr:
-            x["rs"], x["ro"] = self.rs, self.ro
+            x["rs"] = self.rs
+            if self.has_ro:                             # Hamlib: «o» da la separación
+                x["ro"] = self.ro
             x["set"].append("RPTR")
         return x
 
@@ -307,7 +309,7 @@ class RigctlClientRig(Rig):
             elif k == "r":
                 self.x.rs, self.x.has_rptr = (v if v in ("+", "-") else ""), True
             elif k == "o":
-                self.x.ro = int(float(v))
+                self.x.ro, self.x.has_ro = int(float(v)), True
             return
 
     async def _cmd(self, r, w, line: str, n: int = 1) -> list[str]:

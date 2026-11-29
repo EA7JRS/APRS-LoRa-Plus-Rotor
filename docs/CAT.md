@@ -110,7 +110,13 @@ Con una emisora por **Hamlib** (en la Raspberry, `cat.type` `hamlib` o `rigctl`;
 - **RIT / XIT** en Hz, **repetidor** (símplex / + / −) y su desplazamiento.
 - **Medidores** al emitir: potencia, ROE y ALC.
 
-Órdenes de la API: `catset` con `lvl` + `v`, `fn` + `on`, `rit`, `xit`, `rs` + `ro` ([CONTROL_PROTOCOL.md](CONTROL_PROTOCOL.md)). Con los motores propios de las placas (CI-V, Yaesu, Kenwood) y con SDRconnect, aún no.
+Con los **motores propios de las placas** también (sin Hamlib):
+
+- **Icom CI-V**: potencia, AF, RF, silenciador, micrófono, compresor, NR (nivel), velocidad del manipulador (14 xx), AGC (16 12), preamplificador (16 02), atenuador (11), NB / NR / notch auto y manual / compresor / VOX / bloqueo (16 xx), acoplador (1C 01), RIT y ΔTX (21 00-02), dúplex del repetidor (0F) y medidores de potencia, ROE y ALC (15 11-13).
+- **Yaesu de texto** (FT-991A, FT-891, FT-710, FTDX10 / 101): PC, AG0, RG0, SQ0, MG, PL, KS, GT0, PA0, RA0, NB0, NR0, BC0, PR0, VX, LK, AC, OS0 y medidores RM4 / RM5 / RM6. Sin RIT (el clarificador de Yaesu va aparte).
+- **Kenwood / Elecraft**: PC, AG0, RG, SQ0, MG, KS, PA, RA, NB, NR, BC, VX, LK, OS / OF (repetidor y separación) y RIT / XIT (separación del IF; RC + RU / RD, RT / XT).
+
+Lo que la emisora contesta con «?» o NG se quita (ni se lee ni se ofrece). El ROE de los medidores es aproximado (tabla de Icom / Yaesu). Con SDRconnect, aún no. Órdenes de la API: `catset` con `lvl` + `v`, `fn` + `on`, `rit`, `xit`, `rs` + `ro` ([CONTROL_PROTOCOL.md](CONTROL_PROTOCOL.md)). **Sin probar con emisoras reales.**
 
 ## Bandas, memorias, barrido de señal e IBP
 
