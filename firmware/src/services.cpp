@@ -18,6 +18,8 @@
 #include "fwupdate.h"
 #include "sdlog.h"
 #include "box.h"
+#include "traffic.h"
+#include "aprsfi.h"
 #if ROTOR_ESP32
     #include <esp_ota_ops.h>
 #endif
@@ -115,6 +117,11 @@ void RotorApiHost::info(JsonObject o) {
     caps["imu"] = Box::imuOk();                         // inclinómetro de la placa (direct.el.sensor 3, imu.use)
     caps["fwnet"] = FwUpd::supported();                 // actualizar desde la red (WebUI > Avanzado)
     caps["can"] = Cfg.canOn;                            // CAN NMEA 2000 escuchando (src/can.cpp)
+    caps["obj"] = true;                                 // listas APRS / AIS / ADS-B (orden "objlist") y "track" con id
+    caps["traffic"] = ROTOR_HAS_LAN != 0;               // receptores AIS / ADS-B de la red (ais.*, adsb.*)
+#if ROTOR_HAS_LAN && !defined(ROTOR_NO_FWNET)
+    caps["aprsfi"] = true;                              // buscar indicativos en aprs.fi (aprsfi.key)
+#endif
 #if defined(ROTOR_HAS_IMU) && ROTOR_HAS_IMU
     caps["imuHw"] = true;                               // la placa lleva IMU (WebUI > Sensores)
 #endif
@@ -130,6 +137,8 @@ void RotorApiHost::info(JsonObject o) {
     o["utc"] = (unsigned long long)Board::utc();
     Lan::info(o);
     Gyro::info(o);
+    Traffic::info(o);
+    AprsFi::info(o);
 #if ROTOR_HAS_SD
     SdLog::info(o["sd"].to<JsonObject>());
 #endif
@@ -179,7 +188,15 @@ void RotorApiHost::saveAttZero(double r, double p, double y) {
 }
 bool RotorApiHost::skyStart(int target, std::string& err) { return Drv::skyStart(target, err); }
 RC::IbpTarget* RotorApiHost::ibp() { return &Drv::ibp(); }
-RC::HabTarget* RotorApiHost::hab() { return &Drv::hab(); }
+RC::MoveTarget* RotorApiHost::mover(int target) { return Drv::mover(target); }
+RC::ObjTable*   RotorApiHost::objects(int target) { return Drv::objects(target); }
+bool RotorApiHost::stationPos(double& lat, double& lon, double& alt) {
+    if (!Lan::position(lat, lon)) return false;
+    const double a = Lan::gpsView().alt;
+    alt = isnan(a) ? Cfg.habAlt : a;
+    return true;
+}
+bool RotorApiHost::aprsfi(const char* q, std::string& err) { return AprsFi::start(q, err); }
 RC::RigMemory* RotorApiHost::rigMemory() { return Cat::engine() ? &Cfg.rigMem : nullptr; }
 void RotorApiHost::saveRigMemory() { Cfg.rigMem.dirty = false; Config::save(); }
 bool RotorApiHost::lcdSet(int bright, int dimS, int mode) { return LcdHw::webSet(bright, dimS, mode); }

@@ -167,6 +167,12 @@ namespace Config {
         JsonObject hb = d["hab"].to<JsonObject>();
         hb["call"] = c.habCall; hb["auto"] = c.habAuto; hb["autoAlt"] = c.habAutoAlt; hb["holdS"] = c.habHoldS;
         hb["predictS"] = c.habPredictS; hb["maxAgeS"] = c.habMaxAgeS; hb["alt"] = c.habAlt;
+        JsonObject ai = d["ais"].to<JsonObject>();
+        ai["host"] = c.aisHost; ai["port"] = c.aisPort; ai["udp"] = c.aisUdp;
+        JsonObject ad = d["adsb"].to<JsonObject>();
+        ad["host"] = c.adsbHost; ad["port"] = c.adsbPort;
+        JsonObject af = d["aprsfi"].to<JsonObject>();
+        af["key"] = secrets ? c.aprsfiKey : (c.aprsfiKey.empty() ? std::string() : std::string(MASK));
         JsonObject gy = d["gyro"].to<JsonObject>();
         gy["on"] = c.gyroOn; gy["src"] = c.gyroSrc; gy["base"] = c.gyroBase; gy["head"] = c.gyroHead;
         gy["baseSign"] = c.gyroBaseSign; gy["headSign"] = c.gyroHeadSign;
@@ -249,6 +255,11 @@ namespace Config {
             c.habPredictS < 0 || c.habPredictS > 900 || c.habMaxAgeS < 60 || c.habMaxAgeS > 86400 || c.habAlt < -500 || c.habAlt > 9000) {
             err = "hab.call (hasta 9) / autoAlt 0-50000 / holdS 0-86400 / predictS 0-900 / maxAgeS 60-86400 / alt"; return false;
         }
+        if (c.aisHost.size() > 39 || c.adsbHost.size() > 39 || c.aprsfiKey.size() > 63) { err = "ais.host / adsb.host (39) / aprsfi.key (63)"; return false; }
+        if (c.aisPort < 1 || c.aisPort > 65535 || c.adsbPort < 1 || c.adsbPort > 65535 || c.aisUdp < 0 || c.aisUdp > 65535) {
+            err = "ais.port / ais.udp / adsb.port 1-65535"; return false;
+        }
+        if (c.aisUdp > 0 && (c.aisUdp == c.lanUdp || c.aisUdp == 4533 || c.aisUdp == 4534 || c.aisUdp == 80)) { err = "ais.udp: puerto ocupado (lan.udp, 4533, 4534, 80)"; return false; }
         if (c.gyroOn) {
             if (!ROTOR_HAS_GYRO) { err = "gyro.on: no en esta placa (solo S3 / C5 con WiFi)"; return false; }
             if (c.gyroSrc != 1 && c.gyroSrc != 2) { err = "gyro.src 1 (NMEA 2000) / 2 (RS485)"; return false; }
@@ -376,6 +387,9 @@ namespace Config {
         JsonVariantConst hb = d["hab"];
         getS(hb, "call", n.habCall); get(hb, "auto", n.habAuto); get(hb, "autoAlt", n.habAutoAlt); get(hb, "holdS", n.habHoldS);
         get(hb, "predictS", n.habPredictS); get(hb, "maxAgeS", n.habMaxAgeS); get(hb, "alt", n.habAlt);
+        getS(d["ais"], "host", n.aisHost); get(d["ais"], "port", n.aisPort); get(d["ais"], "udp", n.aisUdp);
+        getS(d["adsb"], "host", n.adsbHost); get(d["adsb"], "port", n.adsbPort);
+        getSecret(d["aprsfi"], "key", n.aprsfiKey);
         JsonVariantConst gy = d["gyro"];
         get(gy, "on", n.gyroOn); get(gy, "src", n.gyroSrc); get(gy, "base", n.gyroBase); get(gy, "head", n.gyroHead);
         get(gy, "baseSign", n.gyroBaseSign); get(gy, "headSign", n.gyroHeadSign);

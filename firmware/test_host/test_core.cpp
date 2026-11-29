@@ -4,6 +4,8 @@
  *
  * Pruebas del nucleo en el PC (sin placa):  make -C esp32/test_host
  */
+// GCC avisa en falso dentro de ArduinoJson (CollectionIterator::nextId_) segun lo que decida integrar en linea
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -1160,10 +1162,13 @@ static void testSky() {
 
 // Globos (HAB): balizas APRS, deteccion, estimacion y seguimiento
 struct HabHost : SkyHost {
-    HabTarget hb; SkyExtMux mx;
-    HabHost() { mx.hab = &hb; sk.ext = &mx; }
-    HabTarget* hab() override { return &hb; }
+    HabTarget hb; TrafficTarget ai{SKY_AIS}, ad{SKY_ADSB}; MoveTarget ap{SKY_APRS}; SkyExtMux mx;
+    HabHost() { mx[SKY_HAB] = &hb; mx[SKY_AIS] = &ai; mx[SKY_ADSB] = &ad; mx[SKY_APRS] = &ap; sk.ext = &mx; }
+    MoveTarget* mover(int t) override { return t == SKY_HAB ? (MoveTarget*)&hb : t == SKY_AIS ? (MoveTarget*)&ai : t == SKY_ADSB ? (MoveTarget*)&ad : t == SKY_APRS ? &ap : nullptr; }
     int64_t unixNow() override { return unixS; }
+    ObjTable tb[3];
+    ObjTable* objects(int t) override { return t >= SKY_APRS && t <= SKY_ADSB ? &tb[t - SKY_APRS] : nullptr; }
+    bool stationPos(double& la, double& lo, double& al) override { la = 36.53; lo = -6.29; al = 10; return true; }
 };
 static void testHab() {
     using namespace RC::Hab;
@@ -1204,13 +1209,59 @@ static void testHab() {
     a.handle("{\"c\":\"track\",\"t\":\"hab\",\"call\":\"EA7XYZ-11\"}", hh, o); CHECK(o[0] == "{\"e\":\"ok\",\"c\":\"track\"}" && hh.sk.target() == SKY_HAB);
     o.clear(); a.handle("{\"c\":\"get\"}", hh, o); CHECK(o[0].find("\"t\":\"hab\"") != std::string::npos && o[0].find("\"wait\":\"fix\"") != std::string::npos);
     o.clear(); a.handle("{\"c\":\"hab\",\"call\":\"EA7XYZ-11\",\"lat\":36.9,\"lon\":-6.29,\"alt\":25000}", hh, o); CHECK(o[0].find("ok") != std::string::npos);
-    o.clear(); a.handle("{\"c\":\"hab\",\"call\":\"EB1OTRO\",\"lat\":36.9,\"lon\":-6.29}", hh, o); CHECK(o[0].find("other call") != std::string::npos);
+    o.clear(); a.handle("{\"c\":\"hab\",\"call\":\"EB1OTRO\",\"lat\":36.9,\"lon\":-6.29}", hh, o); CHECK(o[0].find("other id") != std::string::npos);
     hh.t += 3000; hh.sk.tick(hh.unixS, hh.t);
     NEAR(hh.r.az, 0, 0.2); CHECK(hh.r.el > 30 && hh.r.el < 32);                             // 41 km al norte, 25 km de alto: 31 grados
     o.clear(); a.handle("{\"c\":\"get\"}", hh, o); CHECK(o[0].find("\"n\":\"EA7XYZ-11\"") != std::string::npos && o[0].find("\"alt\":25000") != std::string::npos);
     const uint32_t seq = hh.sk.clientSeq();
     o.clear(); a.handle("{\"c\":\"track\",\"t\":\"off\"}", hh, o); CHECK(!hh.sk.tracking() && hh.sk.clientSeq() == seq + 1);
     CHECK(skyParse("hab") == SKY_HAB && std::string(skyName(SKY_HAB)) == "hab");
+    // APRS: estacion por su indicativo (de la radio o la app)
+    o.clear(); a.handle("{\"c\":\"track\",\"t\":\"aprs\"}", hh, o); CHECK(o[0].find("\"id\"") != std::string::npos);
+    o.clear(); a.handle("{\"c\":\"track\",\"t\":\"aprs\",\"id\":\"EA7JRS-9\"}", hh, o); CHECK(o[0].find("ok") != std::string::npos && hh.sk.target() == SKY_APRS);
+    CHECK(hh.ap.onAprs("EA7JRS-9>APLRT1:!3631.80N/00607.40W>", hh.unixS, "lora") == 1 && hh.ap.onAprs("EA7JRS-7>APLRT1:!3631.80N/00607.40W>", hh.unixS, "lora") == 0);
+    hh.t += 3000; hh.sk.tick(hh.unixS, hh.t); NEAR(hh.r.az, 90, 1); NEAR(hh.r.el, 0, 0.2);     // 18 km al este, a ras
+    // AIS: por MMSI o por nombre (el nombre llega en un mensaje estatico)
+    o.clear(); a.handle("{\"c\":\"track\",\"t\":\"ais\",\"id\":\"MI BARCO\"}", hh, o); CHECK(hh.sk.target() == SKY_AIS);
+    CHECK(!hh.ai.ais(224123456, "OTRO", 36.5, -6.2, NAN, hh.unixS, "lan"));
+    CHECK(hh.ai.ais(224123456, "MI BARCO  ", NAN, NAN, NAN, hh.unixS, "lan") && hh.ai.name == "MI BARCO" && !hh.ai.have());
+    o.clear(); a.handle("{\"c\":\"obj\",\"k\":\"ais\",\"id\":\"MI BARCO\",\"lat\":36.53,\"lon\":-6.10}", hh, o); CHECK(o[0].find("ok") != std::string::npos && hh.ai.have());
+    hh.t += 3000; hh.sk.tick(hh.unixS, hh.t); NEAR(hh.r.az, 90, 1);
+    TrafficTarget a2(SKY_AIS); a2.setCall("224123456"); CHECK(a2.ais(224123456, "", 36.6, -6.3, NAN, 100, "n2k") && a2.have());
+    // ADS-B: lineas SBS; la altitud sin posicion se guarda para la siguiente; se sigue por la direccion ICAO o el vuelo
+    Sbs::Msg sm;
+    CHECK(Sbs::parse("MSG,1,1,1,3443C1,1,2026/11/29,22:00:00.000,2026/11/29,22:00:00.000,IBE1234 ,,,,,,,,,,,0", sm) && sm.hex == "3443C1" && sm.flight == "IBE1234" && isnan(sm.lat));
+    CHECK(Sbs::parse("MSG,3,1,1,3443C1,1,2026/11/29,22:00:01.000,2026/11/29,22:00:01.000,,35000,,,36.75000,-6.29000,,,0,0,0,0", sm)); NEAR(sm.alt, 10668, 1); NEAR(sm.lat, 36.75, 1e-9);
+    CHECK(!Sbs::parse("STA,,,", sm));
+    o.clear(); a.handle("{\"c\":\"track\",\"t\":\"adsb\",\"id\":\"ibe1234\"}", hh, o); CHECK(hh.sk.target() == SKY_ADSB);
+    Sbs::Msg m1; Sbs::parse("MSG,1,1,1,3443C1,1,,,,,IBE1234,,,,,,,,,,,0", m1); CHECK(hh.ad.sbs(m1, hh.unixS, "sbs"));
+    Sbs::Msg m3; Sbs::parse("MSG,3,1,1,3443C1,1,,,,,,35000,,,36.75000,-6.29000,,,0,0,0,0", m3); CHECK(hh.ad.sbs(m3, hh.unixS, "sbs") && hh.ad.have());
+    Sbs::Msg mx; Sbs::parse("MSG,3,1,1,ABCDEF,1,,,,,,1000,,,36.0,-6.0,,,0,0,0,0", mx); CHECK(!hh.ad.sbs(mx, hh.unixS, "sbs"));
+    hh.t += 600; hh.sk.tick(hh.unixS, hh.t); NEAR(hh.r.az, 0, 0.5); CHECK(hh.r.el > 23 && hh.r.el < 26);   // 24 km al norte, 10,7 km de alto
+    o.clear(); a.handle("{\"c\":\"get\"}", hh, o); CHECK(o[0].find("\"t\":\"adsb\"") != std::string::npos && o[0].find("\"n\":\"ibe1234\"") != std::string::npos && o[0].find("\"name\":\"IBE1234\"") == std::string::npos);
+    CHECK(skyParse("adsb") == SKY_ADSB && skyParse("ais") == SKY_AIS && skyParse("aprs") == SKY_APRS);
+    // Listas para elegir: lo que llega va a la tabla de su clase; por distancia; viejas fuera; llena = se va la mas vieja
+    ObjTable tb; tb.cap = 3; tb.maxAgeS = 600;
+    tb.pos("LEJOS", 37.53, -6.29, NAN, 1000, "lora");
+    tb.pos("CERCA", 36.63, -6.29, 500, 1000, "lora"); tb.up("CERCA").table = '/'; tb.up("CERCA").sym = '>';
+    tb.up("SINPOS").name = "x";
+    JsonDocument jd; JsonArray ja = jd.to<JsonArray>();
+    tb.list(ja, 36.53, -6.29, 0, true, 1100);
+    CHECK(ja.size() == 2 && std::string(ja[0][0].as<const char*>()) == "CERCA" && std::string(ja[0][9].as<const char*>()) == "/>");
+    NEAR(ja[0][6].as<double>(), 11.1, 0.05); NEAR(ja[0][7].as<double>(), 0, 0.1); CHECK(ja[0][4].as<int>() == 500 && ja[0][5].as<int>() == 100);
+    CHECK(ja[1][4].isNull() && std::string(ja[1][10].as<const char*>()) == "lora");
+    jd.clear(); ja = jd.to<JsonArray>(); tb.list(ja, 0, 0, 0, true, 1000 + 601); CHECK(ja.size() == 0);
+    tb.pos("NUEVA", 36.6, -6.3, NAN, 2000, "app"); CHECK(tb.v.size() == 3);   // ocupa el sitio de SINPOS (t = 0)
+    // Por la API: obj a la lista aunque se siga a otro, objlist, y track con id empieza en su ultima posicion
+    HabHost h2; ApiSession a3;
+    o.clear(); a3.handle("{\"c\":\"obj\",\"k\":\"aprs\",\"id\":\"EA7AAA-9\",\"lat\":36.63,\"lon\":-6.29,\"sym\":\"/>\"}", h2, o); CHECK(o[0].find("ok") != std::string::npos);
+    o.clear(); a3.handle("{\"c\":\"obj\",\"k\":\"aprs\",\"id\":\"EA7BBB\",\"lat\":36.53,\"lon\":-6.19}", h2, o); CHECK(o[0].find("ok") != std::string::npos && h2.tb[0].v.size() == 2);
+    o.clear(); a3.handle("{\"c\":\"objlist\",\"k\":\"aprs\"}", h2, o);
+    CHECK(o[0].find("\"e\":\"objlist\",\"k\":\"aprs\",\"pos\":true") != std::string::npos && o[0].find("[\"EA7BBB\",\"\",36.53,-6.19") != std::string::npos && o[0].find("EA7AAA-9") > o[0].find("EA7BBB"));
+    o.clear(); a3.handle("{\"c\":\"objlist\",\"k\":\"sun\"}", h2, o); CHECK(o[0].find("err") != std::string::npos);
+    o.clear(); a3.handle("{\"c\":\"track\",\"t\":\"aprs\",\"id\":\"EA7AAA-9\"}", h2, o); CHECK(h2.ap.have() && h2.sk.target() == SKY_APRS);
+    NEAR(h2.r.az, 0, 0.5);                                                     // 11 km al norte: apunta ya
+    o.clear(); a3.handle("{\"c\":\"aprsfi\",\"q\":\"EA7AAA\"}", h2, o); CHECK(o[0].find("no aprs.fi") != std::string::npos);
 }
 
 // Rotor por la red: el cliente rotctld contra el rotctld del propio núcleo (la otra caja)

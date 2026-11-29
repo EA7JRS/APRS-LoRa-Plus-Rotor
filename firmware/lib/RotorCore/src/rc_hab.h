@@ -13,7 +13,11 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string>
+#include <vector>
+#include <algorithm>
 #include "rc_common.h"
 #include "rc_sky.h"
 
@@ -122,17 +126,28 @@ namespace Hab {
     }
 }
 
-    // Objetivo «hab»: la ultima posicion del globo y la estimacion hasta ahora
-    class HabTarget : public SkyExt {
+    // Objetivo movil: la ultima posicion de una estacion APRS, un globo, un barco (AIS) o un avion (ADS-B) y la estimacion
+    // hasta ahora. «call» = lo que se sigue: indicativo (APRS / HAB), MMSI o nombre (AIS), direccion ICAO o vuelo (ADS-B).
+    class MoveTarget : public SkyExt {
     public:
-        std::string call;                        // indicativo del globo (con o sin SSID)
+        int      kind = SKY_HAB;                 // SKY_HAB / SKY_APRS / SKY_AIS / SKY_ADSB
+        std::string call;
+        std::string name;                        // nombre del barco (AIS) o vuelo (ADS-B), si se conoce
         double   stationAlt = 0;                 // altura de la estacion (m)
-        int      predictS = 120;                 // como mucho, estima este tiempo despues de la ultima baliza
-        int      maxAgeS = 1800;                 // con la ultima baliza mas vieja, espera
+        int      predictS = 120;                 // como mucho, estima este tiempo despues de la ultima posicion
+        int      maxAgeS = 1800;                 // con la ultima mas vieja, espera
         struct Fix { double lat = 0, lon = 0, alt = NAN; int64_t t = 0; };
 
-        void setCall(const std::string& c) { if (Hab::upper(c) != Hab::upper(call)) { call = c; n_ = 0; } }
-        // Posicion nueva (de una trama, la app o SondeHub). Repetida (misma hora y sitio) no cuenta.
+        explicit MoveTarget(int k = SKY_HAB) : kind(k) {}
+        void setCall(const std::string& c) { if (Hab::upper(c) != Hab::upper(call)) { call = c; name.clear(); n_ = 0; } }
+        // ¿Es este? APRS / HAB: indicativo (sin SSID = cualquiera); AIS / ADS-B: igual a cualquiera de las dos claves
+        bool matches(const std::string& key, const std::string& alt = "") const {
+            if (call.empty()) return false;
+            if (kind == SKY_HAB || kind == SKY_APRS) return Hab::callMatch(key, call);
+            const std::string w = trim(Hab::upper(call));
+            return (!key.empty() && trim(Hab::upper(key)) == w) || (!alt.empty() && trim(Hab::upper(alt)) == w);
+        }
+        // Posicion nueva. Repetida (misma hora) no cuenta.
         void fix(double lat, double lon, double alt, int64_t t, const char* src) {
             if (n_ && t <= last_.t) { if (t == last_.t || t < last_.t - 60) return; }
             prev_ = last_; havePrev_ = n_ > 0;
@@ -140,28 +155,21 @@ namespace Hab {
             if (n_ < 1000000) n_++;
             src_ = src ? src : "";
         }
-        // Trama APRS oida por la caja. 1 = posicion del globo que se sigue; 2 = globo nuevo detectado (con autoDetect, si no
-        // hay ninguno o el que habia se quedo viejo: pasa a ser este); 0 = nada.
-        bool   autoDetect = true;
-        double autoAlt = 6000;                   // m: por encima, sin simbolo de globo, tambien cuenta (0 = no)
-        int onFrame(const std::string& frame, int64_t t, const char* src) {
+        // Trama APRS (APRS / HAB): 1 si es de este
+        int onAprs(const std::string& frame, int64_t t, const char* src) {
             Hab::Pos o;
-            if (!Hab::parse(frame, o)) return 0;
-            if (!call.empty() && Hab::callMatch(o.src, call)) { fix(o.lat, o.lon, o.alt, t, src); return 1; }
-            if (!autoDetect || !Hab::isBalloon(o, autoAlt)) return 0;
-            if (!call.empty() && n_ && t - last_.t <= maxAgeS) return 0;   // ya sigue a otro que esta vivo
-            call = o.src; n_ = 0;
+            if (call.empty() || !Hab::parse(frame, o) || !Hab::callMatch(o.src, call)) return 0;
             fix(o.lat, o.lon, o.alt, t, src);
-            return 2;
+            return 1;
         }
         bool have() const { return n_ > 0; }
         const Fix& last() const { return last_; }
-        // Donde estara ahora: la ultima mas la velocidad de las dos ultimas (si estan entre 5 s y 15 min)
+        // Donde estara ahora: la ultima mas la velocidad de las dos ultimas (si estan entre 1 s y 15 min)
         bool estimate(int64_t now, double& lat, double& lon, double& alt) const {
             if (!n_ || now - last_.t > maxAgeS) return false;
             lat = last_.lat; lon = last_.lon; alt = isnan(last_.alt) ? 0 : last_.alt;
             const double dt = (double)(last_.t - prev_.t);
-            if (havePrev_ && dt >= 5 && dt <= 900) {
+            if (havePrev_ && dt >= 1 && dt <= 900) {
                 double k = (double)(now - last_.t);
                 if (k > predictS) k = predictS;
                 if (k < 0) k = 0;
@@ -177,7 +185,7 @@ namespace Hab {
         }
 
         bool position(int target, int64_t unixS, double lat, double lon, double& az, double& el) override {
-            if (target != SKY_HAB) return false;
+            if (target != kind) return false;
             double la, lo, al;
             now_ = unixS;
             if (!estimate(unixS, la, lo, al)) return false;
@@ -186,6 +194,7 @@ namespace Hab {
         }
         void info(JsonObject t) const override {
             t["n"] = call;
+            if (!name.empty() && Hab::upper(name) != Hab::upper(call)) t["name"] = name;
             if (!n_) { t["wait"] = "fix"; return; }
             t["km"] = round(dist_ / 100.0) / 10.0;
             if (!isnan(last_.alt)) t["alt"] = (int)lround(last_.alt);
@@ -197,33 +206,173 @@ namespace Hab {
             t["lon"] = round(last_.lon * 1e5) / 1e5;
             if (!src_.empty()) t["src"] = src_;
         }
-        const char* label() const override { return call.empty() ? "HAB" : call.c_str(); }
+        const char* label() const override {
+            if (!name.empty()) return name.c_str();
+            if (!call.empty()) return call.c_str();
+            return kind == SKY_APRS ? "APRS" : kind == SKY_AIS ? "AIS" : kind == SKY_ADSB ? "ADS-B" : "HAB";
+        }
 
-    private:
+    protected:
         Fix      last_, prev_;
         bool     havePrev_ = false;
         uint32_t n_ = 0;
         int64_t  now_ = 0;
         double   dist_ = 0;
         std::string src_;
+        static std::string trim(const std::string& s) {
+            size_t a = 0, b = s.size();
+            while (a < b && s[a] == ' ') a++;
+            while (b > a && s[b - 1] == ' ') b--;
+            return s.substr(a, b - a);
+        }
+    };
+
+    // Globo: como una estacion APRS, y ademas se detecta solo
+    class HabTarget : public MoveTarget {
+    public:
+        HabTarget() : MoveTarget(SKY_HAB) {}
+        // 1 = posicion del globo que se sigue; 2 = globo nuevo detectado (con autoDetect, si no hay ninguno o el que
+        // habia se quedo viejo: pasa a ser este); 0 = nada.
+        bool   autoDetect = true;
+        double autoAlt = 6000;                   // m: por encima, sin simbolo de globo, tambien cuenta (0 = no)
+        int onFrame(const std::string& frame, int64_t t, const char* src) {
+            Hab::Pos o;
+            if (!Hab::parse(frame, o)) return 0;
+            if (!call.empty() && Hab::callMatch(o.src, call)) { fix(o.lat, o.lon, o.alt, t, src); return 1; }
+            if (!autoDetect || !Hab::isBalloon(o, autoAlt)) return 0;
+            if (!call.empty() && n_ && t - last_.t <= maxAgeS) return 0;   // ya sigue a otro que esta vivo
+            call = o.src; n_ = 0;
+            fix(o.lat, o.lon, o.alt, t, src);
+            return 2;
+        }
+    };
+
+    // ADS-B: lineas SBS-1 (BaseStation) de dump1090 / readsb, puerto 30003:
+    // MSG,tipo,,,ICAO,,fecha,hora,fecha,hora,vuelo,altitud (pies),velocidad,rumbo,lat,lon,vertical,squawk,...
+    namespace Sbs {
+        struct Msg { std::string hex, flight; double lat = NAN, lon = NAN, alt = NAN; };
+        inline bool parse(const std::string& line, Msg& m) {
+            if (line.compare(0, 4, "MSG,") != 0) return false;
+            std::string f[22];
+            int n = 0;
+            size_t a = 0;
+            while (n < 22) {
+                const size_t c = line.find(',', a);
+                f[n++] = line.substr(a, c == std::string::npos ? std::string::npos : c - a);
+                if (c == std::string::npos) break;
+                a = c + 1;
+            }
+            if (n < 5 || f[4].empty()) return false;
+            m.hex = Hab::upper(f[4]);
+            m.flight.clear();
+            if (n > 10) { std::string fl = f[10]; while (!fl.empty() && (fl.back() == ' ' || fl.back() == '\r')) fl.pop_back(); m.flight = Hab::upper(fl); }
+            auto num = [&](int k, double& v) { if (k < n && !f[k].empty()) { char* e = nullptr; const double x = strtod(f[k].c_str(), &e); if (e && e != f[k].c_str()) v = x; } };
+            m.alt = m.lat = m.lon = NAN;
+            num(11, m.alt); if (!isnan(m.alt)) m.alt *= 0.3048;
+            num(14, m.lat); num(15, m.lon);
+            if (!isnan(m.lat) && (m.lat < -90 || m.lat > 90 || m.lon < -180 || m.lon > 180)) m.lat = m.lon = NAN;
+            return true;
+        }
+    }
+
+    // AIS y ADS-B en su objetivo: guarda el nombre / vuelo de lo que se sigue y la altitud del ultimo mensaje que la traiga
+    class TrafficTarget : public MoveTarget {
+    public:
+        explicit TrafficTarget(int k) : MoveTarget(k) {}
+        // AIS: MMSI (texto) y nombre (si llego en un mensaje estatico)
+        bool ais(uint32_t mmsi, const char* nm, double lat, double lon, double alt, int64_t t, const char* src) {
+            char id[12]; snprintf(id, sizeof id, "%u", (unsigned)mmsi);
+            if (!matches(id, nm ? nm : "") && !(hex_ == id)) return false;   // por nombre: luego basta el MMSI
+            hex_ = id;
+            if (nm && nm[0]) name = trim(nm);
+            if (!isnan(lat)) fix(lat, lon, alt, t, src);
+            return true;
+        }
+        // ADS-B: una linea SBS. Los mensajes de altitud sin posicion la guardan para la siguiente.
+        bool sbs(const Sbs::Msg& m, int64_t t, const char* src) {
+            if (!matches(m.hex, m.flight) && !(m.hex == hex_ && !hex_.empty())) return false;
+            if (hex_ != m.hex) hex_ = m.hex;
+            if (!m.flight.empty()) name = m.flight;
+            if (!isnan(m.alt)) altPend_ = m.alt;
+            if (!isnan(m.lat)) fix(m.lat, m.lon, isnan(m.alt) ? altPend_ : m.alt, t, src);
+            return true;
+        }
+    private:
+        std::string hex_;                        // MMSI / direccion ICAO de lo que se sigue (para los mensajes sin nombre ni vuelo)
+    public:
+        void setCall(const std::string& c) { if (Hab::upper(c) != Hab::upper(call)) hex_.clear(); MoveTarget::setCall(c); }
+    private:
+        double altPend_ = NAN;
+    };
+
+    // Lo que se oye, para elegir a quien seguir: estaciones APRS (radio y aprs.fi), barcos (AIS) y aviones (ADS-B)
+    struct ObjEntry {
+        std::string id, name, src;               // indicativo / MMSI / ICAO; nombre o vuelo; de donde llego
+        double  lat = NAN, lon = NAN, alt = NAN;
+        int64_t t = 0;                           // ultima posicion (hora Unix)
+        char    table = 0, sym = 0;              // simbolo APRS
+    };
+    class ObjTable {
+    public:
+        size_t cap = 40;
+        int    maxAgeS = 3600;
+        std::vector<ObjEntry> v;
+        // La entrada de id (nueva si no estaba; llena, se va la mas vieja)
+        ObjEntry& up(const std::string& id) {
+            for (auto& e : v) if (e.id == id) return e;
+            if (v.size() >= cap) {
+                size_t o = 0;
+                for (size_t k = 1; k < v.size(); k++) if (v[k].t < v[o].t) o = k;
+                v.erase(v.begin() + (long)o);
+            }
+            v.push_back(ObjEntry());
+            v.back().id = id;
+            return v.back();
+        }
+        void pos(const std::string& id, double lat, double lon, double alt, int64_t t, const char* src) {
+            ObjEntry& e = up(id);
+            e.lat = lat; e.lon = lon; if (!isnan(alt)) e.alt = alt; e.t = t; e.src = src ? src : "";
+        }
+        // Las de menos de maxAgeS con posicion, por distancia: [id, nombre, lat, lon, alt, s, km, az, el, simbolo, origen]
+        void list(JsonArray a, double sLat, double sLon, double sAlt, bool havePos, int64_t now, size_t max = 50) const {
+            struct R { const ObjEntry* e; double d, az, el; };
+            std::vector<R> r;
+            for (const auto& e : v) {
+                if (isnan(e.lat) || now - e.t > maxAgeS) continue;
+                R x{&e, 0, NAN, NAN};
+                if (havePos) Hab::azel(sLat, sLon, sAlt, e.lat, e.lon, isnan(e.alt) ? 0 : e.alt, x.az, x.el, x.d);
+                r.push_back(x);
+            }
+            std::sort(r.begin(), r.end(), [&](const R& p, const R& q) { return havePos ? p.d < q.d : p.e->t > q.e->t; });
+            for (size_t k = 0; k < r.size() && k < max; k++) {
+                const ObjEntry& e = *r[k].e;
+                JsonArray x = a.add<JsonArray>();
+                x.add(e.id); x.add(e.name);
+                x.add(round(e.lat * 1e5) / 1e5); x.add(round(e.lon * 1e5) / 1e5);
+                if (isnan(e.alt)) x.add(nullptr); else x.add((int)lround(e.alt));
+                x.add((int)(now - e.t));
+                if (havePos) { x.add(round(r[k].d / 100.0) / 10.0); x.add(round(r[k].az * 10) / 10); x.add(round(r[k].el * 10) / 10); }
+                else { x.add(nullptr); x.add(nullptr); x.add(nullptr); }
+                char sym[3] = {e.table, e.sym, 0};
+                x.add(e.table ? sym : "");
+                x.add(e.src);
+            }
+        }
     };
 
     // Varios objetivos de fuera en el mismo SkyRotor: cada uno el suyo
     class SkyExtMux : public SkyExt {
     public:
-        SkyExt* ibp = nullptr;
-        SkyExt* hab = nullptr;
+        SkyExt* ext[8] = {};                     // por objetivo (SKY_IBP ... SKY_ADSB)
+        SkyExt*& operator[](int t) { return ext[t & 7]; }
         bool position(int target, int64_t unixS, double lat, double lon, double& az, double& el) override {
             cur_ = target;
-            SkyExt* e = pick(target);
+            SkyExt* e = ext[target & 7];
             return e && e->position(target, unixS, lat, lon, az, el);
         }
-        void info(JsonObject t) const override { if (const SkyExt* e = pickC(cur_)) e->info(t); }
-        const char* label() const override { const SkyExt* e = pickC(cur_); return e ? e->label() : ""; }
-        void select(int target) { cur_ = target; }
+        void info(JsonObject t) const override { if (const SkyExt* e = ext[cur_ & 7]) e->info(t); }
+        const char* label() const override { const SkyExt* e = ext[cur_ & 7]; return e ? e->label() : ""; }
     private:
         int cur_ = 0;
-        SkyExt* pick(int t) { return t == SKY_IBP ? ibp : t == SKY_HAB ? hab : nullptr; }
-        const SkyExt* pickC(int t) const { return t == SKY_IBP ? ibp : t == SKY_HAB ? hab : nullptr; }
     };
 }

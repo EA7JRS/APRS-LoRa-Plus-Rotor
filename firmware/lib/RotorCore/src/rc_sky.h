@@ -17,9 +17,9 @@
 #include <ArduinoJson.h>
 
 namespace RC {
-    enum SkyTarget : uint8_t { SKY_OFF = 0, SKY_SUN = 1, SKY_MOON = 2, SKY_IBP = 3, SKY_HAB = 4 };   // HAB: globo (rc_hab.h)
+    enum SkyTarget : uint8_t { SKY_OFF = 0, SKY_SUN = 1, SKY_MOON = 2, SKY_IBP = 3, SKY_HAB = 4, SKY_APRS = 5, SKY_AIS = 6, SKY_ADSB = 7 };   // 4-7: objetivos moviles (rc_hab.h)
 
-    inline const char* skyName(int t) { return t == SKY_SUN ? "sun" : t == SKY_MOON ? "moon" : t == SKY_IBP ? "ibp" : t == SKY_HAB ? "hab" : "off"; }
+    inline const char* skyName(int t) { return t == SKY_SUN ? "sun" : t == SKY_MOON ? "moon" : t == SKY_IBP ? "ibp" : t == SKY_HAB ? "hab" : t == SKY_APRS ? "aprs" : t == SKY_AIS ? "ais" : t == SKY_ADSB ? "adsb" : "off"; }
 
     // Objetivo calculado fuera (balizas IBP...): posición, datos para el evento y nombre corto para la pantalla
     class SkyExt {
@@ -35,6 +35,9 @@ namespace RC {
         if (!strcmp(s, "moon")) return SKY_MOON;
         if (!strcmp(s, "ibp")) return SKY_IBP;
         if (!strcmp(s, "hab")) return SKY_HAB;
+        if (!strcmp(s, "aprs")) return SKY_APRS;
+        if (!strcmp(s, "ais")) return SKY_AIS;
+        if (!strcmp(s, "adsb")) return SKY_ADSB;
         if (!strcmp(s, "off")) return SKY_OFF;
         return -1;
     }
@@ -57,14 +60,14 @@ namespace RC {
         double   lowEl = 0.0;                   // por debajo de esta elevacion: espera
         bool     refraction = true;
         uint32_t periodMs = 2000;
-        SkyExt*  ext = nullptr;                 // objetivos de fuera (SKY_IBP, SKY_HAB)
+        SkyExt*  ext = nullptr;                 // objetivos de fuera (SKY_IBP y los moviles)
 
         void attach(Rotor* r) { r_ = r; }
 
         // Empieza a seguir (false sin posicion de la estacion o sin hora); off con SKY_OFF
         bool start(int target, double lat, double lon, bool havePos, int64_t unixS, uint32_t nowMs) {
             if (target == SKY_OFF) { stopTracking(); return true; }
-            if (!havePos || unixS < 1704067200 || (target != SKY_SUN && target != SKY_MOON && !((target == SKY_IBP || target == SKY_HAB) && ext))) return false;
+            if (!havePos || unixS < 1704067200 || (target != SKY_SUN && target != SKY_MOON && !(target >= SKY_IBP && target <= SKY_ADSB && ext))) return false;
             target_ = target; lat_ = lat; lon_ = lon;
             lastMs_ = nowMs - periodMs; aimed_ = false;
             tick(unixS, nowMs);
@@ -75,7 +78,7 @@ namespace RC {
 
         // Llamar a menudo con la hora Unix (UTC) y millis()
         void tick(int64_t unixS, uint32_t nowMs) {
-            if (target_ == SKY_OFF || !r_ || nowMs - lastMs_ < periodMs) return;
+            if (target_ == SKY_OFF || !r_ || nowMs - lastMs_ < (target_ == SKY_ADSB ? 500u : periodMs)) return;   // un avion, mas a menudo
             lastMs_ = nowMs;
             double az, el;
             const bool got = (target_ == SKY_SUN || target_ == SKY_MOON) ? skyPosition(target_, lat_, lon_, unixS, refraction, az, el)

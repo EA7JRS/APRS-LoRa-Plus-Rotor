@@ -77,6 +77,12 @@ namespace Lan {
              Cfg.lanPort, Cfg.lanUdp, Cfg.owmKey.empty() ? "no" : "si");
     }
 
+    // AIS de la red, del GPS (receptor AIS por la UART) o del NMEA 2000 al objetivo «ais»
+    static void aisOut(const AisReport& r) {
+        if (r.own || !r.mmsi) return;
+        Drv::aisFix(r.mmsi, r.hasStatic ? r.name : "", r.hasPos ? r.lat : NAN, r.hasPos ? r.lon : NAN, r.hasAlt ? (double)r.altM : NAN);
+    }
+
     static void readLines(uint32_t now) {
         static uint8_t buf[512];
         if (gpsPort) {                                          // GPS u-blox local: NMEA (RMC, GGA...) al almacen, como la red
@@ -86,7 +92,7 @@ namespace Lan {
                     gpsLines++;
                     lastMs = now;
                     tsync::offerNmea(gpsLine.line());
-                    gpsNmea.feed(gpsLine.line(), Source::Uart, now, store);
+                    if (gpsNmea.feed(gpsLine.line(), Source::Uart, now, store) == NmeaResult::Ais) aisOut(gpsNmea.ais());
                 }
             }
         }
@@ -126,7 +132,7 @@ namespace Lan {
                     (pass ? udpLines : tcpLines)++;
                     lastMs = now;
                     tsync::offerNmea(lb.line());                       // hora del GPS (gpsd, el movil, el plotter...)
-                    rd.feed(lb.line(), Source::Tcp, now, store);     // el AIS no se usa aqui
+                    if (rd.feed(lb.line(), Source::Tcp, now, store) == NmeaResult::Ais) aisOut(rd.ais());   // AIS: seguir un barco
                 }
             }
         }
@@ -196,7 +202,7 @@ namespace Lan {
 
     static void onFrame(uint32_t id, const uint8_t* d, int len, void*) {
         Gyro::canFrame(id, d, len);                             // giroscopios junto a la antena (127257 / 127251)
-        n2k.feedFrame(id, d, len, Source::Can, millis(), store);
+        if (n2k.feedFrame(id, d, len, Source::Can, millis(), store) == N2kResult::Ais) aisOut(n2k.ais());
     }
 
     void loop() {

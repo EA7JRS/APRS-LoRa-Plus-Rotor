@@ -424,16 +424,63 @@ namespace Drv {
     bool skyStart(int target, std::string& err);
     static RC::IbpTarget   ibpT;
     static RC::HabTarget   habT;                        // globo por sus balizas APRS (rc_hab.h)
+    static RC::MoveTarget  aprsT(RC::SKY_APRS);         // estacion APRS por su indicativo
+    static RC::TrafficTarget aisT(RC::SKY_AIS);         // barco por AIS (red local / NMEA 2000)
+    static RC::TrafficTarget adsbT(RC::SKY_ADSB);       // avion por ADS-B (SBS de dump1090 / readsb)
     static RC::SkyExtMux   extT;
+    RC::MoveTarget* mover(int t) {
+        return t == RC::SKY_HAB ? (RC::MoveTarget*)&habT : t == RC::SKY_APRS ? &aprsT : t == RC::SKY_AIS ? (RC::MoveTarget*)&aisT
+             : t == RC::SKY_ADSB ? (RC::MoveTarget*)&adsbT : nullptr;
+    }
+    static RC::ObjTable objT[3];                        // aprs, ais, adsb
+    RC::ObjTable* objects(int t) { return t >= RC::SKY_APRS && t <= RC::SKY_ADSB ? &objT[t - RC::SKY_APRS] : nullptr; }
+    void objPut(int t, const std::string& id, const char* name, double lat, double lon, double alt, int64_t ts, const char* src, const char* sym) {
+        RC::ObjTable* tb = objects(t);
+        if (!tb || id.empty()) return;
+        RC::ObjEntry& e = tb->up(id);
+        if (name && name[0]) e.name = name;
+        if (sym && sym[0] && sym[1]) { e.table = sym[0]; e.sym = sym[1]; }
+        if (!isnan(lat)) tb->pos(id, lat, lon, alt, ts, src);
+        if (t == RC::SKY_APRS && !isnan(lat) && aprsT.matches(id)) aprsT.fix(lat, lon, alt, ts, src);
+    }
+    void aisFix(uint32_t mmsi, const char* name, double lat, double lon, double altM) {
+        const int64_t now = (int64_t)time(nullptr);
+        aisT.ais(mmsi, name, lat, lon, altM, now, "ais");
+        std::string nm = name ? name : "";
+        while (!nm.empty() && (nm.back() == ' ' || nm.back() == '@')) nm.pop_back();
+        objPut(RC::SKY_AIS, std::to_string(mmsi), nm.c_str(), lat, lon, altM, now, "ais");
+    }
+    void sbsLine(const std::string& line) {
+        RC::Sbs::Msg m;
+        if (!RC::Sbs::parse(line, m)) return;
+        const int64_t now = (int64_t)time(nullptr);
+        adsbT.sbs(m, now, "sbs");
+        RC::ObjEntry& e = objT[2].up(m.hex);
+        if (!m.flight.empty()) e.name = m.flight;
+        if (!isnan(m.lat)) objT[2].pos(m.hex, m.lat, m.lon, !isnan(m.alt) ? m.alt : e.alt, now, "sbs");
+        else if (!isnan(m.alt)) e.alt = m.alt;          // altitud sola (MSG,5 / 7): para la siguiente posicion
+    }
     static uint32_t        clientSeq = 0, clientMs = 0;
     RC::HabTarget& hab() { return habT; }
     void habConfig() {
         habT.setCall(Cfg.habCall); habT.autoDetect = Cfg.habAuto; habT.autoAlt = Cfg.habAutoAlt;
         habT.predictS = Cfg.habPredictS; habT.maxAgeS = Cfg.habMaxAgeS;
+        aprsT.predictS = 120; aprsT.maxAgeS = 1800;
+        aisT.predictS = 120;  aisT.maxAgeS = 900;
+        adsbT.predictS = 10;  adsbT.maxAgeS = 60;           // un avion: estimar poco y olvidar pronto
+        objT[0].maxAgeS = 3600; objT[1].maxAgeS = 1800; objT[2].maxAgeS = 120; objT[2].cap = 60;
     }
     // Baliza APRS oida (LoRa de la placa): posicion del globo y, con hab.auto, empieza a seguirlo si el rotor esta libre
     // (sin otro seguimiento y sin ordenes de los clientes en hab.holdS)
     void habFrame(const std::string& frame, const char* src) {
+        aprsT.onAprs(frame, (int64_t)time(nullptr), src);  // estacion APRS que se sigue
+        RC::Hab::Pos p;
+        if (RC::Hab::parse(frame, p)) {                   // a la lista APRS
+            const char sy[3] = {p.table, p.sym, 0};
+            RC::ObjEntry& e = objT[0].up(p.src);
+            if (p.table) { e.table = sy[0]; e.sym = sy[1]; }
+            objT[0].pos(p.src, p.lat, p.lon, p.alt, (int64_t)time(nullptr), src);
+        }
         const int r = habT.onFrame(frame, (int64_t)time(nullptr), src);
         if (!r) return;
         if (r == 2) logf("HAB: globo detectado %s\n", habT.call.c_str());
@@ -580,7 +627,7 @@ namespace Drv {
         if (skyR.tracking()) {                              // la estacion puede moverse (posicion de la red): se pone al dia
             double la, lo;
             if (Lan::position(la, lo)) skyR.setStation(la, lo);
-            if (skyR.target() == RC::SKY_HAB) { const double a = Lan::gpsView().alt; habT.stationAlt = isnan(a) ? Cfg.habAlt : a; }
+            if (RC::MoveTarget* mv = mover(skyR.target())) { const double a = Lan::gpsView().alt; mv->stationAlt = isnan(a) ? Cfg.habAlt : a; }
             skyR.tick((int64_t)time(nullptr), millis());
         }
         sweepLoop(millis());
@@ -606,7 +653,8 @@ namespace Drv {
     RC::Rotor& rotor() {
         // clientes -> sol / luna -> rumbo -> actitud -> sujetar con los giroscopios -> viento -> rotor
         windR.attach(&realRotor()); Gyro::hold().attach(&windR); attR.attach(&Gyro::hold()); headR.attach(&attR); skyR.attach(&headR);
-        extT.ibp = &ibpT; extT.hab = &habT;
+        extT[RC::SKY_IBP] = &ibpT; extT[RC::SKY_HAB] = &habT; extT[RC::SKY_APRS] = &aprsT;
+        extT[RC::SKY_AIS] = &aisT; extT[RC::SKY_ADSB] = &adsbT;
         skyR.ext = &extT; ibpT.rig = Cat::engine();
         return skyR;
     }

@@ -12,12 +12,14 @@ import time
 from . import astro, geo, rigtools
 from .heading import ang_diff
 
-OFF, SUN, MOON, P2P, SAT, RADEC, IBP, HAB = 0, 1, 2, 3, 4, 5, 6, 7
-NAMES = {OFF: "off", SUN: "sun", MOON: "moon", P2P: "p2p", SAT: "sat", RADEC: "radec", IBP: "ibp", HAB: "hab"}
+OFF, SUN, MOON, P2P, SAT, RADEC, IBP, HAB, APRS, AIS, ADSB = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+NAMES = {OFF: "off", SUN: "sun", MOON: "moon", P2P: "p2p", SAT: "sat", RADEC: "radec", IBP: "ibp", HAB: "hab",
+         APRS: "aprs", AIS: "ais", ADSB: "adsb"}
+MOVERS = (HAB, APRS, AIS, ADSB)                               # objetivos moviles (hab.MoveTarget)
 
 
 def parse(s) -> int:
-    return {"off": OFF, "sun": SUN, "moon": MOON, "p2p": P2P, "sat": SAT, "radec": RADEC, "ibp": IBP, "hab": HAB}.get(s, -1) if isinstance(s, str) else -1
+    return {v: k for k, v in NAMES.items()}.get(s, -1) if isinstance(s, str) else -1
 
 
 def position(target: int, lat: float, lon: float, t: float, refraction: bool = True) -> tuple[float, float] | None:
@@ -59,10 +61,14 @@ class SkyRotor:
         self.ibp_band = self.ibp_beacon = -1
         self.ibp_left = 0
         self.hab = None                                       # HAB: globo por sus balizas APRS (hab.HabTarget)
+        self.movers = {}                                      # APRS / AIS / ADS-B: hab.MoveTarget / TrafficTarget
         self.client_t = -1e9                                  # ultima orden de un cliente (el automatico de globos espera)
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
+
+    def mover(self, t: int):
+        return self.hab if t == HAB else self.movers.get(t)
 
     @property
     def tracking(self) -> bool:
@@ -85,8 +91,8 @@ class SkyRotor:
             return "no peer position (P2P: locator / coords, app or APRS)"
         if target == SAT and self.sat is None:
             return "no satellite selected"
-        if target == HAB and self.hab is None:
-            return "no hab"
+        if target in MOVERS and self.mover(target) is None:
+            return "no hab" if target == HAB else "no target"
         self.target, (self.lat, self.lon), self.alt = target, pos, float(alt)
         self.sat_pass, self._pass_at = None, -1e9
         self._aimed, self._last = None, -1e9
@@ -120,7 +126,7 @@ class SkyRotor:
 
     def tick(self, t: float | None = None, now: float | None = None):
         now = time.monotonic() if now is None else now
-        per = self.SAT_PERIOD if self.target == SAT else self.period
+        per = self.SAT_PERIOD if self.target == SAT else 0.5 if self.target == ADSB else self.period
         if self.target == OFF or now - self._last < per:
             return
         self._last = now
@@ -151,12 +157,13 @@ class SkyRotor:
             az, self.dist, self.ibp_beacon = a[0], a[1] * 1000.0, a[2]
             el = 0.0
             self.ibp_left = rigtools.ibp_left(tt)
-        elif self.target == HAB:
-            p = self.hab.position(self.lat, self.lon, self.alt, time.time() if t is None else t)
+        elif self.target in MOVERS:
+            m = self.mover(self.target)
+            p = m.position(self.lat, self.lon, self.alt, time.time() if t is None else t)
             if p is None:
-                return                                        # sin baliza o vieja: espera
+                return                                        # sin posicion o vieja: espera
             az, el = p
-            self.dist = self.hab.dist
+            self.dist = m.dist
         elif self.target == RADEC:
             az, el = astro.radec_to_azel(self.ra, self.dec, self.lat, self.lon, time.time() if t is None else t)
             if self.refraction:
@@ -164,7 +171,7 @@ class SkyRotor:
         else:
             az, el = position(self.target, self.lat, self.lon, time.time() if t is None else t, self.refraction)
         self.az, self.el = az, el
-        self.below = self.target not in (P2P, IBP, HAB) and el < self.min_el   # P2P, IBP y HAB siempre apuntan (al horizonte)
+        self.below = self.target not in (P2P, IBP) + MOVERS and el < self.min_el   # P2P, IBP y los moviles siempre apuntan (al horizonte)
         if self.below:
             return
         if self._aimed and ang_diff(az, self._aimed[0]) < self.step and abs(el - self._aimed[1]) < self.step:
@@ -200,8 +207,8 @@ class SkyRotor:
                 d.update(n=b[0], loc=b[1], band=rigtools.IBP_BANDS[self.ibp_band][1], km=round(self.dist / 1000.0), left=self.ibp_left)
                 if self.ibp_lp:
                     d["lp"] = True
-        elif self.target == HAB:
-            self.hab.info(d)
+        elif self.target in MOVERS:
+            self.mover(self.target).info(d)
         elif self.target == RADEC:
             d["ra"], d["dec"] = round(self.ra, 3), round(self.dec, 3)
             if self.ra_name:

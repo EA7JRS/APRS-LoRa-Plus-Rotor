@@ -52,8 +52,9 @@ from .attitude import AttitudeRotor
 from .lan import Lan
 from .wind import WindGuard, WindRotor
 from .gyro import Gyro, HoldRotor
-from .hab import HabTarget, call_match
-from .sky import SkyRotor, P2P, SAT, RADEC, HAB
+from .hab import HabTarget, MoveTarget, TrafficTarget, ObjTable, call_match, parse as aprs_parse, sbs_parse
+from .sky import SkyRotor, P2P, SAT, RADEC, HAB, APRS, AIS, ADSB
+from .traffic import Traffic
 from .stepper import StepperRotor
 from . import stepper
 from .gnss import OwnGps
@@ -93,6 +94,13 @@ class Daemon(ApiHost):
                             curvature=bool(d["p2p"]["curv"]))
         self.sky.peer_src = d["p2p"]["src"]
         self.sky.hab = HabTarget(d["hab"])                 # globos por sus balizas APRS (hab.py)
+        self.sky.movers = {APRS: MoveTarget("aprs", {"predictS": 120, "maxAgeS": 1800}),   # estacion APRS, barco y avion
+                           AIS: TrafficTarget("ais", {"predictS": 120, "maxAgeS": 900}),
+                           ADSB: TrafficTarget("adsb", {"predictS": 10, "maxAgeS": 60})}
+        self.objs = {APRS: ObjTable(100, 3600), AIS: ObjTable(100, 1800), ADSB: ObjTable(100, 120)}   # listas para elegir
+        self.traffic = Traffic(d, self.ais_fix, self.sbs_line,
+                               lambda c, la, lo, al, t, sy: self.obj_put(APRS, {"id": c, "lat": la, "lon": lo, "alt": al,
+                                                                                "t": t, "sym": sy, "src": "aprs.fi"}))
         self.satdb = sat.SatDb(d["sat"])                       # TLE amateur: lista y pasos de satelites
         self.sky.horizon_h = float(d["sat"]["horizonH"])
         if d["sat"]["name"]:
@@ -105,6 +113,7 @@ class Daemon(ApiHost):
         self.lan = Lan(d["lan"], d["aprs"], self.wind, self.heading)
         self.lan.gyro = self.gyro
         self.lan.on_park = lambda: (self.rotor.stop(), self.rotor.park())
+        self.lan.on_line = lambda line: self.traffic.ais_line(line) if line.startswith("!") else None   # AIS de la red local
         self.lan.own_pos = self.gps.position
         a = d["aprs"]
         self.aprs = AprsControl(AprsConfig(a["call"].upper(), a["tocall"], a["path"], a["allow"], a["totp"], bool(a["reply"])))
@@ -132,7 +141,7 @@ class Daemon(ApiHost):
                 "caps": {"wifi": True, "ble": bool(d["bt"]["ble"]), "spp": bool(d["bt"]["spp"]),
                          "lora": bool(d["aprs"]["enabled"]), "cal": self.proc is None, "move": True, "cat": bool(self.cat),
                          "wind": True, "lan": True, "sky": True, "p2p": True, "sat": True, "att": True, "gps": bool(d["gps"]["on"]),
-                         "gyro": bool(d["gyro"]["on"]), "gyroHw": True,
+                         "gyro": bool(d["gyro"]["on"]), "gyroHw": True, "obj": True, "traffic": True, "aprsfi": True,
                          "update": os.path.exists(UPDATE_SCRIPT)},
                 "ip": _ip(), "rotctld": d["net"]["rotctldPort"] if d["net"]["rotctld"] else 0,
                 "up": int(time.monotonic() - self.started), "utc": int(time.time()),
@@ -142,7 +151,13 @@ class Daemon(ApiHost):
                 "rigctld": d["cat"]["serverPort"] if self.cat and d["cat"]["server"] else 0,
                 **({"rig": self.cat.proc.last_error or "ok"} if self.cat and self.cat.proc else {}),
                 **({"lan": self.lan.info()} if self.lan.info() else {}),
-                **({"gyro": self.gyro.info()} if self.gyro.info() else {})}
+                **({"gyro": self.gyro.info()} if self.gyro.info() else {}),
+                **self._traffic_info()}
+
+    def _traffic_info(self) -> dict:
+        x: dict = {}
+        self.traffic.info(x)
+        return x
 
     def pos_extra(self) -> dict:
         r = self.rotor
@@ -327,6 +342,74 @@ class Daemon(ApiHost):
             return "other call"
         hb.fix(lat, lon, alt, t if t is not None else time.time(), src or "app")
         return ""
+
+    # ---- objetivos moviles: estacion APRS, barco (AIS) y avion (ADS-B) --------------------------------------------------
+    def mover_call(self, t: int, oid: str) -> str:
+        m = self.sky.mover(t)
+        if m is None:
+            return "no target"
+        if oid:
+            m.set_call(oid)
+        if not m.call:
+            return "id"
+        if not m.have and (b := self.objs[t].best(m)):    # ya oido: empieza con su ultima posicion
+            if b["name"]:
+                m.name = b["name"]
+            m.fix(b["lat"], b["lon"], b["alt"], b["t"], b["src"])
+        return ""
+
+    def obj_put(self, t: int, d: dict) -> str:
+        oid = str(d.get("id", "") or d.get("call", "") or "").strip()
+        lat, lon = d.get("lat"), d.get("lon")
+        alt = d.get("alt") if isinstance(d.get("alt"), (int, float)) else None
+        ts = d.get("t") if isinstance(d.get("t"), (int, float)) else time.time()
+        nm, src, sy = str(d.get("name", "") or ""), str(d.get("src", "app") or "app"), str(d.get("sym", "") or "")
+        if oid:
+            e = self.objs[t].up(oid)
+            if nm:
+                e["name"] = nm
+            if len(sy) == 2:
+                e["sym"] = sy
+            self.objs[t].pos(oid, float(lat), float(lon), alt, ts, src)
+        m = self.sky.mover(t)
+        if oid and m.matches(oid, nm):
+            if nm:
+                m.name = nm
+            m.fix(float(lat), float(lon), alt, ts, src)
+        return ""
+
+    def obj_list(self, t: int) -> dict | None:
+        st = self.lan.position()
+        if st:
+            alt = self.gps.alt if (self.gps.position() and self.gps.alt is not None) else 0.0
+            st = (st[0], st[1], alt or 0.0)
+        return {"pos": bool(st), "rows": self.objs[t].list(st, time.time())}
+
+    def aprsfi(self, q: str) -> str:
+        return self.traffic.aprsfi(q)
+
+    def ais_fix(self, mmsi: int, name: str, lat, lon, alt):
+        now = time.time()
+        self.sky.movers[AIS].ais(mmsi, name, lat, lon, alt, now)
+        e = self.objs[AIS].up(str(mmsi))
+        if name:
+            e["name"] = name
+        if lat is not None:
+            self.objs[AIS].pos(str(mmsi), lat, lon, alt, now, "ais")
+
+    def sbs_line(self, line: str):
+        m = sbs_parse(line)
+        if m is None:
+            return
+        now = time.time()
+        self.sky.movers[ADSB].sbs(m, now)
+        e = self.objs[ADSB].up(m["hex"])
+        if m["flight"]:
+            e["name"] = m["flight"]
+        if m["lat"] is not None:
+            self.objs[ADSB].pos(m["hex"], m["lat"], m["lon"], m["alt"] if m["alt"] is not None else e["alt"], now, "sbs")
+        elif m["alt"] is not None:
+            e["alt"] = m["alt"]
 
     def gyro_zero(self) -> str:
         e = self.gyro.zero()
@@ -756,6 +839,14 @@ class Daemon(ApiHost):
             peer = parse_position(tnc2, pp["call"])
             if peer:
                 self.sky.set_peer(peer[0], peer[1], peer[2], "aprs")
+        now = time.time()
+        self.sky.movers[APRS].on_aprs(tnc2, now, "aprs")      # estacion APRS que se sigue
+        o = aprs_parse(tnc2)
+        if o is not None:                                     # a la lista APRS
+            e = self.objs[APRS].up(o.src)
+            if o.table:
+                e["sym"] = o.table + o.sym
+            self.objs[APRS].pos(o.src, o.lat, o.lon, o.alt, now, "aprs")
         r = self.sky.hab.on_frame(tnc2, time.time(), "aprs")    # globos (hab.py)
         if r:
             if r == 2:
@@ -829,6 +920,7 @@ class Daemon(ApiHost):
         asyncio.create_task(self.gps.run())
         asyncio.create_task(self.lan.run())
         asyncio.create_task(self.gyro.run())
+        asyncio.create_task(self.traffic.run())           # receptores AIS / ADS-B de la red (traffic.py)
         asyncio.create_task(self.sky_loop())
         asyncio.create_task(self.rig_loop())
         asyncio.create_task(self.tle_loop())

@@ -31,6 +31,8 @@
 #include "cat.h"
 #include "lan.h"
 #include "gyro.h"
+#include "traffic.h"
+#include "aprsfi.h"
 #include "sdlog.h"
 #include "rtc.h"
 #include "box.h"
@@ -72,6 +74,8 @@ void loop() {
     Net::loop();
     Lan::loop();
     Gyro::loop();
+    Traffic::loop();                                   // receptores AIS y ADS-B de la red
+    AprsFi::loop();
     Bt::loop();
     LoraAprs::loop();
     Cat::loop();

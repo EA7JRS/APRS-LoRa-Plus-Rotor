@@ -67,7 +67,10 @@ namespace RC {
         // Empieza a seguir (SKY_SUN / SKY_MOON) o para (SKY_OFF); el anfitrion pone la posicion de la estacion y la hora
         virtual bool        skyStart(int target, std::string& err) { (void)target; err = "no sky"; return false; }
         virtual IbpTarget*  ibp() { return nullptr; }
-        virtual HabTarget*  hab() { return nullptr; }                       // objetivo «hab» (globo por sus balizas APRS)                       // objetivo «ibp» (balizas del NCDXF con la frecuencia del CAT)
+        virtual MoveTarget* mover(int target) { (void)target; return nullptr; }   // objetivos moviles: hab, aprs, ais, adsb (rc_hab.h)
+        virtual ObjTable*   objects(int target) { (void)target; return nullptr; } // lo oido de cada clase (aprs, ais, adsb) para elegir
+        virtual bool        stationPos(double& lat, double& lon, double& alt) { (void)lat; (void)lon; (void)alt; return false; }
+        virtual bool        aprsfi(const char* q, std::string& err) { (void)q; err = "no aprs.fi"; return false; }   // busca un indicativo en aprs.fi (la respuesta llega como evento objlist)
         virtual RigMemory*  rigMemory() { return nullptr; }                 // bandas y memorias de la emisora
         virtual void        saveRigMemory() {}                              // guarda bandas y memorias en la configuración
         // Pantalla de la placa (WebUI > Ajustes): brillo %, segundos hasta atenuar, tema 0 auto / 1 claro / 2 oscuro;
@@ -280,28 +283,61 @@ namespace RC {
                     if (!ib || !h.rig()) { err(out, c, "no cat"); return; }
                     ib->longPath = in["lp"] | false;
                 }
-                if (t == SKY_HAB) {                             // {"c":"track","t":"hab","call":"EA7XXX-11"}; sin call, el detectado
-                    HabTarget* hb = h.hab();
-                    if (!hb) { err(out, c, "no hab"); return; }
-                    const char* cl = in["call"] | "";
-                    if (cl[0]) hb->setCall(cl);
-                    if (hb->call.empty() && !hb->autoDetect) { err(out, c, "call"); return; }
+                if (t >= SKY_HAB && t <= SKY_ADSB) {            // {"c":"track","t":"hab"|"aprs"|"ais"|"adsb","id":...}; hab sin id: el detectado
+                    MoveTarget* m = h.mover(t);
+                    if (!m) { err(out, c, "no target"); return; }
+                    const char* id = in["id"] | (in["call"] | "");
+                    if (id[0]) m->setCall(id);
+                    if (ObjTable* tb = h.objects(t)) if (!m->have() && !m->call.empty()) {   // ya oido: se empieza con su ultima posicion
+                        const ObjEntry* b = nullptr;
+                        for (const auto& e : tb->v) if (!isnan(e.lat) && m->matches(e.id, e.name) && (!b || e.t > b->t)) b = &e;
+                        if (b) { if (!b->name.empty()) m->name = b->name; m->fix(b->lat, b->lon, b->alt, b->t, b->src.c_str()); }
+                    }
+                    const bool autoHab = t == SKY_HAB && static_cast<HabTarget*>(m)->autoDetect;
+                    if (m->call.empty() && !autoHab) { err(out, c, "id"); return; }
                 }
                 if (t == SKY_OFF) { if (SkyRotor* s = h.sky()) s->markClient(); }   // el automatico de globos espera
                 std::string e;
                 if (h.skyStart(t, e)) ok(out, c); else err(out, c, e.c_str());
                 return;
             }
-            if (c == "hab") {                                   // posicion del globo desde la app: {"call","lat","lon","alt" m,"t" unix}
-                HabTarget* hb = h.hab();
-                if (!hb) { err(out, c, "no hab"); return; }
+            if (c == "hab" || c == "obj") {                     // posicion desde la app: {"c":"obj","k":"aprs"|"ais"|"adsb"|"hab","id","lat","lon","alt" m,"name","t" unix}
+                const int k = c == "hab" ? (int)SKY_HAB : skyParse(in["k"] | "");
+                MoveTarget* m = (k >= SKY_HAB && k <= SKY_ADSB) ? h.mover(k) : nullptr;
+                if (!m) { err(out, c, "k"); return; }
                 if (!in["lat"].is<double>() || !in["lon"].is<double>()) { err(out, c, "lat/lon"); return; }
-                const char* cl = in["call"] | "";
-                if (cl[0] && hb->call.empty()) hb->setCall(cl);
-                if (cl[0] && !Hab::callMatch(cl, hb->call)) { err(out, c, "other call"); return; }
+                const char* id = in["id"] | (in["call"] | "");
+                const char* nm = in["name"] | "";
                 const int64_t t = in["t"].is<int64_t>() ? in["t"].as<int64_t>() : h.unixNow();
-                hb->fix(in["lat"].as<double>(), in["lon"].as<double>(), in["alt"].is<double>() ? in["alt"].as<double>() : NAN, t, in["src"] | "app");
+                const double la = in["lat"].as<double>(), lo = in["lon"].as<double>(), al = in["alt"].is<double>() ? in["alt"].as<double>() : NAN;
+                const char* src = in["src"] | "app";
+                ObjTable* tb = h.objects(k);
+                if (tb && id[0]) {                              // a la lista para elegir
+                    ObjEntry& e = tb->up(id);
+                    if (nm[0]) e.name = nm;
+                    const char* sy = in["sym"] | "";
+                    if (sy[0] && sy[1]) { e.table = sy[0]; e.sym = sy[1]; }
+                    tb->pos(id, la, lo, al, t, src);
+                }
+                if (id[0] && m->call.empty() && !tb) m->setCall(id);
+                if (id[0] && !m->matches(id, nm)) { if (tb) ok(out, c); else err(out, c, "other id"); return; }
+                if (nm[0]) m->name = nm;
+                m->fix(la, lo, al, t, src);
                 ok(out, c);
+                return;
+            }
+            if (c == "objlist") {                               // {"c":"objlist","k":"aprs"|"ais"|"adsb"}: lo oido, por distancia
+                const int k = skyParse(in["k"] | "");
+                ObjTable* tb = (k >= SKY_APRS && k <= SKY_ADSB) ? h.objects(k) : nullptr;
+                if (!tb) { err(out, c, "k"); return; }
+                out.push_back(objList(h, k, *tb));
+                return;
+            }
+            if (c == "aprsfi") {                                // {"c":"aprsfi","q":"EA7JRS-9"}: el resultado llega como objlist
+                std::string e;
+                const char* q = in["q"] | "";
+                if (!q[0]) { err(out, c, "q"); return; }
+                if (h.aprsfi(q, e)) ok(out, c); else err(out, c, e.c_str());
                 return;
             }
             if (c == "att") {                                   // actitud: {"c":"att","r":escora,"p":cabeceo,"y":giro} o {"c":"att","zero":true}
@@ -432,7 +468,7 @@ namespace RC {
             t["az"] = round1(s->az());
             t["el"] = round1(s->el());
             t["below"] = s->below();
-            if ((s->target() == SKY_IBP || s->target() == SKY_HAB) && s->ext) s->ext->info(t);
+            if (s->target() >= SKY_IBP && s->ext) s->ext->info(t);
         }
 
         // Estado de la emisora: {"e":"cat","l":enlace,"f":Hz,"m":modo,"tf":Hz,"sp":split,"v":"A","ptt":..,"sm":0-15,"tn":CTCSS Hz,"pa":ptt permitido,
@@ -501,6 +537,19 @@ namespace RC {
         static double round1(double v) { return round(v * 10.0) / 10.0; }
 
         static std::string dump(const JsonDocument& d) { std::string s; serializeJson(d, s); return s; }
+        // Evento con la lista: {"e":"objlist","k":"ais","pos":true,"rows":[[id, nombre, lat, lon, alt, s, km, az, el, simbolo, origen]...]}
+        static std::string objList(ApiHost& h, int k, const ObjTable& tb, const char* note = nullptr) {
+            JsonDocument d;
+            JsonObject o = d.to<JsonObject>();
+            o["e"] = "objlist"; o["k"] = skyName(k);
+            double la = NAN, lo = NAN, al = 0;
+            const bool hp = h.stationPos(la, lo, al);
+            o["pos"] = hp;
+            if (note) o["note"] = note;
+            JsonArray rows = o["rows"].to<JsonArray>();
+            tb.list(rows, la, lo, isnan(al) ? 0 : al, hp, h.unixNow());
+            return dump(d);
+        }
 
     private:
         std::string cfgIn_;

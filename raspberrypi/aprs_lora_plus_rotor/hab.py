@@ -3,6 +3,8 @@
 # This file is part of APRS LoRa+ Rotor.
 """Globos estratosfericos (HAB) por sus balizas APRS, como lib/RotorCore/src/rc_hab.h del firmware.
 
+Tambien los otros objetivos moviles: estacion APRS, barco (AIS) y avion (ADS-B), y las listas para elegirlos.
+
 Posiciones del globo: las tramas que oye la caja (TNC KISS) y las que manda la app (orden "hab"). Con hab.auto, al oir
 un globo (simbolo /O, SSID -11 o por encima de hab.autoAlt sin ser un avion) el rotor lo sigue si esta libre. Entre
 balizas se estima donde esta con la velocidad horizontal y vertical de las dos ultimas (como mucho predictS)."""
@@ -130,12 +132,15 @@ def _adiff(a, b):
     return d - 360.0 if d > 180.0 else d
 
 
-class HabTarget:
-    def __init__(self, cfg: dict | None = None):
+class MoveTarget:
+    """Objetivo movil: estacion APRS, globo, barco (AIS) o avion (ADS-B). call = lo que se sigue (indicativo, MMSI o
+    nombre del barco, direccion ICAO o vuelo)."""
+
+    def __init__(self, kind: str = "aprs", cfg: dict | None = None):
         cfg = cfg or {}
+        self.kind = kind
         self.call = str(cfg.get("call", "") or "")
-        self.auto = bool(cfg.get("auto", True))
-        self.auto_alt = float(cfg.get("autoAlt", 6000))
+        self.name = ""
         self.predict_s = float(cfg.get("predictS", 120))
         self.max_age_s = float(cfg.get("maxAgeS", 1800))
         self.last = None          # (lat, lon, alt|None, t)
@@ -146,7 +151,15 @@ class HabTarget:
 
     def set_call(self, c: str):
         if _upper(c) != _upper(self.call):
-            self.call, self.last, self.prev = c, None, None
+            self.call, self.name, self.last, self.prev = c, "", None, None
+
+    def matches(self, key: str, alt: str = "") -> bool:
+        if not self.call:
+            return False
+        if self.kind in ("hab", "aprs"):
+            return call_match(key, self.call)
+        w = _upper(self.call)
+        return (bool(key) and _upper(key) == w) or (bool(alt) and _upper(alt) == w)
 
     @property
     def have(self) -> bool:
@@ -158,21 +171,12 @@ class HabTarget:
         alt = alt if alt is not None else (self.last[2] if self.last else None)
         self.prev, self.last, self.src = self.last, (float(lat), float(lon), alt, float(t)), src
 
-    def on_frame(self, frame: str, t: float, src: str = "aprs") -> int:
-        """1 = posicion del globo que se sigue; 2 = globo nuevo detectado (pasa a ser este); 0 = nada."""
+    def on_aprs(self, frame: str, t: float, src: str = "aprs") -> int:
         o = parse(frame)
-        if o is None:
+        if o is None or not self.call or not call_match(o.src, self.call):
             return 0
-        if self.call and call_match(o.src, self.call):
-            self.fix(o.lat, o.lon, o.alt, t, src)
-            return 1
-        if not self.auto or not is_balloon(o, self.auto_alt):
-            return 0
-        if self.call and self.last and t - self.last[3] <= self.max_age_s:
-            return 0
-        self.call, self.last, self.prev = o.src, None, None
         self.fix(o.lat, o.lon, o.alt, t, src)
-        return 2
+        return 1
 
     def estimate(self, now: float):
         if not self.last or now - self.last[3] > self.max_age_s:
@@ -181,7 +185,7 @@ class HabTarget:
         al = al or 0.0
         if self.prev:
             dt = t2 - self.prev[3]
-            if 5 <= dt <= 900:
+            if 1 <= dt <= 900:
                 k = max(0.0, min(self.predict_s, now - t2))
                 la += (self.last[0] - self.prev[0]) / dt * k
                 lo += _adiff(self.prev[1], self.last[1]) / dt * k
@@ -196,7 +200,7 @@ class HabTarget:
         return (self.last[2] - self.prev[2]) / dt if dt > 0 else None
 
     def position(self, lat, lon, alt, now):
-        """(az, el) desde la estacion o None (sin baliza o vieja)."""
+        """(az, el) desde la estacion o None (sin posicion o vieja)."""
         self.now = now
         e = self.estimate(now)
         if e is None:
@@ -206,6 +210,8 @@ class HabTarget:
 
     def info(self, d: dict):
         d["n"] = self.call
+        if self.name and _upper(self.name) != _upper(self.call):
+            d["name"] = self.name
         if not self.last:
             d["wait"] = "fix"
             return
@@ -221,3 +227,131 @@ class HabTarget:
         d["lat"], d["lon"] = round(self.last[0], 5), round(self.last[1], 5)
         if self.src:
             d["src"] = self.src
+
+
+class HabTarget(MoveTarget):
+    def __init__(self, cfg: dict | None = None):
+        super().__init__("hab", cfg)
+        cfg = cfg or {}
+        self.auto = bool(cfg.get("auto", True))
+        self.auto_alt = float(cfg.get("autoAlt", 6000))
+
+    def on_frame(self, frame: str, t: float, src: str = "aprs") -> int:
+        """1 = posicion del globo que se sigue; 2 = globo nuevo detectado (pasa a ser este); 0 = nada."""
+        o = parse(frame)
+        if o is None:
+            return 0
+        if self.call and call_match(o.src, self.call):
+            self.fix(o.lat, o.lon, o.alt, t, src)
+            return 1
+        if not self.auto or not is_balloon(o, self.auto_alt):
+            return 0
+        if self.call and self.last and t - self.last[3] <= self.max_age_s:
+            return 0
+        self.call, self.name, self.last, self.prev = o.src, "", None, None
+        self.fix(o.lat, o.lon, o.alt, t, src)
+        return 2
+
+
+def sbs_parse(line: str):
+    """Linea SBS-1 / BaseStation (fr24feed, dump1090, readsb: puerto 30003) -> dict hex, flight, lat, lon, alt (m) o None."""
+    if not line.startswith("MSG,"):
+        return None
+    f = line.rstrip("\r\n").split(",")
+    if len(f) < 16 or not f[4].strip():
+        return None
+
+    def num(x):
+        try:
+            return float(x)
+        except ValueError:
+            return None
+    alt = num(f[11]) if f[11].strip() else None
+    la = num(f[14]) if f[14].strip() else None
+    lo = num(f[15]) if f[15].strip() else None
+    return {"hex": f[4].strip().upper(), "flight": f[10].strip(), "alt": alt * 0.3048 if alt is not None else None,
+            "lat": la if lo is not None else None, "lon": lo if la is not None else None}
+
+
+class TrafficTarget(MoveTarget):
+    """Barco (AIS: por MMSI o nombre) o avion (ADS-B: por direccion ICAO o vuelo)."""
+
+    def __init__(self, kind: str, cfg: dict | None = None):
+        super().__init__(kind, cfg)
+        self.hex = ""             # MMSI / ICAO del que se sigue (por si se eligio por nombre)
+        self._alt = None
+
+    def set_call(self, c: str):
+        if _upper(c) != _upper(self.call):
+            self.hex, self._alt = "", None
+        super().set_call(c)
+
+    def _mine(self, key: str, nm: str) -> bool:
+        if not (self.matches(key, nm) or (self.hex and key == self.hex)):
+            return False
+        self.hex = key
+        if nm:
+            self.name = nm.strip()
+        return True
+
+    def ais(self, mmsi: int, nm: str, lat, lon, alt, t: float, src: str = "ais") -> bool:
+        if not self._mine(str(mmsi), (nm or "").strip()):
+            return False
+        if lat is not None:
+            self.fix(lat, lon, alt, t, src)
+        return True
+
+    def sbs(self, m: dict, t: float, src: str = "sbs") -> bool:
+        if not self._mine(m["hex"], m["flight"]):
+            return False
+        if m["alt"] is not None:
+            self._alt = m["alt"]
+        if m["lat"] is not None:
+            self.fix(m["lat"], m["lon"], m["alt"] if m["alt"] is not None else self._alt, t, src)
+        return True
+
+
+class ObjTable:
+    """Lo oido de una clase (aprs, ais, adsb) para elegir a quien seguir; como RC::ObjTable del firmware."""
+
+    def __init__(self, cap: int = 100, max_age_s: float = 3600):
+        self.cap, self.max_age_s = cap, max_age_s
+        self.v: dict[str, dict] = {}
+
+    def up(self, oid: str) -> dict:
+        e = self.v.get(oid)
+        if e is None:
+            if len(self.v) >= self.cap:
+                del self.v[min(self.v, key=lambda k: self.v[k]["t"])]
+            e = self.v[oid] = {"id": oid, "name": "", "src": "", "lat": None, "lon": None, "alt": None, "t": 0, "sym": ""}
+        return e
+
+    def pos(self, oid: str, lat, lon, alt, t, src: str = ""):
+        e = self.up(oid)
+        e["lat"], e["lon"], e["t"], e["src"] = float(lat), float(lon), float(t), src
+        if alt is not None:
+            e["alt"] = float(alt)
+
+    def best(self, m: MoveTarget):
+        """La entrada mas reciente con posicion que es el objetivo m."""
+        b = None
+        for e in self.v.values():
+            if e["lat"] is not None and m.matches(e["id"], e["name"]) and (b is None or e["t"] > b["t"]):
+                b = e
+        return b
+
+    def list(self, st, now: float, maxn: int = 50) -> list:
+        """[id, nombre, lat, lon, alt, s, km, az, el, simbolo, origen] por distancia (st = (lat, lon, alt) o None)."""
+        rows = []
+        for e in self.v.values():
+            if e["lat"] is None or now - e["t"] > self.max_age_s:
+                continue
+            if st:
+                az, el, d = azel(st[0], st[1], st[2] or 0.0, e["lat"], e["lon"], e["alt"] or 0.0)
+                rows.append((d, e, round(d / 1000.0, 1), round(az, 1), round(el, 1)))
+            else:
+                rows.append((-e["t"], e, None, None, None))
+        rows.sort(key=lambda r: r[0])
+        return [[e["id"], e["name"], round(e["lat"], 5), round(e["lon"], 5),
+                 int(round(e["alt"])) if e["alt"] is not None else None, int(now - e["t"]), km, az, el, e["sym"], e["src"]]
+                for _, e, km, az, el in rows[:maxn]]

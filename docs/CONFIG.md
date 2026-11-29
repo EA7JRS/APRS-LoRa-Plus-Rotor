@@ -99,6 +99,19 @@ Cada eje:
 
 Las balizas llegan por la radio LoRa de la placa (433,775 MHz), el TNC KISS de la Raspberry (`aprs.enabled`, `aprs.kiss`: p. ej. direwolf en 144,800 MHz) o la app (orden `hab`).
 
+## `ais`, `adsb`, `aprsfi` (listas de los botones APRS / AIS / ADS-B; placas con WiFi y Raspberry Pi)
+
+| Clave | Por defecto | |
+|---|---|---|
+| `ais.host` | "" | equipo con un servidor TCP de NMEA AIS (`!AIVDM`): AIS-catcher con `-S 5012`, OpenCPN, un multiplexor… (vacío = no) |
+| `ais.port` | 5012 | su puerto |
+| `ais.udp` | 0 | escucha NMEA AIS por UDP en este puerto (AIS-catcher `-u <ip de la caja> <puerto>`, AIS dispatcher de AISHub); 0 = no. Distinto de `lan.udp` |
+| `adsb.host` | "" | equipo con el puerto SBS-1 / BaseStation: fr24feed de Flightradar24 (activarlo en su configuración), dump1090, readsb (vacío = no) |
+| `adsb.port` | 30003 | su puerto |
+| `aprsfi.key` | "" | clave de la API de aprs.fi (secreto; *Account settings* de aprs.fi). Busca la última posición **por indicativo** (la API no da «estaciones cerca»). Placas: no en `esp32dev` |
+
+La lista **APRS** se llena con lo que oye la caja (LoRa de la placa, TNC KISS de la Raspberry), lo que manda la app (orden `obj`) y lo que se busca en aprs.fi; la **AIS** con el receptor AIS de arriba, el NMEA de `lan` y el NMEA 2000; la **ADS-B** con el receptor SBS. Duran 1 h (APRS), 30 min (AIS) y 2 min (ADS-B) sin posición nueva.
+
 ## `gyro` (giroscopios junto a la antena; placas S3 de 16 MB, C5 y Raspberry Pi; ver [GYRO.md](GYRO.md))
 
 | Clave | Por defecto | |

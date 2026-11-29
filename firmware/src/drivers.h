@@ -36,6 +36,12 @@ namespace Drv {
     RC::HeadingRotor& heading();                // compensacion del rumbo (rotor en un barco o un coche; src/lan.cpp le da el rumbo)
     RC::IbpTarget& ibp();                       // objetivo «ibp» del seguimiento (balizas del NCDXF)
     RC::HabTarget& hab();                       // objetivo «hab»: globo por sus balizas APRS
+    RC::MoveTarget* mover(int target);          // objetivos moviles: hab, aprs, ais, adsb (nullptr el resto)
+    void        aisFix(uint32_t mmsi, const char* name, double lat, double lon, double altM);   // AIS de la red / NMEA 2000 (lat NAN = solo nombre)
+    void        sbsLine(const std::string& line);   // ADS-B: linea SBS de fr24feed / dump1090 / readsb
+    RC::ObjTable* objects(int target);          // lo oido de cada clase (aprs, ais, adsb) para elegir a quien seguir
+    void        objPut(int target, const std::string& id, const char* name, double lat, double lon, double alt, int64_t t,
+                       const char* src, const char* sym = "");   // a la lista (y al objetivo si es el que se sigue)
     void        habConfig();                    // copia hab.* de la configuracion
     void        habFrame(const std::string& frame, const char* src);   // baliza APRS oida (LoRa)
     RC::SignalSweep& sweep();                   // barrido de señal / auto-pico con el S-meter del CAT

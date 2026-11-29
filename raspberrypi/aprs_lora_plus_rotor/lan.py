@@ -219,6 +219,8 @@ class _Udp(asyncio.DatagramProtocol):
             self.lan.udp_lines += 1
             self.lan.last = time.monotonic()
             feed_nmea(line, self.lan.store)
+            if self.lan.on_line:
+                self.lan.on_line(line)
 
 
 class Lan:
@@ -235,6 +237,7 @@ class Lan:
         self.wx_ok = self.wx_fail = 0
         self.last = 0.0
         self.on_park = None             # al aparcar por viento: parar y aparcar (lo pone el demonio)
+        self.on_line = None             # cada linea NMEA (el demonio busca AIS en ellas)
         self.own_pos = None             # GPS propio de la caja (gnss.OwnGps.position): manda sobre la red y la configurada
 
     @property
@@ -353,6 +356,8 @@ class Lan:
                         self.sk_values += feed_signalk(text, self.store)
                     else:
                         feed_nmea(text, self.store)
+                        if self.on_line:
+                            self.on_line(text)              # AIS de la red local (traffic.py)
                 writer.close()
             except (OSError, asyncio.TimeoutError) as e:
                 log.debug("red local: %s", e)

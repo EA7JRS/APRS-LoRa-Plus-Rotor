@@ -69,6 +69,12 @@ DEFAULTS["sat"] = {"tleUrl": "https://raw.githubusercontent.com/EA7JRS/APRS-LoRa
 # SSID -11 o por encima de autoAlt m sin ser avion) el rotor lo sigue si esta libre (sin otro seguimiento ni ordenes de los
 # clientes en holdS s); predictS = segundos que estima tras la ultima baliza; maxAgeS = con la ultima mas vieja, espera.
 DEFAULTS["hab"] = {"call": "", "auto": True, "autoAlt": 6000, "holdS": 300, "predictS": 120, "maxAgeS": 1800}
+# Receptores de trafico (traffic.py) para las listas APRS / AIS / ADS-B: AIS por TCP (host:port, p. ej. AIS-catcher -S) o UDP
+# (udp: AIS-catcher -u, AIS dispatcher de AISHub); ADS-B SBS / BaseStation de fr24feed, dump1090, readsb (30003);
+# aprs.fi: clave de su API (busca la ultima posicion por indicativo).
+DEFAULTS["ais"] = {"host": "", "port": 5012, "udp": 0}
+DEFAULTS["adsb"] = {"host": "", "port": 30003}
+DEFAULTS["aprsfi"] = {"key": ""}
 DEFAULTS["gyro"] = {"on": False, "src": 1, "base": -1, "head": -1, "baseSign": 1, "headSign": 1,
                     "baseOff": 0.0, "headOff": 0.0, "elOff": 0.0, "tau": 20.0, "leadMs": 300, "step": 0.5,
                     "hold": True, "tol": 1.0, "maxCorr": 15.0, "slip": 10.0, "can": "can0", "dev": "/dev/ttyUSB0", "baud": 9600}
@@ -106,7 +112,7 @@ DEFAULTS["gps"] = {"on": False, "host": "127.0.0.1", "port": 2947,
                    "ublox": "", "staticHoldCms": 20, "staticHoldDistM": 2,
                    "ctrlSock": "/run/gpsd.sock", "dev": "/dev/serial0"}
 
-SECRETS = [("pin",), ("net", "webPass"), ("aprs", "totp"), ("lan", "owmKey")]
+SECRETS = [("pin",), ("net", "webPass"), ("aprs", "totp"), ("lan", "owmKey"), ("aprsfi", "key")]
 
 
 def _merge(base: dict, new: dict) -> dict:
@@ -212,6 +218,13 @@ def validate(c: dict) -> str:
         if len(str(hb["call"])) > 9 or not 0 <= float(hb["autoAlt"]) <= 50000 or not 0 <= float(hb["holdS"]) <= 86400 \
                 or not 0 <= float(hb["predictS"]) <= 900 or not 60 <= float(hb["maxAgeS"]) <= 86400:
             return "hab.call (hasta 9) / autoAlt 0-50000 / holdS 0-86400 / predictS 0-900 / maxAgeS 60-86400"
+        ai, ad = c["ais"], c["adsb"]
+        if len(str(ai["host"])) > 63 or len(str(ad["host"])) > 63 or len(str(c["aprsfi"]["key"])) > 63:
+            return "ais.host / adsb.host / aprsfi.key (63)"
+        if not 1 <= int(ai["port"]) <= 65535 or not 1 <= int(ad["port"]) <= 65535 or not 0 <= int(ai["udp"]) <= 65535:
+            return "ais.port / ais.udp / adsb.port 1-65535"
+        if int(ai["udp"]) > 0 and int(ai["udp"]) == int(c["lan"]["udp"]):
+            return "ais.udp: el mismo que lan.udp"
         g = c["gyro"]
         if g["on"]:
             if int(g["src"]) not in (1, 2):

@@ -461,16 +461,19 @@ namespace LcdHw {
         const RC::SkyRotor& sk = Drv::sky();
         if (sk.tracking()) {
             char t[64];
-            const bool ibp = sk.target() == RC::SKY_IBP, hab = sk.target() == RC::SKY_HAB;
-            const char* who = ibp ? Drv::ibp().label() : hab ? Drv::hab().label() : sk.target() == RC::SKY_SUN ? "Sol" : "Luna";
-            const RC::HabTarget& hb = Drv::hab();
-            if (hab && !hb.have()) snprintf(t, sizeof t, "Globo %s: esperando su baliza", who);
-            else if (hab) {
-                const RC::HabTarget::Fix& f = hb.last();
-                const double v = hb.climb();
-                char vr[24] = "";
-                if (!isnan(v)) snprintf(vr, sizeof vr, " · %+.1f m/s", v);
-                snprintf(t, sizeof t, "Globo %s · %.0f m%s · %.0f° / %.0f°", who, isnan(f.alt) ? 0.0 : f.alt, vr, sk.az(), sk.el());
+            const bool ibp = sk.target() == RC::SKY_IBP;
+            const RC::MoveTarget* mv = Drv::mover(sk.target());   // globo, estacion APRS, barco o avion
+            const char* who = ibp ? Drv::ibp().label() : mv ? mv->label() : sk.target() == RC::SKY_SUN ? "Sol" : "Luna";
+            const int k = sk.target();
+            const char* kind = k == RC::SKY_HAB ? "Globo" : k == RC::SKY_APRS ? "APRS" : k == RC::SKY_AIS ? "Barco" : "Avión";
+            if (mv && !mv->have()) snprintf(t, sizeof t, "%s %s: esperando su posición", kind, who);
+            else if (mv) {
+                const RC::MoveTarget::Fix& f = mv->last();
+                const double v = mv->climb();
+                char vr[24] = "", al[24] = "";
+                if (!isnan(v) && k != RC::SKY_AIS) snprintf(vr, sizeof vr, " · %+.1f m/s", v);
+                if (!isnan(f.alt) && k != RC::SKY_AIS) snprintf(al, sizeof al, " · %.0f m", f.alt);
+                snprintf(t, sizeof t, "%s %s%s%s · %.0f° / %.0f°", kind, who, al, vr, sk.az(), sk.el());
             }
             else if (ibp && Drv::ibp().beacon < 0) snprintf(t, sizeof t, "IBP: sintoniza 14.100-28.200");
             else if (ibp) snprintf(t, sizeof t, "Baliza %s %s · %.0f° · %.0f km · %d s", who, RC::Ibp::BEACONS[Drv::ibp().beacon].where, sk.az(), Drv::ibp().km, Drv::ibp().left);

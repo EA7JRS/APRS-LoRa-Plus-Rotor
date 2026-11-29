@@ -38,7 +38,11 @@ class ApiHost:
     def att_zero(self) -> str: return "no attitude"
     def gyro_zero(self) -> str: return "no gyro"
     def hab_call(self, call: str) -> str: return "no hab"                     # track hab: indicativo del globo ('' = el detectado)
-    def hab_fix(self, call: str, lat: float, lon: float, alt, t, src: str) -> str: return "no hab"   # posicion desde la app                                # giroscopios: la antena esta donde dice el rotor                              # tara: la actitud actual pasa a 0
+    def hab_fix(self, call: str, lat: float, lon: float, alt, t, src: str) -> str: return "no hab"   # posicion desde la app
+    def mover_call(self, t: int, oid: str) -> str: return "no target"           # track aprs / ais / adsb con id
+    def obj_put(self, t: int, d: dict) -> str: return "k"                       # orden obj: posicion desde la app
+    def obj_list(self, t: int) -> dict | None: return None                     # orden objlist: {"pos":bool,"rows":[...]}
+    def aprsfi(self, q: str) -> str: return "no aprs.fi"
 
     def info(self) -> dict: return {}
     def pos_extra(self) -> dict: return {}
@@ -375,7 +379,9 @@ class ApiSession:
                 err(c, e)                                   # punto del cielo mal dado
             elif t == sky.IBP and not (h.cat and h.cat.rig):
                 err(c, "no cat")
-            elif t == sky.HAB and (e := h.hab_call(str(d.get("call", "") or ""))):
+            elif t == sky.HAB and (e := h.hab_call(str(d.get("id", "") or d.get("call", "") or ""))):
+                err(c, e)
+            elif t in (sky.APRS, sky.AIS, sky.ADSB) and (e := h.mover_call(t, str(d.get("id", "") or d.get("call", "") or ""))):
                 err(c, e)
             else:
                 if t == sky.IBP and h.sky is not None:
@@ -399,6 +405,29 @@ class ApiSession:
                 err(c, "lat/lon")
             else:
                 e = h.hab_fix(str(d.get("call", "") or ""), lat, lon, _num(d.get("alt")), _num(d.get("t")), str(d.get("src", "app")))
+                ok(c) if not e else err(c, e)
+        elif c == "obj":                                # posicion desde la app: {"k":"aprs"|"ais"|"adsb","id","lat","lon","alt","name","sym","t"}
+            t = sky.parse(d.get("k"))
+            if t not in (sky.APRS, sky.AIS, sky.ADSB):
+                err(c, "k")
+            elif _num(d.get("lat")) is None or _num(d.get("lon")) is None:
+                err(c, "lat/lon")
+            else:
+                e = h.obj_put(t, d)
+                ok(c) if not e else err(c, e)
+        elif c == "objlist":                            # {"k":"aprs"|"ais"|"adsb"}: lo oido, por distancia
+            t = sky.parse(d.get("k"))
+            r = h.obj_list(t) if t in (sky.APRS, sky.AIS, sky.ADSB) else None
+            if r is None:
+                err(c, "k")
+            else:
+                out.append(dumps({"e": "objlist", "k": sky.NAMES[t], **r}))
+        elif c == "aprsfi":                             # {"q":"EA7JRS-9,EB1ABC"}: el resultado entra en objlist aprs
+            q = str(d.get("q", "") or "")
+            if not q:
+                err(c, "q")
+            else:
+                e = h.aprsfi(q)
                 ok(c) if not e else err(c, e)
         elif c == "gyro":                               # {"c":"gyro","zero":true}: cero de la cabeza (gyro.py)
             if not d.get("zero"):

@@ -188,6 +188,17 @@ struct RotorConfig {
     int         habMaxAgeS = 1800;          // s: con la ultima baliza mas vieja, espera
     int         habAlt = 0;                 // m: altura de la estacion sin GPS
 
+    // Receptores de trafico en la red (src/traffic.cpp), para las listas y los botones APRS / AIS / ADS-B:
+    // AIS = NMEA !AIVDM de AIS-catcher, AIS dispatcher (AISHub)... por TCP (cliente de ais.host:ais.port, p. ej. AIS-catcher -S)
+    // o por UDP (escucha en ais.udp: AIS-catcher -u <rotor> <puerto>, AIS dispatcher); ADS-B = SBS-1 / BaseStation (30003)
+    // de fr24feed (Flightradar24), dump1090, readsb... por TCP. aprs.fi: clave de su API para buscar indicativos.
+    std::string aisHost;
+    int         aisPort = 5012;
+    int         aisUdp = 0;                 // 0 = no escucha
+    std::string adsbHost;
+    int         adsbPort = 30003;
+    std::string aprsfiKey;
+
     // Giroscopios junto a la antena (rc_gyro.h, src/gyro.cpp): base (mastil) y cabeza (en la antena), lejos de la placa.
     // Llegan por NMEA 2000 (127257 / 127251, nodo XIAO + BNO085; necesita can.on) o por RS485 Modbus (IMU WitMotion).
     bool        gyroOn = false;
