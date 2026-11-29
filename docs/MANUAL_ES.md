@@ -186,7 +186,7 @@ La lectura en bruto (milivoltios o cuentas) se muestra junto a la posición.
 
 ## 7. WebUI
 
-En `http://aprs-rotor.local/` o la IP (placas) o en `http://IP:8080/` (Raspberry Pi). Usuario `admin`, contraseña = PIN (o `net.webPass`). La misma página en las placas y en la Raspberry, con el diseño de la WebUI del tracker: **categorías a la izquierda** (arriba en el móvil) y un solo botón **Guardar** en la cabecera. Cada categoría muestra solo lo que tiene el equipo (en la Raspberry no salen los pines; en las placas no salen Hamlib ni los motores paso a paso).
+En `http://aprs-rotor.local/` o la IP (placas) o en `http://IP:8080/` (Raspberry Pi). Usuario `admin`, contraseña = PIN (o `net.webPass`). La misma página en las placas y en la Raspberry, con el diseño de la WebUI del tracker: las **categorías** van en una columna a la izquierda que se abre con la **rueda dentada ⚙** de la cabecera y se recoge sola a los 10 s sin tocarla (o con Esc), y un solo botón **Guardar** en la cabecera. Cada categoría muestra solo lo que tiene el equipo (en la Raspberry no salen los pines; en las placas no salen Hamlib ni los motores paso a paso).
 
 **Mando** (como la pantalla y su menú ⚙):
 

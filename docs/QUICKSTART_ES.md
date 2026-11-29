@@ -27,7 +27,7 @@ Controlador de rotores de antena compatible con Hamlib. Lo manejan el tracker AP
 
 1. Conéctate a la WiFi **APRS-Rotor** (contraseña `aprsrotor`).
 2. Abre **http://192.168.4.1/** (usuario `admin`, contraseña `123456`).
-3. En la WebUI (categorías a la izquierda, un solo **Guardar** arriba):
+3. En la WebUI (categorías en la columna que abre la rueda dentada ⚙ de la cabecera, un solo **Guardar** arriba):
    - **Conectividad**: *Buscar redes*, elige la tuya y escribe la contraseña.
    - **Estación**: tu indicativo con SSID (por ejemplo `EA7JRS-12`) y **cambia el PIN** `123456`.
    - **Rotor**: control directo, pasarela serie a un controlador comercial o el rotctld de otra caja.

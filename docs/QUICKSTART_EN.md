@@ -27,7 +27,7 @@ Hamlib-compatible antenna rotor controller. It is driven by the APRS LoRa+ track
 
 1. Join the **APRS-Rotor** WiFi (password `aprsrotor`).
 2. Open **http://192.168.4.1/** (user `admin`, password `123456`).
-3. In the WebUI (categories on the left, a single **Guardar** = save at the top):
+3. In the WebUI (categories in the column opened by the header gear ⚙, a single **Guardar** = save at the top):
    - **Conectividad**: *Buscar redes* (scan), pick yours and type the password.
    - **Estación**: your callsign with an SSID (e.g. `EA7JRS-12`) and **change the PIN** `123456`.
    - **Rotor**: direct drive, serial gateway to a commercial controller or another box's rotctld.
