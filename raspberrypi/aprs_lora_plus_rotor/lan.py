@@ -267,7 +267,12 @@ class Lan:
         h = self.store.get("hdg", now)
         if h is None and self.store.get("hdgMag", now) is not None:
             h = self.store.get("hdgMag", now) + self.declination(now)
-        if h is not None:
+        g = getattr(self, "gyro", None)
+        if g is not None and h is not None:
+            g.compass(h, now)                              # con giroscopio en la base, el compas solo corrige su deriva
+        if g is not None and g.steering(now):
+            pass                                           # la base le da el rumbo a HeadingRotor (gyro.py)
+        elif h is not None:
             self.heading.set_heading(h, now)
         else:
             self.heading.tick(now)

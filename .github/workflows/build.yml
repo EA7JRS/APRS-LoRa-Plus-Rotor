@@ -28,6 +28,32 @@ jobs:
                   raspberrypi/packaging/build-deb.sh "$PWD/dist"
                   dpkg-deb -I dist/aprs-lora-plus-rotor_*_all.deb
 
+    gyro-node:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-python@v5
+              with:
+                  python-version: "3.13"
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ~/.platformio/.cache
+                      ~/.platformio/packages
+                      ~/.platformio/platforms
+                  key: pio-gyro-node-${{ hashFiles('node/gyro_node/platformio.ini') }}
+            - name: PlatformIO
+              run: pip install --upgrade platformio
+            - name: Compilar el nodo de giroscopio (XIAO ESP32-S3 + CAN + BNO085)
+              run: cd node/gyro_node && pio run
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: gyro-node
+                  path: |
+                      node/gyro_node/.pio/build/xiao_gyro_node/firmware.bin
+                      node/gyro_node/.pio/build/xiao_gyro_node/bootloader.bin
+                      node/gyro_node/.pio/build/xiao_gyro_node/partitions.bin
+
     firmware:
         runs-on: ubuntu-latest
         strategy:

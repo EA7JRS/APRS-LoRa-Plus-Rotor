@@ -35,7 +35,8 @@ class ApiHost:
     def set_peer(self, lat: float, lon: float, alt: float = 0.0) -> str: return "no sky"   # P2P: otra estacion
     def set_radec(self, d: dict) -> str: return "no sky"                          # RADEC: punto del cielo (ra/dec o l/b)
     def set_attitude(self, roll: float, pitch: float, yaw: float = 0.0) -> str: return "no attitude"  # IMU: escora / cabeceo / giro
-    def att_zero(self) -> str: return "no attitude"                              # tara: la actitud actual pasa a 0
+    def att_zero(self) -> str: return "no attitude"
+    def gyro_zero(self) -> str: return "no gyro"                                # giroscopios: la antena esta donde dice el rotor                              # tara: la actitud actual pasa a 0
 
     def info(self) -> dict: return {}
     def pos_extra(self) -> dict: return {}
@@ -386,6 +387,12 @@ class ApiSession:
             else:
                 e = h.set_attitude(float(_num(d.get("r")) or 0.0), float(_num(d.get("p")) or 0.0), float(_num(d.get("y")) or 0.0))
             ok(c) if not e else err(c, e)
+        elif c == "gyro":                               # {"c":"gyro","zero":true}: cero de la cabeza (gyro.py)
+            if not d.get("zero"):
+                err(c, "zero")
+            else:
+                e = h.gyro_zero()
+                ok(c) if not e else err(c, e)
         elif c == "peer":                               # P2P: posicion de la otra estacion {lat,lon,alt} o {loc}
             if d.get("loc"):
                 ll = geo.locator_to_latlon(str(d["loc"]))

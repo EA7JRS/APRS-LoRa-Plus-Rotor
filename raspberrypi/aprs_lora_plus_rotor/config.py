@@ -61,6 +61,13 @@ DEFAULTS["sat"] = {"tleUrl": "https://raw.githubusercontent.com/EA7JRS/APRS-LoRa
 # de reapuntado (grados), staleS = segundos tras los que el dato se da por viejo; los signos calibran los ejes de la IMU.
 # level: nivela la escora (balanceo) con el 3.er eje (inclinacion / cross-level) si la antena lo tiene (stepper.x);
 # el eje X se lleva la escora hasta su tope y el az/el afina el resto. xSign calibra el sentido del eje.
+# Giroscopios junto a la antena (gyro.py): base (mastil) y cabeza (en la antena). src 1 = NMEA 2000 por SocketCAN ("can",
+# p. ej. can0 a 250 kbit/s), 2 = RS485 Modbus (IMU WitMotion por "dev"). base / head = direccion de cada sensor (origen NMEA
+# 2000 o Modbus; -1 = no lo hay). La base con el compas da un rumbo rapido para apuntar adelantado (leadMs, step); la cabeza
+# sujeta la antena contra el viento (hold, tol, maxCorr) y da el fallo SLIP (slip). La orden "gyro" zero pone headOff / elOff.
+DEFAULTS["gyro"] = {"on": False, "src": 1, "base": -1, "head": -1, "baseSign": 1, "headSign": 1,
+                    "baseOff": 0.0, "headOff": 0.0, "elOff": 0.0, "tau": 20.0, "leadMs": 300, "step": 0.5,
+                    "hold": True, "tol": 1.0, "maxCorr": 15.0, "slip": 10.0, "can": "can0", "dev": "/dev/ttyUSB0", "baud": 9600}
 DEFAULTS["att"] = {"on": False, "step": 0.5, "staleS": 5.0, "rollSign": 1, "pitchSign": 1, "yawSign": 1,
                    "rollZero": 0.0, "pitchZero": 0.0, "yawZero": 0.0, "level": False, "xSign": 1}
 # Que mueve el rotor: "hamlib" (rotctld de Hamlib con un controlador) o "stepper" (motores paso a paso en la propia Pi con
@@ -197,6 +204,20 @@ def validate(c: dict) -> str:
             return "sat.refreshH >= 0 / sat.horizonH 0.5-72"
         if st["amsat"] and not (st["amsatUrl"].startswith("http://") or st["amsatUrl"].startswith("https://")):
             return "sat.amsatUrl http(s)://"
+        g = c["gyro"]
+        if g["on"]:
+            if int(g["src"]) not in (1, 2):
+                return "gyro.src 1 (NMEA 2000) / 2 (RS485)"
+            amax = 253 if int(g["src"]) == 1 else 247
+            b, hd = int(g["base"]), int(g["head"])
+            if not (-1 <= b <= amax and -1 <= hd <= amax) or (b < 0 and hd < 0) or (b >= 0 and b == hd):
+                return "gyro.base / gyro.head: direcciones distintas (-1 = no hay)"
+            if int(g["baseSign"]) not in (-1, 1) or int(g["headSign"]) not in (-1, 1):
+                return "gyro.baseSign / headSign 1 o -1"
+            if not (1 <= float(g["tau"]) <= 600 and 0 <= int(g["leadMs"]) <= 3000 and 0.1 <= float(g["step"]) <= 10):
+                return "gyro.tau 1-600 / leadMs 0-3000 / step 0.1-10"
+            if not (0.2 <= float(g["tol"]) <= 10 and 0 <= float(g["maxCorr"]) <= 90 and 1 <= float(g["slip"]) <= 90):
+                return "gyro.tol 0.2-10 / maxCorr 0-90 / slip 1-90"
         at = c["att"]
         if not 0.05 <= float(at["step"]) <= 30 or float(at["staleS"]) <= 0:
             return "att.step 0.05-30 / att.staleS > 0"

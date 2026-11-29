@@ -20,6 +20,7 @@
 #include "lora_aprs.h"
 #include "sdlog.h"
 #include "lan.h"
+#include "gyro.h"
 #include "box.h"
 #include "rc_common.h"
 #include "rc_serialproto.h"
@@ -424,6 +425,21 @@ namespace LcdHw {
             st.hdgOld = h["old"] | false;
             st.sog = h["sog"].is<double>() ? h["sog"].as<double>() : NAN;
             st.awa = w["awa"].is<double>() ? w["awa"].as<double>() : NAN;
+            JsonDocument gd;                                    // giroscopios junto a la antena (Información)
+            JsonObject go = gd.to<JsonObject>();
+            Gyro::posExtra(go);
+            JsonObjectConst g = go["gyro"];
+            st.gyro.clear();
+            if (!g.isNull()) {
+                char t[96];
+                const bool az = g["az"].is<double>();
+                snprintf(t, sizeof t, "%s%s%.1f°%s", (g["slip"] | false) ? "SLIP · " : "", az ? "antena " : "giro ",
+                         az ? g["az"].as<double>() : (g["rot"] | 0.0), az ? "" : "/s");
+                st.gyro = t;
+                if (g["err"].is<double>()) { snprintf(t, sizeof t, " · error %.1f°", g["err"].as<double>()); st.gyro += t; }
+                if ((g["push"] | 0) > 0) { snprintf(t, sizeof t, " · %d empujes", g["push"] | 0); st.gyro += t; }
+                for (char& ch : st.gyro) if (ch == '.') ch = ',';
+            }
             st.twd = w["wd"].is<double>() ? w["wd"].as<double>() : (Drv::wind().have() && Drv::wind().dir() >= 0 ? (double)Drv::wind().dir() : NAN);
         }
         st.aprs = LoraAprs::lastResult();

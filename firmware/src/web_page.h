@@ -166,7 +166,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="c"><div class="row" style="justify-content:space-between;margin:0 0 6px"><h3 style="margin:0">Objetivo</h3><span id="trkName" style="color:var(--acc)">--</span></div>
 <div class="row" style="justify-content:space-around;margin:4px 0"><div style="text-align:center"><div class="mut">Az</div><div style="font-size:22px;font-variant-numeric:tabular-nums"><span id="trkAz">--</span>°</div></div><div style="text-align:center"><div class="mut">El</div><div style="font-size:22px;font-variant-numeric:tabular-nums"><span id="trkEl">--</span>°</div></div></div>
 <div class="mut" id="trkInfo"></div></div>
-<div class="c"><div id="st" style="color:var(--acc)">—</div><div class="mut" id="aprs"></div><div class="mut" id="hdgInfo"></div><div class="mut" id="attInfo"></div></div>
+<div class="c"><div id="st" style="color:var(--acc)">—</div><div class="mut" id="aprs"></div><div class="mut" id="hdgInfo"></div><div class="mut" id="gyInfo"></div><div class="mut" id="attInfo"></div></div>
 </div>
 <div class="b6">
 <button data-m="ccw"><b>◀</b>CCW</button><button class="stop" onclick="cmd({c:'stop'})"><b>■</b>STOP</button><button data-m="cw"><b>▶</b>CW</button>
@@ -448,6 +448,32 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <label class="f ck"><input type="checkbox" data-k="att.level"> Nivelar con el 3.er eje (cross-level)</label><label class="f">Signo del eje X <select data-k="att.xSign" data-t="i"><option value="1">+</option><option value="-1">−</option></select></label>
 <label class="f">Cero escora ° <input data-k="att.rollZero" type="number" step="0.1"></label><label class="f">Cero cabeceo ° <input data-k="att.pitchZero" type="number" step="0.1"></label><label class="f">Cero giro ° <input data-k="att.yawZero" type="number" step="0.1"></label></div>
 <div class="row"><button onclick="cmd({c:'att',zero:true})">Tara (cero aquí)</button></div><p class="mut">Ver docs/ATTITUDE.md.</p></div>
+<div class="c" data-need="gyroHw"><h3>Giroscopios junto a la antena</h3><div class="fs">
+<label class="f ck"><input type="checkbox" data-k="gyro.on"> Usar los giroscopios</label>
+<label class="f">Llegan por <select data-k="gyro.src" data-t="i"><option value="1">NMEA 2000 (CAN)</option><option value="2">RS485 Modbus (WitMotion)</option></select></label>
+<label class="f">Base (mástil): dirección <input data-k="gyro.base" data-t="i" type="number" min="-1" max="253"></label>
+<label class="f">Cabeza (antena): dirección <input data-k="gyro.head" data-t="i" type="number" min="-1" max="253"></label>
+<label class="f">Sentido de la base <select data-k="gyro.baseSign" data-t="i"><option value="1">Horario</option><option value="-1">Antihorario</option></select></label>
+<label class="f">Sentido de la cabeza <select data-k="gyro.headSign" data-t="i"><option value="1">Horario</option><option value="-1">Antihorario</option></select></label>
+<label class="f">Cero de la base ° <input data-k="gyro.baseOff" type="number" step="0.1"></label>
+<label class="f">Cero de la cabeza ° <input data-k="gyro.headOff" type="number" step="0.1"></label>
+<label class="f">Cero de elevación ° <input data-k="gyro.elOff" type="number" step="0.1"></label>
+<label class="f">Compás corrige en s <input data-k="gyro.tau" type="number" step="1"></label>
+<label class="f">Anticipación ms <input data-k="gyro.leadMs" data-t="i" type="number" step="50"></label>
+<label class="f">Reapuntar cada ° <input data-k="gyro.step" type="number" step="0.1"></label>
+<label class="f ck"><input type="checkbox" data-k="gyro.hold"> Sujetar la antena contra el viento</label>
+<label class="f">Margen ° <input data-k="gyro.tol" type="number" step="0.1"></label>
+<label class="f">Corrección máxima ° <input data-k="gyro.maxCorr" type="number" step="1"></label>
+<label class="f">Fallo SLIP a ° <input data-k="gyro.slip" type="number" step="1"></label>
+<label class="f" data-plat="esp">UART <select data-k="gyro.uart" data-t="i"><option value="1">1</option><option value="2">2</option></select></label>
+<label class="f" data-plat="esp">RX (GPIO) <input data-k="gyro.rx" data-t="i" type="number"></label>
+<label class="f" data-plat="esp">TX (GPIO) <input data-k="gyro.tx" data-t="i" type="number"></label>
+<label class="f" data-plat="esp">DE / RE (GPIO, −1 automático) <input data-k="gyro.de" data-t="i" type="number"></label>
+<label class="f" data-plat="pi">Interfaz CAN <input data-k="gyro.can"></label>
+<label class="f" data-plat="pi">Puerto RS485 <input data-k="gyro.dev"></label>
+<label class="f">Baudios RS485 <input data-k="gyro.baud" data-t="i" type="number"></label></div>
+<div class="row"><button onclick="cmd({c:'gyro',zero:true})">Cero de la cabeza (la antena está donde dice el rotor)</button></div>
+<p class="mut">Base: con el compás da el rumbo rápido para apuntar adelantado. Cabeza: mide hacia dónde apunta la antena y la sujeta si el viento la gira (fallo <b>SLIP</b> si no puede). Por NMEA 2000: el origen de cada nodo (PGN 127257 / 127251; en las placas, con el CAN encendido). Por RS485: la dirección Modbus de cada IMU (0x50 = 80, 0x51 = 81). −1 = ese sensor no está. Ver docs/GYRO.md.</p></div>
 </section>
 
 <section class="pg" id="pg-sd"><h2>microSD</h2>
@@ -562,7 +588,7 @@ function sideTouch(){if($('side').classList.contains('open')){clearTimeout(sideT
 $('cfgBtn').addEventListener('click',e=>{e.stopPropagation();sideOpen(!$('side').classList.contains('open'))});
 ['pointermove','pointerdown','wheel','keydown','focusin'].forEach(ev=>$('side').addEventListener(ev,sideTouch,{passive:true}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')sideOpen(false)});
-function needs(){const c=(INFO&&INFO.caps)||{};const ok={cat:!!c.cat,cal:!!c.cal,ant:!!c.cat||PI,sd:!!c.sd,imuHw:!!c.imuHw,canHw:!!c.canHw,fwnet:!!c.fwnet};
+function needs(){const c=(INFO&&INFO.caps)||{};const ok={cat:!!c.cat,cal:!!c.cal,ant:!!c.cat||PI,sd:!!c.sd,imuHw:!!c.imuHw,canHw:!!c.canHw,fwnet:!!c.fwnet,gyroHw:!!c.gyroHw};
 document.querySelectorAll('[data-plat],[data-need]').forEach(e=>{const p=!e.dataset.plat||(e.dataset.plat=='pi')==PI,n=!e.dataset.need||ok[e.dataset.need];e.style.display=p&&n?'':'none'});
 if(CFG)rotVis();$('lcdc').style.display=c.lcd?'':'none';if($('fwUpd'))$('fwUpd').style.display=PI?'none':'';$('updRow').style.display=c.update?'':'none';
 const bs=$('btSel');if(bs&&!PI){[...bs.options].forEach(o=>{o.hidden=(o.value=='1'&&!c.ble)||(o.value=='2'&&!c.spp)})}}
@@ -681,6 +707,7 @@ else{$('trkName').textContent='--';$('trkAz').textContent='--';$('trkEl').textCo
 window.ibpOn=!!(T&&T.t=='ibp');if(window.ibpOn)$('ibpst').textContent=T.wait?'Sintoniza una frecuencia IBP':(T.n+' · '+(T.band||'')+' · '+T.az+'°'+(T.left!=null?' · '+T.left+' s':'')+(T.lp?' · largo':''));
 $('aprs').textContent=pos.aprs?('APRS: '+pos.aprs):'';
 const H=pos.hdg;motionSet(H,pos.wind);$('hdgInfo').innerHTML=H&&H.v!=null?'Rumbo '+H.v.toFixed(1)+'°'+(H.dec!=null?' · decl '+(H.dec>=0?'+':'')+H.dec+'°':'')+(H.on?' · <span class="okc">acimut verdadero</span>':'')+(H.old?' · <span class="bad">rumbo viejo</span>':''):'';
+const GY=pos.gyro;$('gyInfo').innerHTML=GY?'Giroscopios: '+(GY.hd!=null?'rumbo '+GY.hd.toFixed(1)+'° · giro '+(GY.rot>=0?'+':'')+GY.rot.toFixed(1)+'°/s':'sin base')+(GY.az!=null?' · antena '+GY.az.toFixed(1)+'°':'')+(GY.err!=null?' (error '+GY.err.toFixed(1)+'°)':'')+(GY.push?' · '+GY.push+' empujes':'')+(GY.slip?' · <span class="bad">el viento gira la antena (SLIP)</span>':''):'';
 const AT=pos.att;$('attInfo').innerHTML=AT&&AT.r!=null?'Escora '+AT.r.toFixed(1)+'° · cabeceo '+AT.p.toFixed(1)+'°'+(AT.y?' · giro '+AT.y.toFixed(1)+'°':'')+(AT.lvl?' · <span class="okc">nivelando</span>':''):'';
 if(pos.peak){const pk=pos.peak;$('ptOut').textContent=pk.running?('auto-pico… '+(pk.n||0)+' lecturas'):(pk.done?('pico: Δaz '+(pk.daz!=null?pk.daz:'?')+'° Δel '+(pk['del']!=null?pk['del']:'?')+'°'+(pk.err?' ('+pk.err+')':'')):'')}
 if(pos.drift){const dp=pos.drift;$('drOut').textContent=dp.running?('barrido '+(dp.i||0)+'/'+(dp.n||0)+(dp.dec!=null?' · dec '+dp.dec+'°':'')):(dp.done?('terminado'+(dp.err?' ('+dp.err+')':'')):'')}

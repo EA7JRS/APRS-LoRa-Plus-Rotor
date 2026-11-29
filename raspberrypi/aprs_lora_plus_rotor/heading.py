@@ -32,6 +32,15 @@ class HeadingRotor:
         self._aim_hdg = 0.0
         self._aim_t = 0.0
         self.target: tuple[float, float | None] | None = None   # (az verdadero, el o None)
+        self.min_interval = 1.0           # s entre ordenes (con giroscopio en la base, 0,2)
+        self.lead_s = 0.0                 # con giroscopio: apunta al rumbo de dentro de lead_s (velocidad de giro)
+        self.rate = 0.0                   # grados/s
+
+    def set_rate(self, deg_s: float):
+        self.rate = deg_s or 0.0
+
+    def _aim_heading(self) -> float:
+        return norm360(self.heading + self.rate * self.lead_s) if self.lead_s else self.heading
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -55,7 +64,7 @@ class HeadingRotor:
 
     def tick(self, now: float | None = None):
         now = time.monotonic() if now is None else now
-        if self.active and self.target and now - self._aim_t >= 1.0 and ang_diff(self.heading, self._aim_hdg) >= self.step:
+        if self.active and self.target and now - self._aim_t >= self.min_interval and ang_diff(self._aim_heading(), self._aim_hdg) >= self.step:
             self._aim(now)
 
     def stale(self, now: float | None = None) -> bool:
@@ -68,7 +77,7 @@ class HeadingRotor:
 
     def relative(self, true_az: float) -> float:
         """Acimut del rotor para un acimut verdadero: de las vueltas posibles, la mas cercana a la posicion actual."""
-        r = norm360(true_az - self.heading)
+        r = norm360(true_az - self._aim_heading())
         cur = self._inner.get_pos()[0]
         lo, hi = self._inner.min_az, self._inner.max_az
         cands = [r + 360.0 * k for k in (-1, 0, 1) if lo - 1e-6 <= r + 360.0 * k <= hi + 1e-6]
@@ -76,7 +85,7 @@ class HeadingRotor:
 
     def _aim(self, now: float) -> bool:
         az, el = self.target
-        self._aim_hdg, self._aim_t = self.heading, now
+        self._aim_hdg, self._aim_t = self._aim_heading(), now
         rel = self.relative(az)
         ok = self._inner.set_pos(rel, el) if el is not None else self._inner.set_az(rel)
         if not ok:

@@ -51,6 +51,7 @@ from .heading import HeadingRotor
 from .attitude import AttitudeRotor
 from .lan import Lan
 from .wind import WindGuard, WindRotor
+from .gyro import Gyro, HoldRotor
 from .sky import SkyRotor, P2P, SAT, RADEC
 from .stepper import StepperRotor
 from . import stepper
@@ -80,7 +81,8 @@ class Daemon(ApiHost):
         self.pbase = pointing.PointingRotor(self.base, self.pmodel, bool(d["pointing"]["on"]))
         # tracker / app / Hamlib -> sol / luna -> rumbo (barco o coche) -> viento -> apuntado -> rotctld de Hamlib o motores
         at = d["att"]
-        self.att = AttitudeRotor(WindRotor(self.pbase, self.wind), bool(at["on"]), float(at["step"]), float(at["staleS"]),
+        self.hold = HoldRotor(WindRotor(self.pbase, self.wind))      # sujetar la antena con los giroscopios (gyro.py)
+        self.att = AttitudeRotor(self.hold, bool(at["on"]), float(at["step"]), float(at["staleS"]),
                                  int(at["rollSign"]), int(at["pitchSign"]), int(at["yawSign"]),
                                  float(at["rollZero"]), float(at["pitchZero"]), float(at["yawZero"]),
                                  bool(at["level"]), int(at["xSign"]))
@@ -97,7 +99,9 @@ class Daemon(ApiHost):
                 self.sky.set_sat(s0)
         self._tle_task = None
         self.rotor = self.sky
+        self.gyro = Gyro(d["gyro"], self.heading, self.hold, bool(d["lan"]["heading"]), bool(at["on"]))
         self.lan = Lan(d["lan"], d["aprs"], self.wind, self.heading)
+        self.lan.gyro = self.gyro
         self.lan.on_park = lambda: (self.rotor.stop(), self.rotor.park())
         self.lan.own_pos = self.gps.position
         a = d["aprs"]
@@ -126,6 +130,7 @@ class Daemon(ApiHost):
                 "caps": {"wifi": True, "ble": bool(d["bt"]["ble"]), "spp": bool(d["bt"]["spp"]),
                          "lora": bool(d["aprs"]["enabled"]), "cal": self.proc is None, "move": True, "cat": bool(self.cat),
                          "wind": True, "lan": True, "sky": True, "p2p": True, "sat": True, "att": True, "gps": bool(d["gps"]["on"]),
+                         "gyro": bool(d["gyro"]["on"]), "gyroHw": True,
                          "update": os.path.exists(UPDATE_SCRIPT)},
                 "ip": _ip(), "rotctld": d["net"]["rotctldPort"] if d["net"]["rotctld"] else 0,
                 "up": int(time.monotonic() - self.started), "utc": int(time.time()),
@@ -134,7 +139,8 @@ class Daemon(ApiHost):
                 **({"hat": stepper.hat_info(d["stepper"])} if self.proc is None else {}),
                 "rigctld": d["cat"]["serverPort"] if self.cat and d["cat"]["server"] else 0,
                 **({"rig": self.cat.proc.last_error or "ok"} if self.cat and self.cat.proc else {}),
-                **({"lan": self.lan.info()} if self.lan.info() else {})}
+                **({"lan": self.lan.info()} if self.lan.info() else {}),
+                **({"gyro": self.gyro.info()} if self.gyro.info() else {})}
 
     def pos_extra(self) -> dict:
         r = self.rotor
@@ -144,6 +150,11 @@ class Daemon(ApiHost):
             e["f"] = self.base.fault or ("OK" if self.base.known else "NOPOS")
         if e["f"] == "OK" and self.wind.locked:
             e["f"] = "WIND"
+        if e["f"] == "OK" and self.hold.slip:
+            e["f"] = "SLIP"                                # el viento gira la antena y el rotor no puede sujetarla
+        g = self.gyro.event()
+        if g:
+            e["gyro"] = g
         if r.taz is not None:
             e["taz"] = round(r.taz, 2)
         if r.tel is not None and r.has_el:
@@ -300,6 +311,12 @@ class Daemon(ApiHost):
     def set_attitude(self, roll: float, pitch: float, yaw: float = 0.0) -> str:
         self.att.set_attitude(roll, pitch, yaw)              # escora, cabeceo y giro del mastil (IMU / giroscopo)
         return ""
+
+    def gyro_zero(self) -> str:
+        e = self.gyro.zero()
+        if not e:
+            self.cfg.save()
+        return e
 
     def att_zero(self) -> str:
         z = self.att.tare()                                 # la actitud cruda actual pasa a ser el 0 (nivel de montaje)
@@ -611,6 +628,7 @@ class Daemon(ApiHost):
 
     def clear_fault(self):
         self.wind.release()
+        self.hold.clear_slip()
         if isinstance(self.base, StepperRotor):
             self.base.clear()
 
@@ -786,6 +804,7 @@ class Daemon(ApiHost):
         asyncio.create_task(self.rotor.run())
         asyncio.create_task(self.gps.run())
         asyncio.create_task(self.lan.run())
+        asyncio.create_task(self.gyro.run())
         asyncio.create_task(self.sky_loop())
         asyncio.create_task(self.rig_loop())
         asyncio.create_task(self.tle_loop())
