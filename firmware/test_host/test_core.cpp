@@ -964,13 +964,61 @@ static void testRigctlClient() {
     feedS(e, "0\n", 910);
     out.clear(); e.tick(1200, out); CHECK(out == "i\n");
     feedS(e, "RPRT -4\n", 1210);
-    out.clear(); e.tick(1500, out); CHECK(out == "f\n"); feedS(e, "145800000\n", 1510);
-    out.clear(); e.tick(1800, out); CHECK(out == "m\n"); feedS(e, "USB\n2400\n", 1810);
-    out.clear(); e.tick(2100, out); CHECK(out == "f\n");            // sin «l»: repite la frecuencia
-    feedS(e, "145800000\n", 2110);
-    CHECK(e.setFreq(145825000)); out.clear(); e.tick(2400, out); CHECK(out == "F 145825000\n");
-    feedS(e, "RPRT 0\n", 2410);
-    CHECK(e.setMode("dig")); out.clear(); e.tick(2500, out); CHECK(out == "M PKTUSB 0\n");
+    out.clear(); e.tick(1400, out); CHECK(out == "l ?\n");           // qué mandos tiene (SDR++: ninguno)
+    feedS(e, "RPRT -11\n", 1410);
+    out.clear(); e.tick(1700, out); CHECK(out == "f\n"); feedS(e, "145800000\n", 1710);
+    out.clear(); e.tick(2000, out); CHECK(out == "m\n"); feedS(e, "USB\n2400\n", 2010);
+    out.clear(); e.tick(2300, out); CHECK(out == "f\n");            // sin «l»: repite la frecuencia
+    feedS(e, "145800000\n", 2310);
+    CHECK(e.setFreq(145825000)); out.clear(); e.tick(2600, out); CHECK(out == "F 145825000\n");
+    feedS(e, "RPRT 0\n", 2610);
+    CHECK(e.setMode("dig")); out.clear(); e.tick(2700, out); CHECK(out == "M PKTUSB 0\n");
+}
+
+// Mandos de Hamlib por rigctld: lo que tiene la emisora, leerlos uno por ronda y cambiarlos
+static void testRigctlExt() {
+    RigctlClientEngine e;
+    e.onConnect(0);
+    std::string out;
+    uint32_t t = 0;
+    auto step = [&](const char* want, const char* reply) {
+        t += 400; out.clear(); e.tick(t, out);
+        const bool okk = out == want;
+        if (!okk) printf("  esperaba «%s», sale «%s»\n", want, out.c_str());
+        CHECK(okk);
+        feedS(e, reply, t + 10);
+    };
+    step("f\n", "14074000\n"); step("m\n", "USB\n2400\n"); step("l STRENGTH\n", "-12\n"); step("t\n", "0\n"); step("i\n", "14074000\n");
+    step("l ?\n", "PREAMP ATT AF RF SQL RFPOWER AGC SWR ALC RFPOWER_METER STRENGTH \n");
+    CHECK(e.ext() == nullptr);                                      // aún no sabe nada de valor
+    step("f\n", "14074000\n"); step("m\n", "USB\n2400\n"); step("l STRENGTH\n", "-12\n"); step("t\n", "0\n"); step("i\n", "14074000\n");
+    step("L ?\n", "PREAMP ATT AF RF SQL RFPOWER AGC\n");
+    step("f\n", "14074000\n"); step("m\n", "USB\n2400\n"); step("l STRENGTH\n", "-12\n"); step("t\n", "0\n"); step("i\n", "14074000\n");
+    step("u ?\n", "NB NR ANF LOCK\n");
+    step("f\n", "14074000\n"); step("m\n", "USB\n2400\n"); step("l STRENGTH\n", "-12\n"); step("t\n", "0\n"); step("i\n", "14074000\n");
+    step("U ?\n", "NB NR ANF\n");
+    CHECK(e.ext() && RigExt::has(e.ext()->setLv, "RFPOWER") && RigExt::has(e.ext()->setFn, "NB") && !RigExt::has(e.ext()->setFn, "LOCK"));
+    step("f\n", "14074000\n"); step("m\n", "USB\n2400\n"); step("l STRENGTH\n", "-12\n"); step("t\n", "0\n"); step("i\n", "14074000\n");
+    step("l RFPOWER\n", "0.500000\n");
+    CHECK(fabs(e.ext()->lv.at("RFPOWER") - 0.5) < 1e-6);
+    // Cambiar: potencia y NB; lo que la emisora no deja, no
+    CHECK(e.setLevel("RFPOWER", 0.25)); t += 400; out.clear(); e.tick(t, out); CHECK(out == "L RFPOWER 0.25\n"); feedS(e, "RPRT 0\n", t + 10);
+    CHECK(e.setFunc("NB", true)); t += 400; out.clear(); e.tick(t, out); CHECK(out == "U NB 1\n"); feedS(e, "RPRT 0\n", t + 10);
+    CHECK(!e.setFunc("LOCK", true) && !e.setLevel("KEYSPD", 20) && !e.setRit(100));
+    // API: el evento lleva los mandos y catset los cambia
+    struct H : FakeHost {
+        RigctlClientEngine* r = nullptr;
+        Rig* rig() override { return r; }
+        const char* pin() override { return ""; }
+    } h;
+    h.r = &e;
+    ApiSession s;
+    std::vector<std::string> o;
+    s.handle("{\"c\":\"cat\"}", h, o);
+    CHECK(o.size() == 1 && o[0].find("\"x\":{") != std::string::npos && o[0].find("[\"RFPOWER\",0.25]") != std::string::npos && o[0].find("\"fn:NB\"") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"catset\",\"lvl\":\"AF\",\"v\":0.3}", h, o); o.clear(); s.handle("{\"c\":\"catset\",\"fn\":\"NR\",\"on\":false}", h, o);
+    CHECK(o[0].find("ok") != std::string::npos && fabs(e.ext()->lv.at("AF") - 0.3) < 1e-6 && e.ext()->fn.at("NR") == false);
+    o.clear(); s.handle("{\"c\":\"catset\",\"fn\":\"LOCK\",\"on\":true}", h, o); CHECK(o[0].find("rejected") != std::string::npos);
 }
 
 // Seguir el sol y la luna (formulas del nucleo del plotter: Meeus)
@@ -1430,6 +1478,7 @@ int main() {
     testSweep();
     testIbp();
     testCatApi2();
+    testRigctlExt();
     testVersion();
     printf("%d comprobaciones, %d fallos\n", checks, fails);
     return fails ? 1 : 0;

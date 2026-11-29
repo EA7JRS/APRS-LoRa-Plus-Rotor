@@ -101,6 +101,17 @@ Servidor Hamlib NET rigctl (protocolo 0, como gqrx) en `rigctldPort` (4532): `f`
 
 Si la emisora se usa a la vez desde el PC con su propio programa, no conectar ese programa al mismo puerto serie: usar el rigctld de la caja.
 
+## Mandos de la emisora (Hamlib)
+
+Con una emisora por **Hamlib** (en la Raspberry, `cat.type` `hamlib` o `rigctl`; en las placas, `cat.proto` 6 contra un rigctld) la caja pregunta al conectar qué niveles y funciones tiene (`l ?`, `L ?`, `u ?`, `U ?`) y los lee uno por vuelta; al emitir, los medidores. La WebUI (*Radio (CAT)* > **Mandos de la emisora**) muestra solo los que hay y cambia al momento los que la emisora deja:
+
+- **Niveles**: potencia, volumen (AF), ganancia de RF, silenciador, micrófono, compresor, reducción de ruido, VOX, **AGC**, **preamplificador**, **atenuador**, velocidad del manipulador, IF shift y notch.
+- **Funciones**: NB, NR, notch automático y manual, compresor, VOX, acoplador de antena, bloqueo.
+- **RIT / XIT** en Hz, **repetidor** (símplex / + / −) y su desplazamiento.
+- **Medidores** al emitir: potencia, ROE y ALC.
+
+Órdenes de la API: `catset` con `lvl` + `v`, `fn` + `on`, `rit`, `xit`, `rs` + `ro` ([CONTROL_PROTOCOL.md](CONTROL_PROTOCOL.md)). Con los motores propios de las placas (CI-V, Yaesu, Kenwood) y con SDRconnect, aún no.
+
 ## Bandas, memorias, barrido de señal e IBP
 
 - **Bandas**: 15 de aficionado (160 m … 23 cm, límites amplios de las tres regiones). Cada una recuerda su última frecuencia y modo (`cat.bands`, se guarda al cambiar de banda); sin nada guardado, la de partida de la Región 1 (14.200 USB, 145.500 FM…). Orden `catset` `band`.

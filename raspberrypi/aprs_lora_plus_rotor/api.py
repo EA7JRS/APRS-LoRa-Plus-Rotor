@@ -469,6 +469,18 @@ class ApiSession:
             good &= t is not None and 0 <= t <= 260 and g.set_tone(round(t * 10))
         if isinstance(d.get("vfo"), str):
             good &= g.toggle_vfo() if d["vfo"] == "swap" else g.set_vfo("B" if d["vfo"] == "B" else "A")
+        # Mandos, uno por orden (como rc_api.h): lvl + v, fn + on, rit, xit, rs (+ ro)
+        if isinstance(d.get("lvl"), str):
+            v = _num(d.get("v"))
+            good &= v is not None and g.set_level(d["lvl"], v)
+        if isinstance(d.get("fn"), str):
+            good &= isinstance(d.get("on"), bool) and g.set_func(d["fn"], d["on"])
+        for k, fn in (("rit", g.set_rit), ("xit", g.set_xit)):
+            if isinstance(d.get(k), int) and not isinstance(d.get(k), bool):
+                good &= -99999 <= d[k] <= 99999 and fn(d[k])
+        if isinstance(d.get("rs"), str):
+            ro = _num(d.get("ro"))
+            good &= g.set_rptr(d["rs"], int(ro) if ro is not None else -1)
         if isinstance(d.get("ptt"), bool):
             if d["ptt"] and not h.cat.ptt_allowed():
                 err(c, "ptt not allowed")

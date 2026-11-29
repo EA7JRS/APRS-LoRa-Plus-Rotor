@@ -743,6 +743,82 @@ class TestCat(unittest.TestCase):
             srv.close()
         asyncio.run(run())
 
+    def test_rigctl_ext(self):
+        """Mandos de Hamlib (potencia, AGC, NB, RIT, repetidor) contra un rigctld simulado línea a línea."""
+        async def run():
+            st = {"RFPOWER": 0.5, "AGC": 3, "NB": 0, "rit": 0, "rs": "+", "ro": 600000}
+            seen = []
+
+            async def handler(reader, writer):
+                while line := await reader.readline():
+                    q = line.decode().strip()
+                    seen.append(q)
+                    a = q.split()
+                    if q == "l ?":
+                        out = "AGC RFPOWER SWR STRENGTH \n"
+                    elif q == "L ?":
+                        out = "AGC RFPOWER\n"
+                    elif q == "u ?":
+                        out = "NB LOCK\n"
+                    elif q == "U ?":
+                        out = "NB\n"
+                    elif a[0] == "l" and a[1] in st:
+                        out = f"{st[a[1]]}\n"
+                    elif a[0] == "l" and a[1] == "STRENGTH":
+                        out = "-6\n"
+                    elif a[0] == "u" and a[1] in st:
+                        out = f"{st[a[1]]}\n"
+                    elif a[0] in ("L", "U"):
+                        st[a[1]] = float(a[2]) if a[0] == "L" else int(a[2])
+                        out = "RPRT 0\n"
+                    elif q == "j":
+                        out = f"{st['rit']}\n"
+                    elif a[0] == "J":
+                        st["rit"] = int(a[1])
+                        out = "RPRT 0\n"
+                    elif q == "r":
+                        out = st["rs"] + "\n"
+                    elif q == "o":
+                        out = f"{st['ro']}\n"
+                    elif q == "f":
+                        out = "14074000\n"
+                    elif q == "m":
+                        out = "USB\n2400\n"
+                    elif q in ("t", "i", "v"):
+                        out = "0\n" if q == "t" else ("14074000\n" if q == "i" else "VFOA\n")
+                    else:
+                        out = "RPRT -11\n"
+                    writer.write(out.encode())
+                    await writer.drain()
+                writer.close()
+            srv = await asyncio.start_server(handler, "127.0.0.1", 0)
+            port = srv.sockets[0].getsockname()[1]
+            rig = C.RigctlClientRig("127.0.0.1", port, "IC-7300", 20)
+            task = asyncio.create_task(rig.run())
+            for _ in range(100):
+                await asyncio.sleep(0.03)
+                x = rig.ext()
+                if x and "RFPOWER" in x.lv and "NB" in x.fn and x.has_rit and x.has_rptr and x.ro:
+                    break
+            x = rig.ext()
+            self.assertIsNotNone(x)
+            self.assertEqual((x.lv.get("RFPOWER"), x.lv.get("AGC"), x.fn.get("NB"), x.rs, x.ro), (0.5, 3.0, False, "+", 600000))
+            self.assertEqual((x.set_lv, x.set_fn), (["AGC", "RFPOWER"], ["NB"]))
+            self.assertTrue(rig.set_level("RFPOWER", 0.25))
+            self.assertTrue(rig.set_func("NB", True))
+            self.assertTrue(rig.set_rit(-150))
+            self.assertFalse(rig.set_func("LOCK", True))                   # se lee pero no se cambia
+            self.assertFalse(rig.set_level("KEYSPD", 20))
+            await asyncio.sleep(0.3)
+            self.assertEqual((st["RFPOWER"], st["NB"], st["rit"]), (0.25, 1, -150))
+            ev = x.event()
+            self.assertIn(["RFPOWER", 0.25], ev["lv"])
+            self.assertIn("fn:NB", ev["set"])
+            self.assertIn("RIT", ev["set"])
+            task.cancel()
+            srv.close()
+        asyncio.run(run())
+
     def test_sdrconnect(self):
         """SdrConnectRig contra un servidor WebSocket simulado con la API de SDRconnect."""
         async def run():

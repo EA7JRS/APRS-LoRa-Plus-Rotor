@@ -182,6 +182,12 @@ namespace RC {
                     const std::string v = in["vfo"].as<const char*>();
                     good &= v == "swap" ? g->toggleVfo() : g->setVfo(v == "B" ? 'B' : 'A');
                 }
+                // Mandos, uno por orden: {"lvl":"RFPOWER","v":0.5}, {"fn":"NB","on":true}, {"rit":-200}, {"xit":0}, {"rs":"-","ro":600000}
+                if (in["lvl"].is<const char*>()) good &= in["v"].is<double>() && g->setLevel(in["lvl"].as<const char*>(), in["v"].as<double>());
+                if (in["fn"].is<const char*>()) good &= in["on"].is<bool>() && g->setFunc(in["fn"].as<const char*>(), in["on"].as<bool>());
+                if (in["rit"].is<int>()) { const int v = in["rit"].as<int>(); good &= v >= -99999 && v <= 99999 && g->setRit(v); }
+                if (in["xit"].is<int>()) { const int v = in["xit"].as<int>(); good &= v >= -99999 && v <= 99999 && g->setXit(v); }
+                if (in["rs"].is<const char*>()) good &= g->setRptr(in["rs"].as<const char*>(), in["ro"].is<double>() ? (long long)in["ro"].as<double>() : -1);
                 if (in["ptt"].is<bool>()) {
                     const bool on = in["ptt"].as<bool>();
                     if (on && !h.catPttAllowed()) { err(out, c, "ptt not allowed"); return; }
@@ -422,6 +428,19 @@ namespace RC {
             { const int b = bandOf(s.freq); if (b >= 0) d["band"] = BANDS[b].name; }
             { const int b = Ibp::bandOf(s.freq); if (b >= 0) d["ibp"] = Ibp::BEACONS[Ibp::onAir(b, (int64_t)time(nullptr))].call; }
             d["pa"] = h.catPttAllowed();
+            if (const RigExt* x = g->ext()) {                   // mandos de la emisora (potencia, AGC, NB, RIT...)
+                JsonObject o = d["x"].to<JsonObject>();
+                JsonArray lv = o["lv"].to<JsonArray>();        // [["RFPOWER",0.5],...] (pares: sin claves que se busquen)
+                for (const auto& kv : x->lv) { JsonArray p = lv.add<JsonArray>(); p.add(kv.first); p.add(round(kv.second * 1000) / 1000); }
+                JsonArray fn = o["fn"].to<JsonArray>();
+                for (const auto& kv : x->fn) { JsonArray p = fn.add<JsonArray>(); p.add(kv.first); p.add(kv.second); }
+                JsonArray st = o["set"].to<JsonArray>();
+                for (const auto& n : x->setLv) st.add(n);
+                for (const auto& n : x->setFn) st.add("fn:" + n);
+                if (x->hasRit) { o["rit"] = x->rit; st.add("RIT"); }
+                if (x->hasXit) { o["xit"] = x->xit; st.add("XIT"); }
+                if (x->hasRptr) { o["rs"] = x->rs; o["ro"] = x->ro; st.add("RPTR"); }
+            }
             if (CatTracker* t = h.catTracker()) {
                 JsonObject tr = d["tr"].to<JsonObject>();
                 tr["en"] = t->enabled; tr["on"] = t->active; tr["n"] = t->name; tr["dop"] = t->doppler;

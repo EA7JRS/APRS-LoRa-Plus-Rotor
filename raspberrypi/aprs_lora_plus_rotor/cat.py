@@ -71,6 +71,42 @@ def doppler_tx(f: int, rr: float) -> int:
     return int(round(f * (1.0 + rr / C_KMS)))
 
 
+# Mandos de Hamlib que se leen y se pueden cambiar (como RC::RigExt de rc_cat.h)
+EXT_LEVELS = ("RFPOWER", "AF", "RF", "SQL", "MICGAIN", "COMP", "NR", "AGC", "PREAMP", "ATT", "KEYSPD", "IF", "NOTCHF", "VOXGAIN")
+EXT_METERS = ("SWR", "ALC", "RFPOWER_METER")
+EXT_FUNCS = ("NB", "NR", "ANF", "MN", "COMP", "VOX", "TUNER", "LOCK", "RIT", "XIT")
+
+
+class RigExt:
+    def __init__(self):
+        self.lv: dict[str, float] = {}
+        self.fn: dict[str, bool] = {}
+        self.set_lv: list[str] = []
+        self.set_fn: list[str] = []
+        self.has_rit = self.has_xit = self.has_rptr = False
+        self.rit = self.xit = 0
+        self.rs = ""
+        self.ro = 0
+
+    def any(self) -> bool:
+        return bool(self.lv or self.fn or self.set_lv or self.set_fn or self.has_rit or self.has_xit or self.has_rptr)
+
+    def event(self) -> dict:
+        """El objeto "x" del evento cat (como rc_api.h: pares [nombre, valor])."""
+        x = {"lv": [[k, round(v, 3)] for k, v in self.lv.items()], "fn": [[k, v] for k, v in self.fn.items()],
+             "set": list(self.set_lv) + ["fn:" + n for n in self.set_fn]}
+        if self.has_rit:
+            x["rit"] = self.rit
+            x["set"].append("RIT")
+        if self.has_xit:
+            x["xit"] = self.xit
+            x["set"].append("XIT")
+        if self.has_rptr:
+            x["rs"], x["ro"] = self.rs, self.ro
+            x["set"].append("RPTR")
+        return x
+
+
 class RigState:
     def __init__(self):
         self.link = False
@@ -104,6 +140,12 @@ class Rig:
     def toggle_vfo(self) -> bool: return False
     def set_tone(self, dhz: int) -> bool: return False
     def set_bandwidth(self, hz: int) -> bool: return False
+    def ext(self) -> RigExt | None: return None
+    def set_level(self, name: str, v: float) -> bool: return False
+    def set_func(self, name: str, on: bool) -> bool: return False
+    def set_rit(self, hz: int) -> bool: return False
+    def set_xit(self, hz: int) -> bool: return False
+    def set_rptr(self, shift: str, offs: int = -1) -> bool: return False
 
     def set_vfo(self, v: str) -> bool:
         return True if v == self.st.vfo else self.toggle_vfo()
@@ -130,6 +172,11 @@ class RigctlClientRig(Rig):
         self._q: asyncio.Queue[str] = asyncio.Queue()
         self._wake = asyncio.Event()
         self._no = set()                # consultas que el servidor no admite
+        self.x = RigExt()               # mandos de Hamlib (potencia, AGC, NB, RIT...)
+        self._get_lv: list[str] = []
+        self._get_fn: list[str] = []
+        self._ext_i = 0
+        self._meter_i = 0
 
     def _send(self, line: str):
         if self._q.qsize() < 32:
@@ -176,6 +223,93 @@ class RigctlClientRig(Rig):
         self.st.tone = int(dhz)
         return True
 
+    def ext(self) -> RigExt | None:
+        return self.x if self.x.any() else None
+
+    def set_level(self, name: str, v: float) -> bool:
+        if name not in self.x.set_lv:
+            return False
+        self.x.lv[name] = float(v)
+        self._send(f"L {name} {float(v):g}")
+        return True
+
+    def set_func(self, name: str, on: bool) -> bool:
+        if name not in self.x.set_fn:
+            return False
+        self.x.fn[name] = bool(on)
+        self._send(f"U {name} {1 if on else 0}")
+        return True
+
+    def set_rit(self, hz: int) -> bool:
+        if not self.x.has_rit:
+            return False
+        self.x.rit = int(hz)
+        self._send(f"J {int(hz)}")
+        return True
+
+    def set_xit(self, hz: int) -> bool:
+        if not self.x.has_xit:
+            return False
+        self.x.xit = int(hz)
+        self._send(f"Z {int(hz)}")
+        return True
+
+    def set_rptr(self, shift: str, offs: int = -1) -> bool:
+        if not self.x.has_rptr:
+            return False
+        v = shift if shift in ("+", "-") else "0"
+        self._send(f"R {v}")
+        if offs is not None and offs >= 0:
+            self.x.ro = int(offs)
+            self._send(f"O {int(offs)}")
+        self.x.rs = "" if v == "0" else v
+        return True
+
+    async def _discover(self, r, w):
+        """Qué mandos tiene la emisora: l ? / L ? / u ? / U ? (una línea de nombres)."""
+        out = []
+        for q in ("l ?", "L ?", "u ?", "U ?"):
+            res = await self._query(r, w, q, q)
+            out.append(res[0].split() if res and not res[0].startswith("RPRT") else [])
+        self._get_lv, self.x.set_lv, self._get_fn, self.x.set_fn = out
+
+    async def _ext_poll(self, r, w):
+        """Lee un mando por vuelta (al emitir, los medidores)."""
+        if self.st.ptt:
+            for _ in range(3):
+                n = EXT_METERS[self._meter_i % 3]
+                self._meter_i += 1
+                if n in self._get_lv and ("l " + n) not in self._no:
+                    res = await self._query(r, w, "l " + n, "l " + n)
+                    if res:
+                        self.x.lv[n] = float(res[0])
+                    return
+        items = [("l", n) for n in EXT_LEVELS if n in self._get_lv] + [("u", n) for n in EXT_FUNCS if n in self._get_fn] + \
+                [("j", ""), ("z", ""), ("r", ""), ("o", "")]
+        for _ in range(len(items)):
+            k, n = items[self._ext_i % len(items)]
+            self._ext_i += 1
+            key = (k + " " + n).strip()
+            if key in self._no:
+                continue
+            res = await self._query(r, w, key, key)
+            if not res:
+                continue
+            v = res[0].strip()
+            if k == "l":
+                self.x.lv[n] = float(v)
+            elif k == "u":
+                self.x.fn[n] = v not in ("0", "")
+            elif k == "j":
+                self.x.rit, self.x.has_rit = int(float(v)), True
+            elif k == "z":
+                self.x.xit, self.x.has_xit = int(float(v)), True
+            elif k == "r":
+                self.x.rs, self.x.has_rptr = (v if v in ("+", "-") else ""), True
+            elif k == "o":
+                self.x.ro = int(float(v))
+            return
+
     async def _cmd(self, r, w, line: str, n: int = 1) -> list[str]:
         w.write((line + "\n").encode())
         await w.drain()
@@ -205,7 +339,9 @@ class RigctlClientRig(Rig):
             try:
                 r, w = await asyncio.wait_for(asyncio.open_connection(self.host, self.port), 3)
                 self._no.clear()
+                self.x = RigExt()
                 log.info("rigctl conectado a %s:%s", self.host, self.port)
+                await self._discover(r, w)
                 while True:
                     while not self._q.empty():
                         res = await self._cmd(r, w, self._q.get_nowait())
@@ -233,6 +369,10 @@ class RigctlClientRig(Rig):
                     v = await self._query(r, w, "v", "v")
                     if v and v[0] in ("VFOA", "VFOB", "Main", "Sub"):
                         self.st.vfo = "B" if v[0] in ("VFOB", "Sub") else "A"
+                    try:
+                        await self._ext_poll(r, w)
+                    except ValueError:
+                        pass
                     self.st.link = True
                     self._wake.clear()
                     try:
@@ -745,6 +885,9 @@ class Cat:
             d["lv"] = round(s.level, 1)
         if s.bw:
             d["bw"] = s.bw
+        x = r.ext()
+        if x:
+            d["x"] = x.event()
         b = rigtools.band_of(s.freq)
         if b >= 0:
             d["band"] = rigtools.BANDS[b][0]

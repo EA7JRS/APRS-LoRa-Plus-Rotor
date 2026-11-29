@@ -32,6 +32,9 @@
 #include <string.h>
 #include <string>
 #include <deque>
+#include <map>
+#include <vector>
+#include <set>
 #include <math.h>
 #include "rc_common.h"
 
@@ -104,6 +107,25 @@ namespace RC {
     inline uint64_t dopplerRx(uint64_t f, double rrKmS) { return (uint64_t)llround((double)f * (1.0 - rrKmS / 299792.458)); }
     inline uint64_t dopplerTx(uint64_t f, double rrKmS) { return (uint64_t)llround((double)f * (1.0 + rrKmS / 299792.458)); }
 
+    // Mandos de la emisora más allá de la frecuencia (potencia, AGC, preamplificador, NB / NR, RIT...), con los nombres de los
+    // niveles y funciones de Hamlib. Niveles 0-1 (RFPOWER, AF, RF, SQL, MICGAIN, COMP, NR, VOXGAIN, medidores ALC y
+    // RFPOWER_METER), en unidades (AGC = código de Hamlib, PREAMP / ATT en dB, KEYSPD en ppm, IF / NOTCHF en Hz, SWR).
+    struct RigExt {
+        std::map<std::string, double> lv;       // niveles leídos
+        std::map<std::string, bool>   fn;       // funciones leídas
+        std::vector<std::string>      setLv, setFn;   // los que se pueden cambiar
+        bool        hasRit = false, hasXit = false, hasRptr = false;
+        int         rit = 0, xit = 0;           // Hz
+        std::string rs;                         // desplazamiento del repetidor: "+", "-" o "" (símplex)
+        long long   ro = 0;                     // Hz
+        bool any() const { return !lv.empty() || !fn.empty() || hasRit || hasXit || hasRptr; }
+        static bool has(const std::vector<std::string>& v, const std::string& n) { for (const auto& x : v) if (x == n) return true; return false; }
+    };
+    // Los que interesan (y saben mostrar la WebUI y la app); los medidores, sobre todo al emitir
+    static const char* const EXT_LEVELS[] = { "RFPOWER", "AF", "RF", "SQL", "MICGAIN", "COMP", "NR", "AGC", "PREAMP", "ATT", "KEYSPD", "IF", "NOTCHF", "VOXGAIN" };
+    static const char* const EXT_METERS[] = { "SWR", "ALC", "RFPOWER_METER" };
+    static const char* const EXT_FUNCS[]  = { "NB", "NR", "ANF", "MN", "COMP", "VOX", "TUNER", "LOCK", "RIT", "XIT" };
+
     // Lo que ofrece una emisora a rigctld, la API JSON, la pantalla y el seguimiento
     class Rig {
     public:
@@ -120,6 +142,13 @@ namespace RC {
         virtual bool setTone(int dHz) { (void)dHz; return false; }
         // Ancho del filtro de recepción en Hz (SDRconnect). false si la emisora no puede
         virtual bool setBandwidth(int hz) { (void)hz; return false; }
+        // Mandos de RigExt (nullptr = la emisora no da ninguno). false = no se puede
+        virtual const RigExt* ext() const { return nullptr; }
+        virtual bool setLevel(const std::string& name, double v) { (void)name; (void)v; return false; }
+        virtual bool setFunc(const std::string& name, bool on) { (void)name; (void)on; return false; }
+        virtual bool setRit(int hz) { (void)hz; return false; }
+        virtual bool setXit(int hz) { (void)hz; return false; }
+        virtual bool setRptr(const std::string& shift, long long offsHz) { (void)shift; (void)offsHz; return false; }
         virtual const char* info() const = 0;
     };
 
@@ -765,7 +794,29 @@ namespace RC {
         int         port = 4532;
 
         RigctlClientEngine() { pollGapMs = 200; replyMs = 800; }
-        void onConnect(uint32_t now) override { (void)now; reset(); lines_.clear(); noL_ = noT_ = noI_ = false; }
+        void onConnect(uint32_t now) override { (void)now; reset(); lines_.clear(); noL_ = noT_ = noI_ = false; disc_ = 0; extIdx_ = 0; meterIdx_ = 0; no_.clear(); ext_ = RigExt(); getLv_.clear(); getFn_.clear(); }
+
+        // Mandos de Hamlib: al conectar se pregunta qué tiene la emisora («l ?», «L ?», «u ?», «U ?»); después se lee uno por
+        // ronda (al emitir, los medidores) y se cambian con L / U / J / Z / R / O
+        const RigExt* ext() const override { return ext_.any() || !ext_.setLv.empty() || !ext_.setFn.empty() ? &ext_ : nullptr; }
+        bool setLevel(const std::string& n, double v) override {
+            if (!RigExt::has(ext_.setLv, n)) return false;
+            char b[64]; snprintf(b, sizeof b, "L %s %g\n", n.c_str(), v); queue(b, true, 0, K_SET); ext_.lv[n] = v; return true;
+        }
+        bool setFunc(const std::string& n, bool on) override {
+            if (!RigExt::has(ext_.setFn, n)) return false;
+            queue("U " + n + (on ? " 1\n" : " 0\n"), true, 0, K_SET); ext_.fn[n] = on; return true;
+        }
+        bool setRit(int hz) override { if (!ext_.hasRit) return false; char b[32]; snprintf(b, sizeof b, "J %d\n", hz); queue(b, true, 0, K_SET); ext_.rit = hz; return true; }
+        bool setXit(int hz) override { if (!ext_.hasXit) return false; char b[32]; snprintf(b, sizeof b, "Z %d\n", hz); queue(b, true, 0, K_SET); ext_.xit = hz; return true; }
+        bool setRptr(const std::string& sh, long long offs) override {
+            if (!ext_.hasRptr) return false;
+            const std::string v = sh == "+" || sh == "-" ? sh : "0";
+            queue("R " + v + "\n", true, 0, K_SET);
+            if (offs >= 0) { char b[40]; snprintf(b, sizeof b, "O %lld\n", offs); queue(b, true, 0, K_SET); ext_.ro = offs; }
+            ext_.rs = v == "0" ? "" : v;
+            return true;
+        }
 
         bool setFreq(uint64_t hz) override { char b[40]; snprintf(b, sizeof b, "F %llu\n", (unsigned long long)hz); queue(b, true, 0, K_SET); st_.freq = hz; return true; }
         bool setMode(const std::string& mode) override { queue("M " + normMode(mode) + " 0\n", true, 0, K_SET); st_.mode = normMode(mode); return true; }
@@ -781,10 +832,42 @@ namespace RC {
         }
 
     protected:
-        enum { K_F = 1, K_M = 2, K_L = 3, K_T = 4, K_I = 5, K_SET = 6 };
+        enum { K_F = 1, K_M = 2, K_L = 3, K_T = 4, K_I = 5, K_SET = 6, K_CAP = 7, K_XLV = 8, K_XFN = 9, K_RIT = 10, K_XIT = 11, K_RS = 12, K_RO = 13 };
         std::string lines_;
         bool noL_ = false, noT_ = false, noI_ = false;
         std::string mode1_;
+        RigExt ext_;
+        int disc_ = 0, extIdx_ = 0, meterIdx_ = 0;            // disc_: preguntas de lo que tiene (0-3), 4 = hecho
+        std::vector<std::string> getLv_, getFn_;
+        std::set<std::string> no_;                             // consultas que la emisora no admite
+        std::string cur_;                                      // nivel / función que se está leyendo
+        static void words(const std::string& l, std::vector<std::string>& v) {
+            v.clear();
+            std::string w;
+            for (char c : l + " ") { if (c == ' ' || c == '\t') { if (!w.empty()) { v.push_back(w); w.clear(); } } else w += c; }
+        }
+        // Siguiente lectura de los mandos (una por ronda)
+        bool extPoll(Item& it) {
+            if (disc_ < 4) { static const char* const Q[4] = { "l ?\n", "L ?\n", "u ?\n", "U ?\n" }; it.data = Q[disc_]; it.kind = K_CAP; return true; }
+            if (st_.ptt) {                                      // emitiendo: los medidores
+                for (int k = 0; k < 3; k++) {
+                    const std::string n = EXT_METERS[(meterIdx_++) % 3];
+                    if (RigExt::has(getLv_, n) && !no_.count("l " + n)) { cur_ = n; it.data = "l " + n + "\n"; it.kind = K_XLV; return true; }
+                }
+            }
+            const int nl = (int)(sizeof(EXT_LEVELS) / sizeof(EXT_LEVELS[0])), nf = (int)(sizeof(EXT_FUNCS) / sizeof(EXT_FUNCS[0])), total = nl + nf + 4;
+            for (int k = 0; k < total; k++) {
+                const int i = (extIdx_++) % total;
+                if (i < nl) { const std::string n = EXT_LEVELS[i]; if (RigExt::has(getLv_, n) && !no_.count("l " + n)) { cur_ = n; it.data = "l " + n + "\n"; it.kind = K_XLV; return true; } continue; }
+                if (i < nl + nf) { const std::string n = EXT_FUNCS[i - nl]; if (RigExt::has(getFn_, n) && !no_.count("u " + n)) { cur_ = n; it.data = "u " + n + "\n"; it.kind = K_XFN; return true; } continue; }
+                static const char* const O[4] = { "j", "z", "r", "o" };
+                static const int KK[4] = { K_RIT, K_XIT, K_RS, K_RO };
+                const std::string q = O[i - nl - nf];
+                if (no_.count(q)) continue;
+                cur_ = q; it.data = q + "\n"; it.kind = KK[i - nl - nf]; return true;
+            }
+            return false;
+        }
         bool cmdPtt(bool on) override { queue(on ? "T 1\n" : "T 0\n", true, 0, K_SET); st_.ptt = on; return true; }
         bool poll(int idx, Item& it) override {
             switch (idx) {
@@ -792,7 +875,8 @@ namespace RC {
                 case 1: it.data = "m\n"; it.kind = K_M; mode1_.clear(); return true;
                 case 2: if (noL_) { it.data = "f\n"; it.kind = K_F; } else { it.data = "l STRENGTH\n"; it.kind = K_L; } return true;
                 case 3: if (noT_) return false; it.data = "t\n"; it.kind = K_T; return true;
-                case 4: if (noI_) return false; it.data = "i\n"; it.kind = K_I; return true;
+                case 4: if (noI_) return extPoll(it); it.data = "i\n"; it.kind = K_I; return true;
+                case 5: return extPoll(it);
             }
             return false;
         }
@@ -813,6 +897,10 @@ namespace RC {
                     if (expectKind_ == K_L) noL_ = true;
                     if (expectKind_ == K_T) noT_ = true;
                     if (expectKind_ == K_I) noI_ = true;
+                    if (expectKind_ == K_CAP) disc_++;
+                    if (expectKind_ == K_XLV) no_.insert("l " + cur_);
+                    if (expectKind_ == K_XFN) no_.insert("u " + cur_);
+                    if (expectKind_ >= K_RIT && expectKind_ <= K_RO) no_.insert(cur_);
                 }
                 gotReply();
                 return;
@@ -823,6 +911,23 @@ namespace RC {
                 case K_M: if (mode1_.empty()) { mode1_ = l.empty() ? "?" : l; st_.mode = normMode(l == "FM" ? "FM" : l); } else gotReply(); break;
                 case K_L: { const int db = atoi(l.c_str()); const int sm = db <= 0 ? 9 + (int)lround(db / 6.0) : 9 + (int)lround(db / 10.0); st_.smeter = sm < 0 ? 0 : (sm > 15 ? 15 : sm); st_.level = db; gotReply(); break; }
                 case K_T: st_.ptt = atoi(l.c_str()) != 0; gotReply(); break;
+                case K_CAP: {
+                    std::vector<std::string> w;
+                    words(l, w);
+                    if (disc_ == 0) getLv_ = w;
+                    else if (disc_ == 1) ext_.setLv = w;
+                    else if (disc_ == 2) getFn_ = w;
+                    else ext_.setFn = w;
+                    disc_++;
+                    gotReply();
+                    break;
+                }
+                case K_XLV: ext_.lv[cur_] = atof(l.c_str()); gotReply(); break;
+                case K_XFN: ext_.fn[cur_] = atoi(l.c_str()) != 0; gotReply(); break;
+                case K_RIT: ext_.rit = atoi(l.c_str()); ext_.hasRit = true; gotReply(); break;
+                case K_XIT: ext_.xit = atoi(l.c_str()); ext_.hasXit = true; gotReply(); break;
+                case K_RS: ext_.rs = l == "+" || l == "-" ? l : ""; ext_.hasRptr = true; gotReply(); break;
+                case K_RO: ext_.ro = atoll(l.c_str()); gotReply(); break;
                 default: break;
             }
         }
