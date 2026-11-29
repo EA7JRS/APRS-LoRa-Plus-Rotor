@@ -138,9 +138,11 @@ namespace Lcd {
         double        dp = 1.2;                      // puntos por dp de la app (S-meter con las medidas de Widgets.kt)
         const LcdFont* smL = &FontSmL1;              // escala del S-meter (10 sp) y lectura (18 sp)
         const LcdFont* smR = &FontSmR1;
-        int           hdrH = 48, titleX = 56, titleY = 3, subY = 27, logoX = 10, logoY = 4;
-        int           infoX = 297, infoY = 24, infoR = 16, linkX = 262, link1Y = 6, link2Y = 26;
-        int           themeX = 260;                  // botón claro / oscuro / auto, a la izquierda del de ajustes (⚙)
+        // Cabecera baja (como la WebUI): título y subtítulo en sus letras, logo a escala
+        int           hdrH = 38, titleX = 44, titleY = 0, subY = 20, logoX = 7, logoY = 4, logoH = 30;
+        const LcdFont *hT = &FontM, *hS = &FontS;
+        int           infoX = 302, infoY = 19, infoR = 12, linkX = 262, link1Y = 6, link2Y = 26;
+        int           themeX = 274;                  // botón claro / oscuro / auto, a la izquierda del de ajustes (⚙)
         int           cx = 160, cy = 154, r = 98, tickLabelR = 111;
         // AZ / EL en las esquinas de abajo de la zona de la esfera (de dialX0 a dialX1, hasta valBottom)
         int           dialX0 = 0, dialX1 = 320, valBottom = 328;
@@ -157,7 +159,7 @@ namespace Lcd {
         Rect          brMinus = { 16, 426, 80, 48 }, brPlus = { 224, 426, 80, 48 };
         int           brTextX = 160, brTextY = 441;
         // Botón CAT de la cabecera y página CAT
-        Rect          catBtn = { 200, 10, 40, 28 };
+        Rect          catBtn = { 216, 7, 38, 24 };
         int           linkMode = 0;                  // 0: estado WiFi/BLE junto a la versión; 1: a la izquierda del botón CAT
         Rect          freqCard = { 8, 54, 304, 106 }, smeter = { 16, 163, 288, 37 }, trackCard = { 8, 202, 304, 50 };
         Rect          tuneDown = { 8, 260, 92, 52 }, stepBtn = { 106, 260, 108, 52 }, tuneUp = { 220, 260, 92, 52 };
@@ -179,14 +181,15 @@ namespace Lcd {
             // Apaisada 600 x 450: brújula a la izquierda, lecturas a la derecha, fila de 6 botones abajo
             l.land = true;
             l.S = &FontS2; l.M = &FontM2; l.L = &FontL2; l.k = 1.4; l.dp = 1.4; l.smL = &FontSmL2; l.smR = &FontSmR2;
-            l.hdrH = 56; l.titleX = 58; l.titleY = 0; l.subY = 31; l.logoX = 10; l.logoY = 8;
-            l.infoX = 570; l.infoY = 28; l.infoR = 20; l.linkX = 536; l.link1Y = 2; l.link2Y = 28;
+            l.hdrH = 42; l.titleX = 46; l.titleY = 0; l.subY = 21; l.logoX = 8; l.logoY = 6; l.logoH = 30;
+            l.hT = &FontM; l.hS = &FontS;
+            l.infoX = 578; l.infoY = 21; l.infoR = 14; l.linkX = 536; l.link1Y = 2; l.link2Y = 21;
             // Esfera a la izquierda con AZ y EL en sus esquinas de abajo; a la derecha, tarjetas GPS y Objetivo y el estado
             l.dialX0 = 0; l.dialX1 = 390; l.valBottom = 356;
             l.cx = 195; l.cy = 176; l.r = 108; l.tickLabelR = 122;
-            l.gpsCard = { 396, 62, 196, 124 };
-            l.trkCard = { 396, 192, 196, 104 };
-            l.status = { 396, 302, 196, 54 };
+            l.gpsCard = { 396, 48, 196, 128 };
+            l.trkCard = { 396, 182, 196, 108 };
+            l.status = { 396, 296, 196, 60 };
             l.statusLines = 2;
             l.stacked = true;
             const int gap = 6, bw = (w - 7 * gap) / 6, bh = 82, y0 = h - bh - 6;
@@ -195,8 +198,8 @@ namespace Lcd {
             l.infoValX = 130; l.lineH = 33;
             l.brMinus = { 336, 368, 72, 72 }; l.brPlus = { 512, 368, 72, 72 };
             l.brTextX = 460; l.brTextY = 392;
-            l.themeX = 522;
-            l.catBtn = { 404, 12, 70, 34 }; l.linkMode = 1; l.linkX = 392;
+            l.themeX = 546;
+            l.catBtn = { 452, 9, 58, 24 }; l.linkMode = 1; l.linkX = 440;
             l.freqCard = { 8, 62, 584, 132 }; l.smeter = { 16, 196, 568, 41 }; l.trackCard = { 8, 238, 584, 60 };
             const int bw2 = (288 - 2 * 6) / 3, bh2 = 64, ya = 308, yb = 380;
             l.tuneDown = { 8, ya, bw2, bh2 }; l.stepBtn = { 8 + bw2 + 6, ya, bw2, bh2 }; l.tuneUp = { 8 + 2 * (bw2 + 6), ya, bw2, bh2 };
@@ -249,7 +252,8 @@ namespace Lcd {
             l.k = 1.4 * sy; l.dp = 1.4 * sy;
             if (sy >= 1.2) { l.S = &FontS3; l.M = &FontM3; l.L = &FontL3; l.smL = &FontSmL3; l.smR = &FontSmR3; }
             // 480 filas (sy 1,07): las letras de 600 x 450 (el S-meter con las suyas, 14 / 25 px)
-            Y(l.hdrH); X(l.titleX); Y(l.titleY); Y(l.subY); X(l.logoX); l.logoY = (l.hdrH - LCD_LOGO_H) / 2;
+            Y(l.hdrH); X(l.titleX); Y(l.titleY); Y(l.subY); X(l.logoX); Y(l.logoH); l.logoY = (l.hdrH - l.logoH) / 2;
+            if (sy >= 1.2) { l.hT = &FontM2; l.hS = &FontS2; }
             X(l.infoX); Y(l.infoY); Y(l.infoR); X(l.linkX); Y(l.link1Y); Y(l.link2Y); X(l.themeX);
             X(l.cx); Y(l.cy); Y(l.r); Y(l.tickLabelR);
             X(l.dialX0); X(l.dialX1); Y(l.valBottom);
@@ -486,15 +490,26 @@ namespace Lcd {
 
         void header(Fb& fb, const UiState& s) {
             fb.fillRect(0, 0, L.W, L.hdrH, HDR);
-            fb.fillRect(0, L.hdrH - 1, L.W, 1, HDRL);
-            for (int y = 0; y < LCD_LOGO_H; y++) for (int x = 0; x < LCD_LOGO_W; x++) fb.set(L.logoX + x, L.logoY + y, (theme == THEME_ROTOR ? LCD_LOGO : LCD_LOGO_APP)[y * LCD_LOGO_W + x]);
-            fb.text(L.titleX, L.titleY, "APRS LoRa+", *L.M, TITLE);
+            // línea de abajo con el degradado de la WebUI: verde #3ce68a a cian #28b5e1 (en la paleta del rotor, su línea)
+            const int lw = std::max(2, (int)std::lround(2 * L.k));
+            for (int x = 0; x < L.W; x++) {
+                const double f = L.W > 1 ? (double)x / (L.W - 1) : 0;
+                const uint16_t c = theme == THEME_ROTOR ? HDRL : hex(mix(0x3ce68a, 0x28b5e1, f));
+                fb.fillRect(x, L.hdrH - lw, 1, lw, c);
+            }
+            {   // logo a escala (el de 40 px, por muestreo)
+                const uint16_t* lg = theme == THEME_ROTOR ? LCD_LOGO : LCD_LOGO_APP;
+                for (int y = 0; y < L.logoH; y++)
+                    for (int x = 0; x < L.logoH; x++)
+                        fb.set(L.logoX + x, L.logoY + y, lg[(y * LCD_LOGO_H / L.logoH) * LCD_LOGO_W + x * LCD_LOGO_W / L.logoH]);
+            }
+            fb.text(L.titleX, L.titleY, "APRS LoRa+", *L.hT, TITLE);
             const std::string sub = "Rotor " + s.ver;
-            if (L.linkMode == 1 || !s.catOn) fb.text(L.titleX + 1, L.subY, sub.c_str(), *L.S, SUB);
+            if (L.linkMode == 1 || !s.catOn) fb.text(L.titleX + 1, L.subY, sub.c_str(), *L.hS, SUB);
             // Botón de ajustes (⚙, como la WebUI; abre información, Acerca de y brillo) / volver (×)
             if (page == INFO) {
                 fb.ring(L.infoX, L.infoY, L.infoR, 2 * L.k, TITLE);
-                fb.text(L.infoX, L.infoY - L.M->height / 2 + 1, "×", *L.M, TITLE, CENTER);
+                fb.text(L.infoX, L.infoY - L.hT->height / 2 + 1, "×", *L.hT, TITLE, CENTER);
             } else gear(fb, L.infoX, L.infoY, L.infoR, TITLE);
             // Botón claro / oscuro / auto
             themeIcon(fb, L.themeX, L.infoY, L.infoR, s.themeMode, TITLE);
@@ -503,18 +518,18 @@ namespace Lcd {
                 const Rect& b = L.catBtn;
                 if (page == CAT) fb.fillRound(b.x, b.y, b.w, b.h, b.h / 2, TITLE);
                 else { fb.fillRound(b.x, b.y, b.w, b.h, b.h / 2, TITLE); fb.fillRound(b.x + 2, b.y + 2, b.w - 4, b.h - 4, b.h / 2 - 2, HDR); }
-                fb.text(b.x + b.w / 2, b.y + (b.h - L.S->height) / 2, "CAT", *L.S, page == CAT ? HDR : TITLE, CENTER);
+                fb.text(b.x + b.w / 2, b.y + (b.h - L.hS->height) / 2, "CAT", *L.hS, page == CAT ? HDR : TITLE, CENTER);
                 if (s.catLink) fb.fillCircle(b.x + b.w - 4, b.y + 4, (int)(4 * L.k), s.ptt ? YEL : GREEN);
             }
             // Enlaces: WiFi y BLE
             if (L.linkMode == 1) {
-                fb.text(L.linkX, L.link1Y, "WiFi", *L.S, s.ip.empty() ? LINK_OFF : LINK_ON, RIGHT);
-                if (s.ble) fb.text(L.linkX, L.link2Y, s.bleConn ? "BLE ●" : "BLE", *L.S, s.bleConn ? LINK_ON : LINK_OFF, RIGHT);
+                fb.text(L.linkX, L.link1Y, "WiFi", *L.hS, s.ip.empty() ? LINK_OFF : LINK_ON, RIGHT);
+                if (s.ble) fb.text(L.linkX, L.link2Y, s.bleConn ? "BLE ●" : "BLE", *L.hS, s.bleConn ? LINK_ON : LINK_OFF, RIGHT);
             } else {
                 // vertical: sin sitio para la versión, WiFi / BLE y el botón CAT a la vez: con CAT, solo WiFi / BLE
-                int x = s.catOn ? L.titleX + 1 : L.titleX + 1 + Fb::textWidth(*L.S, sub.c_str()) + 8;      // blanco = conectado
-                x = fb.text(x, L.subY, "WiFi", *L.S, s.ip.empty() ? LINK_OFF : LINK_ON) + 5;
-                if (s.ble) fb.text(x, L.subY, "BLE", *L.S, s.bleConn ? LINK_ON : LINK_OFF);
+                int x = s.catOn ? L.titleX + 1 : L.titleX + 1 + Fb::textWidth(*L.hS, sub.c_str()) + 8;      // blanco = conectado
+                x = fb.text(x, L.subY, "WiFi", *L.hS, s.ip.empty() ? LINK_OFF : LINK_ON) + 5;
+                if (s.ble) fb.text(x, L.subY, "BLE", *L.hS, s.bleConn ? LINK_ON : LINK_OFF);
             }
         }
 
