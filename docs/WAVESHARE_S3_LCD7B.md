@@ -4,7 +4,7 @@ Copyright (C) 2026 Manuel - EA7JRS. GPL-3.0-or-later.
 
 Entorno `waveshare_s3_lcd7b`. La misma placa que **APRS LoRa+ Display**: ESP32-S3-WROOM-1-N16R8 (WiFi 2,4 GHz, BLE 5; sin Bluetooth clásico), 8 MB de PSRAM, 16 MB de flash, pantalla **IPS de 7" 1024 × 600** (panel RGB de 16 bits) con táctil GT911, expansor CH32V003 en 0x24, microSD, RS485, CAN y cargador de batería. **No lleva LoRa.** Página del producto: https://www.waveshare.com/esp32-s3-lcd-7b.htm
 
-La pantalla se usa **apaisada**, con la misma disposición que la [AMOLED de 2,41"](WAVESHARE_S3_AMOLED241.md) a mayor tamaño: brújula a la izquierda con el acimut y la elevación en sus esquinas de abajo, tarjetas **GPS** y **Objetivo** a la derecha, botones **CCW · STOP · CW · DOWN · PARK · UP** abajo, botón **CAT** en la cabecera (con emisora configurada) ◐ para claro / oscuro / auto y ⚙ para la información, el **Acerca de** y el brillo. Sin uso durante `lcd.dimS` la luz baja al 10 %.
+La pantalla se usa **apaisada**, con la misma disposición que la [AMOLED de 2,41"](WAVESHARE_S3_AMOLED241.md) a mayor tamaño: brújula a la izquierda con el acimut y la elevación en sus esquinas de abajo, tarjetas **GPS** y **Objetivo** a la derecha, botones **CCW · STOP · CW · DOWN · PARK · UP** abajo, botón **CAT** en la cabecera (con emisora configurada) ◐ para claro / oscuro / auto y ⚙ para el menú (**Ajustes**: brillo, paleta, atenuar, Bluetooth, reiniciar; **Información** con el reloj y el **Acerca de**). Sin uso durante `lcd.dimS` la luz baja al 10 %.
 
 ## Qué queda libre para el rotor
 

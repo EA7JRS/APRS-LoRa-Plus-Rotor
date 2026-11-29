@@ -67,7 +67,7 @@ In the WebUI, **Calibración**: take the rotor to one end (e.g. 0°), type the d
 - **APRS LoRa+ tracker**: tracker WebUI → *Antenna rotor* → *Transport* = TCP, *Host* = `APRS-Rotor.local`, *Port* = 4533 (or Bluetooth SPP with an original ESP32).
 - **GPredict / Look4Sat / PstRotator**: Hamlib "NET rotctl", `IP:4533`.
 - **PC over USB**: the board shows up as a GS-232B (`rotctl -m 603 -r /dev/ttyUSB0`).
-- **Touch screen**: hold a button to move; hold the compass for half a second, drag and release to aim.
+- **Touch screen**: hold a button to move; hold the compass for half a second, drag and release to aim. ◐ = auto / light / dark; ⚙ = **Ajustes** (brightness, palette, dimming, Bluetooth, restart) and **Información** (with the clock and the donation QR). The C5 and the AMOLED keep the time in their PCF85063 clock.
 - **Wind (optional)**: with `wind.on: true` and the app's internet weather on, the box parks the rotor on gusts of `wind.park` m/s (15) or more. With a cup anemometer on the box (`wind.anemoPin`, `wind.kmhPerHz`), it uses that one instead of the internet data.
 - **APRS messages over LoRa**: send `P 123 45` to the rotor's callsign (boards with a LoRa module).
 - **Local network (optional)**: `lan` group: wind from the 4″ instrument or Signal K, position from gpsd or the phone and, on a boat or a car, true azimuth using the heading (`lan.heading`). The time comes from the network GPS or from `ntp.roa.es` (Spain's official time). See the [manual, section 19](MANUAL_EN.md#19-local-network-heading-and-time).

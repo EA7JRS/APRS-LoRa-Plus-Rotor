@@ -22,6 +22,7 @@
 #include "wmm.h"
 #include "rc_poshold.h"
 #include "rc_ubx.h"
+#include "rtc.h"
 
 using namespace plotter;
 
@@ -209,6 +210,7 @@ namespace Lan {
         tm["src"] = plotter::timeSourceName(ts.source);
         if (ts.source != plotter::TimeSource::None) tm["age"] = ts.ageS;
         if (ts.ntp) tm["ntp"] = ts.ntpServer;
+        Rtc::info(tm);
         if (gpsOn) {                                              // receptor u-blox local
             JsonObject g = o["gps"].to<JsonObject>();
             g["lines"] = gpsLines;
@@ -263,6 +265,19 @@ namespace Lan {
         } else if (Cfg.lat != 0 || Cfg.lon != 0) { g.lat = Cfg.lat; g.lon = Cfg.lon; }
         return g;
     }
+
+    std::string clockText() {
+        const tsync::Status ts = tsync::status();
+        char t[64];
+        if (ts.source == plotter::TimeSource::None) snprintf(t, sizeof t, "%s", time(nullptr) > 1767225600 ? "hora sin fuente" : "sin hora");
+        else if (ts.ageS < 120) snprintf(t, sizeof t, "%s ahora", plotter::timeSourceName(ts.source));
+        else if (ts.ageS < 7200) snprintf(t, sizeof t, "%s hace %lu min", plotter::timeSourceName(ts.source), (unsigned long)(ts.ageS / 60));
+        else snprintf(t, sizeof t, "%s hace %lu h", plotter::timeSourceName(ts.source), (unsigned long)(ts.ageS / 3600));
+        std::string s = t;
+        const std::string r = Rtc::summary();
+        if (!r.empty()) s += " · " + r;
+        return s;
+    }
 }
 
 #else
@@ -276,6 +291,7 @@ namespace Lan {
     void info(JsonObject) {}
     void posExtra(JsonObject) {}
     GpsView gpsView() { GpsView g; if (Cfg.lat != 0 || Cfg.lon != 0) { g.lat = Cfg.lat; g.lon = Cfg.lon; } return g; }
+    std::string clockText() { return std::string(); }
 }
 
 #endif

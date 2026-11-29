@@ -153,13 +153,65 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
         CHECK(L.themeX + L.infoR < L.infoX - L.infoR && (!s.catOn || L.catBtn.x + L.catBtn.w < L.themeX - L.infoR));
         CHECK(L.catBtn.x + L.catBtn.w < L.themeX - L.infoR);
     }
-    ui.touch(true, L.infoX, L.infoY, 8000, s);
+    // ---- menú ⚙: Ajustes, Información (y Radio con CAT)
+    ui.touch(true, L.infoX, L.infoY, 7950, s);
+    ui.touch(false, 0, 0, 7960, s);
+    CHECK(ui.page == Lcd::Ui::MENU);
+    ui.draw(fb, s);
+    writePpm(fb, p + "menu.ppm");
+    for (int i = 0; i < 3; i++) { const Lcd::Rect r = ui.menuRectPublic(i, 3); CHECK(r.x >= 0 && r.x + r.w <= W && r.y + r.h <= H && r.y > L.hdrH); }
+    // Ajustes
+    center(ui.menuRectPublic(0, 2), x, y);
+    ui.touch(true, x, y, 7970, s); ui.touch(false, 0, 0, 7980, s);
+    CHECK(ui.page == Lcd::Ui::SET);
+    s.hasBle = true; s.hasSpp = W == 320; s.btMode = 1; s.btRun = 1; s.palette = Lcd::THEME_APP; s.dimS = 300; s.themeMode = Lcd::MODE_AUTO;
+    ui.draw(fb, s);
+    writePpm(fb, p + "settings.ppm");
+    for (int i = 0; i < 5; i++) { const Lcd::Rect r = ui.setRowPublic(i); CHECK(r.y > L.hdrH && r.y + r.h <= H && r.h >= 40); }
+    {
+        int sx, sy;
+        center(ui.setOptPublic(0, 2, 3), sx, sy);
+        Lcd::UiCmd sc = ui.touch(true, sx, sy, 7990, s); ui.touch(false, 0, 0, 7995, s);
+        CHECK(sc.cmd == Lcd::Cmd::BRIGHT && sc.value == 90);
+        center(ui.setOptPublic(1, 1, 2), sx, sy);
+        sc = ui.touch(true, sx, sy, 8003, s); ui.touch(false, 0, 0, 8004, s);
+        CHECK(sc.cmd == Lcd::Cmd::PALETTE && sc.value == Lcd::THEME_ROTOR);
+        center(ui.setOptPublic(2, 3, 4), sx, sy);
+        sc = ui.touch(true, sx, sy, 8005, s); ui.touch(false, 0, 0, 8006, s);
+        CHECK(sc.cmd == Lcd::Cmd::DIM && sc.value == 900);
+        const int bn = s.hasSpp ? 3 : 2;
+        center(ui.setOptPublic(3, 0, bn), sx, sy);
+        sc = ui.touch(true, sx, sy, 8007, s); ui.touch(false, 0, 0, 8008, s);
+        CHECK(sc.cmd == Lcd::Cmd::BT && sc.value == 0);
+        s.btMode = 0;                                         // pendiente de reiniciar
+        ui.draw(fb, s);
+        writePpm(fb, p + "settings_bt.ppm");
+        center(ui.setOptPublic(4, 0, 1), sx, sy);             // reiniciar: solo manteniendo pulsado
+        sc = ui.touch(true, sx, sy, 8010, s);
+        CHECK(sc.cmd == Lcd::Cmd::NONE);
+        sc = ui.touch(true, sx, sy, 8500, s);
+        CHECK(sc.cmd == Lcd::Cmd::NONE);
+        sc = ui.touch(true, sx, sy, 9600, s);
+        CHECK(sc.cmd == Lcd::Cmd::REBOOT);
+        sc = ui.touch(true, sx, sy, 9700, s);
+        CHECK(sc.cmd == Lcd::Cmd::NONE);                      // una sola vez
+        ui.touch(false, 0, 0, 9800, s);
+        sc = ui.touch(true, sx, sy, 9900, s); ui.touch(false, 0, 0, 9950, s);   // toque corto: nada
+        CHECK(sc.cmd == Lcd::Cmd::NONE);
+        s.btMode = 1; s.palette = Lcd::THEME_APP;
+    }
+    ui.touch(true, L.infoX, L.infoY, 7999, s);                // × vuelve al menú
+    ui.touch(false, 0, 0, 7999, s);
+    CHECK(ui.page == Lcd::Ui::MENU);
+    center(ui.menuRectPublic(1, 2), x, y);
+    ui.touch(true, x, y, 8000, s);
     ui.touch(false, 0, 0, 8100, s);
     CHECK(ui.page == Lcd::Ui::INFO);
     if (L.W >= 800) s.sd = "1820 MB libres · 245 líneas";     // LCD-7 / 7B: microSD del registro
+    s.clock = L.W >= 800 ? "NTP hace 12 min" : "NTP hace 12 min · RTC";   // C5 / AMOLED: con el RTC
     ui.draw(fb, s);
     writePpm(fb, p + "info.ppm");
-    s.sd.clear();
+    s.sd.clear(); s.clock.clear();
     // QR del donativo: tocarlo lo amplía; cualquier toque vuelve
     {
         int qx = 0, qy = 0;
@@ -173,16 +225,15 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
         CHECK(!ui.qrBig);
         ui.draw(fb, s);
     }
-    center(L.brMinus, x, y);
-    c = ui.touch(true, x, y, 8200, s);
-    CHECK(c.cmd == Lcd::Cmd::BRIGHT && c.value == 70);
-    ui.touch(false, 0, 0, 8300, s);
-    center(L.brPlus, x, y);
-    c = ui.touch(true, x, y, 8400, s);
-    CHECK(c.cmd == Lcd::Cmd::BRIGHT && c.value == 90);
-    ui.touch(false, 0, 0, 8500, s);
-    ui.touch(true, L.infoX, L.infoY, 8600, s);
+    {   // el brillo ya no está en Información (está en Ajustes)
+        Lcd::UiCmd bc = ui.touch(true, L.brMinus.x + 5, L.brMinus.y + 5, 8200, s); ui.touch(false, 0, 0, 8300, s);
+        CHECK(bc.cmd != Lcd::Cmd::BRIGHT);
+    }
+    ui.touch(true, L.infoX, L.infoY, 8600, s);                // × al menú y × a la principal
     ui.touch(false, 0, 0, 8700, s);
+    CHECK(ui.page == Lcd::Ui::MENU);
+    ui.touch(true, L.infoX, L.infoY, 8710, s);
+    ui.touch(false, 0, 0, 8720, s);
     CHECK(ui.page == Lcd::Ui::MAIN);
 
     // ---- CAT

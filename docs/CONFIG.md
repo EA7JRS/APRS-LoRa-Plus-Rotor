@@ -14,7 +14,8 @@ Se edita entera desde la WebUI (*Configuración*) o la app (`cfgget` / `cfgset`)
 | `net.apiPort` | 4534 | protocolo JSON por TCP |
 | `net.webUser` / `webPass` | `admin` / vacío (= PIN) | WebUI y actualización por `/update` |
 | `usb.proto` | 1 | USB: 0 GS-232A, 1 GS-232B, 2 EasyComm II, 3 Rot2Prog, 4 rotctld, 5 registro (log) |
-| `bt.mode` | 1 | 0 apagado, 1 BLE (app), 2 SPP (ESP32 original y Pico 2 W) |
+| `bt.mode` | 1 | 0 apagado, 1 BLE (app), 2 SPP (ESP32 original y Pico 2 W). Se aplica al reiniciar. También en la pantalla (⚙ > Ajustes) |
+| `bt.ble` | (de `bt.mode`) | la casilla de la WebUI (⚙ > Estación), como en la Raspberry: `true` = BLE, `false` = sin BLE (el SPP se queda). Solo cuenta si cambia |
 | `bt.sppProto` | 1 | protocolo del SPP (como `usb.proto`, 0-4) |
 | `driver` | 0 | 0 control directo, 1 pasarela serie, 2 rotctld de otra caja por la red (`remote`; placas con WiFi) |
 | `remote.host` / `port` | — / 4533 | `driver` 2: IP o nombre del rotctld (la Raspberry Pi con el Stepper HAT, otra caja, cualquier rotctld de Hamlib). Los límites salen de su `\dump_state` (hasta entonces, `serial.minAz` / `maxAz` / `maxEl`); `serial.pollMs` = cada cuánto se lee la posición. Ver [RASPBERRY_HATS.md](RASPBERRY_HATS.md#emparejar-la-pi-con-una-pantalla-o-con-la-app) |

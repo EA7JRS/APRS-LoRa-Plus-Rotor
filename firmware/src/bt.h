@@ -12,4 +12,5 @@ namespace Bt {
     void begin();
     void loop();
     bool connected();
+    int  running();      // modo arrancado (0 apagado, 1 BLE, 2 SPP): Cfg.btMode cambia al reiniciar
 }

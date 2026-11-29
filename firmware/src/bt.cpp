@@ -28,6 +28,8 @@ namespace Bt {
         if (Cfg.btMode != 0) logf("Bluetooth: el modo %d no existe en esta placa\n", Cfg.btMode);
     }
 
+    int running() { return mode; }
+
     void loop() {
     #if ROTOR_HAS_BLE
         if (mode == 1) BtBle::loop();

@@ -22,6 +22,7 @@
 #include "rc_rotctl_client.h"
 #include "rc_halfduplex.h"
 #include "rc_movelog.h"
+#include "rc_rtc.h"
 #include "rc_poshold.h"
 #include "rc_ubx.h"
 
@@ -1137,6 +1138,33 @@ static void testRotctlClient() {
     o.onDisconnect(); CHECK(!o.linkOk(2300) && !o.stop());
 }
 
+static void testRtc() {
+    using namespace RC::Pcf85063;
+    // 2026-11-29 12:35:07 UTC = 1795955707 (domingo)
+    uint8_t r[7];
+    encode(1795955707, r);
+    CHECK(r[0] == 0x07 && r[1] == 0x35 && r[2] == 0x12 && r[3] == 0x29 && r[4] == 0 && r[5] == 0x11 && r[6] == 0x26);
+    int64_t t = 0;
+    CHECK(decode(r, t) && t == 1795955707);
+    // Ida y vuelta en fechas límite (bisiesto, fin de año, 2099)
+    const int64_t ts[] = { 1767225600, 1772236799, 1803599999, 1803600000, 1835481599, 4102444799 };
+    for (int64_t v : ts) { encode(v, r); int64_t w = 0; CHECK(decode(r, w) && w == v); }
+    encode(1772236799, r);                                   // 2026-02-27 23:59:59
+    CHECK(r[3] == 0x27 && r[5] == 0x02 && r[2] == 0x23);
+    encode(1835481599, r);                                   // 2028-02-29 23:59:59 (bisiesto)
+    CHECK(r[3] == 0x29 && r[5] == 0x02 && r[6] == 0x28);
+    // Oscilador parado (OS), campos fuera de rango y fecha de fábrica (2000-01-01): no vale
+    encode(1795955707, r); r[0] |= SEC_OS; CHECK(!decode(r, t));
+    encode(1795955707, r); r[2] = 0x24; CHECK(!decode(r, t));
+    encode(1795955707, r); r[5] = 0x13; CHECK(!decode(r, t));
+    encode(1795955707, r); r[1] = 0x5a; CHECK(!decode(r, t));
+    const uint8_t factory[7] = { 0x00, 0x00, 0x00, 0x01, 0x06, 0x01, 0x00 };
+    CHECK(!decode(factory, t));
+    // Bits sin usar a 1 (los lee así el chip): se ignoran
+    encode(1795955707, r); r[3] |= 0xc0; r[5] |= 0xe0; CHECK(decode(r, t) && t == 1795955707);
+    CHECK(daysFromCivil(1970, 1, 1) == 0 && daysFromCivil(2000, 3, 1) == 11017);
+}
+
 int main() {
     testRotctld();
     testGs232();
@@ -1168,6 +1196,7 @@ int main() {
     testRotctlClient();
     testHalfDuplex();
     testMoveLog();
+    testRtc();
     printf("%d comprobaciones, %d fallos\n", checks, fails);
     return fails ? 1 : 0;
 }

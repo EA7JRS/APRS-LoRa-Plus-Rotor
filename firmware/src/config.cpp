@@ -97,6 +97,7 @@ namespace Config {
         n["webUser"] = c.webUser; n["webPass"] = secrets ? c.webPass : std::string(MASK);
         d["usb"]["proto"] = c.usbProto;
         d["bt"]["mode"] = c.btMode;
+        d["bt"]["ble"] = c.btMode == 1;            // la casilla de la WebUI (⚙ > Estación), la misma clave que la Raspberry
         d["bt"]["sppProto"] = c.sppProto;
         d["driver"] = c.driver;
         JsonObject dr = d["direct"].to<JsonObject>();
@@ -267,6 +268,10 @@ namespace Config {
         getS(nt, "webUser", n.webUser); getSecret(nt, "webPass", n.webPass);
         get(d["usb"], "proto", n.usbProto);
         get(d["bt"], "mode", n.btMode);
+        if (d["bt"]["ble"].is<bool>()) {             // casilla de la WebUI: encendida = BLE, apagada = sin BLE (el SPP se queda)
+            const bool ble = d["bt"]["ble"].as<bool>();   // solo si la han cambiado (si no, manda bt.mode)
+            if (ble != (c.btMode == 1)) n.btMode = ble ? 1 : (c.btMode == 1 ? 0 : c.btMode);
+        }
         get(d["bt"], "sppProto", n.sppProto);
         get(d, "driver", n.driver);
         JsonVariantConst dr = d["direct"];

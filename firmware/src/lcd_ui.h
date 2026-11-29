@@ -89,6 +89,12 @@ namespace Lcd {
         bool        ble = false, bleConn = false;
         uint32_t    upS = 0;
         int         bright = 80;
+        // Ajustes (menú ⚙ > Ajustes)
+        int         palette = THEME_APP;            // lcd.theme: paleta del modo oscuro
+        int         dimS = 300;                     // lcd.dimS: segundos sin tocar hasta atenuar (0 = nunca)
+        int         btMode = 0, btRun = 0;          // bt.mode guardado y el arrancado (distintos = falta reiniciar)
+        bool        hasBle = false, hasSpp = false; // la placa tiene BLE / Bluetooth clásico
+        std::string clock;                          // «NTP hace 5 min · RTC al día» (vacío = no se muestra)
         std::string sd;                             // microSD del registro: "1820 MB libres · 245 líneas", "sin tarjeta" (vacío = sin microSD)
         // CAT (emisora)
         bool        catOn = false;                  // CAT configurado
@@ -107,7 +113,8 @@ namespace Lcd {
         int32_t     doppler = 0;                    // Hz aplicados a la bajada
     };
 
-    enum class Cmd { NONE, MOVE, STOP, PARK, GOTO, CLEAR_FAULT, BRIGHT, CAT, THEME };   // THEME: value = lcd.mode nuevo
+    // THEME: value = lcd.mode nuevo; PALETTE = lcd.theme; DIM = lcd.dimS; BT = bt.mode; REBOOT: guardar y reiniciar
+    enum class Cmd { NONE, MOVE, STOP, PARK, GOTO, CLEAR_FAULT, BRIGHT, CAT, THEME, PALETTE, DIM, BT, REBOOT };
 
     // Órdenes a la emisora desde la pantalla
     enum class CatOp { NONE, TUNE, STEP, MODE, VFO, TRACK, PTT_ON, PTT_OFF };
@@ -280,7 +287,7 @@ namespace Lcd {
     public:
         explicit Ui(int w = 320, int h = 480, int theme = THEME_APP) : L(Layout::make(w, h)) { setTheme(theme); }
         const Layout L;
-        enum Page { MAIN, INFO, CAT };
+        enum Page { MAIN, MENU, SET, INFO, CAT };
         Page page = MAIN;
         bool qrBig = false;                          // INFO: el QR del donativo a toda la pantalla (se toca el QR)
 
@@ -388,7 +395,11 @@ namespace Lcd {
             header(fb, s);
             if (page == CAT && !s.catOn) page = MAIN;
             if (page != INFO) qrBig = false;
-            if (page == MAIN) mainPage(fb, s); else if (page == INFO) (qrBig ? qrPage(fb) : infoPage(fb, s)); else catPage(fb, s);
+            if (page == MAIN) mainPage(fb, s);
+            else if (page == MENU) menuPage(fb, s);
+            else if (page == SET) setPage(fb, s);
+            else if (page == INFO) (qrBig ? qrPage(fb) : infoPage(fb, s));
+            else catPage(fb, s);
         }
 
         // ------------------------------------------------------------------------------------------------- toques
@@ -396,14 +407,16 @@ namespace Lcd {
         UiCmd touch(bool down, int x, int y, uint32_t nowMs, const UiState& s) {
             UiCmd c;
             if (down && !pressed_) {                                   // empieza un toque
-                pressed_ = true; startMs_ = nowMs; held_ = -1; aiming_ = false; moveSent_ = false;
+                pressed_ = true; startMs_ = nowMs; held_ = -1; aiming_ = false; moveSent_ = false; rebootSent_ = false;
                 const int dx = x - L.infoX, dy = y - L.infoY, rr = L.infoR + 14;
-                if (dx * dx + dy * dy <= rr * rr) { page = page == INFO ? MAIN : INFO; qrBig = false; return c; }
+                if (dx * dx + dy * dy <= rr * rr) { page = page == MENU ? MAIN : MENU; qrBig = false; return c; }   // ⚙ menú; × atrás
                 const int tx = x - L.themeX, ty = y - L.infoY, tr = L.infoR + 6;
                 if (tx * tx + ty * ty <= tr * tr) { c.cmd = Cmd::THEME; c.value = (s.themeMode + 1) % 3; return c; }   // auto → claro → oscuro
                 const Rect cb = { L.catBtn.x - 6, 0, L.catBtn.w + 12, L.hdrH };
                 if (s.catOn && cb.in(x, y)) { page = page == CAT ? MAIN : CAT; return c; }
                 if (page == CAT) return catTouch(x, y, s);
+                if (page == MENU) return menuTouch(x, y, s);
+                if (page == SET) return setTouch(x, y, s);
                 if (page == MAIN) {
                     const int b = buttonAt(x, y);
                     if (b >= 0) {
@@ -424,12 +437,11 @@ namespace Lcd {
                 } else {
                     if (qrBig) { qrBig = false; return c; }                         // cualquier toque vuelve
                     if (qrRect_.w > 0 && qrRect_.in(x, y)) { qrBig = true; return c; }
-                    if (L.brMinus.in(x, y)) { c.cmd = Cmd::BRIGHT; c.value = s.bright - 10 < 10 ? 10 : s.bright - 10; return c; }
-                    if (L.brPlus.in(x, y))  { c.cmd = Cmd::BRIGHT; c.value = s.bright + 10 > 100 ? 100 : s.bright + 10; return c; }
                 }
                 return c;
             }
             if (down && pressed_) {                                    // arrastrando
+                if (held_ == SET_REBOOT && !rebootSent_ && nowMs - startMs_ >= REBOOT_HOLD_MS) { rebootSent_ = true; c.cmd = Cmd::REBOOT; return c; }
                 if (aiming_ && inCompass(x, y)) aimAz_ = bearing(x, y);
                 return c;
             }
@@ -445,6 +457,9 @@ namespace Lcd {
 
         static std::string fmtFreqPublic(uint64_t hz) { return fmtFreq(hz); }
         const Rect& qrRectPublic() const { return qrRect_; }
+        Rect menuRectPublic(int i, int n) const { return menuRect(i, n); }          // pruebas (lcd_preview)
+        Rect setOptPublic(int i, int j, int n) const { return setOpt(i, j, n); }
+        Rect setRowPublic(int i) const { return setRow(i); }
         bool aiming(uint32_t nowMs) const { return aiming_ && pressed_ && nowMs - startMs_ >= AIM_HOLD_MS; }
         bool busyTouch() const { return pressed_; }
         void setFrameTime(uint32_t ms) { frameMs_ = ms; }
@@ -483,6 +498,7 @@ namespace Lcd {
         static constexpr uint32_t AIM_HOLD_MS = 500;
         bool     pressed_ = false, moveSent_ = false, aiming_ = false, pttSent_ = false;
         int      held_ = -1;
+        bool     rebootSent_ = false;
         uint32_t startMs_ = 0, frameMs_ = 0;
         double   aimAz_ = 0;
 
@@ -513,7 +529,7 @@ namespace Lcd {
             const std::string sub = "Rotor " + s.ver;
             if (L.linkMode == 1 || !s.catOn) fb.text(L.titleX + 1, L.subY, sub.c_str(), *L.hS, SUB);
             // Botón de ajustes (⚙, como la WebUI; abre información, Acerca de y brillo) / volver (×)
-            if (page == INFO) {
+            if (page == MENU || page == SET || page == INFO) {
                 fb.ring(L.infoX, L.infoY, L.infoR, 2 * L.k, TITLE);
                 fb.text(L.infoX, L.infoY - L.hT->height / 2 + 1, "×", *L.hT, TITLE, CENTER);
             } else gear(fb, L.infoX, L.infoY, L.infoR, TITLE);
@@ -874,6 +890,142 @@ namespace Lcd {
             for (size_t i = 0; i < ls.size(); i++) fb.text(b.x + b.w / 2, ty + (int)i * lh, ls[i].c_str(), f, tc, CENTER);
         }
 
+        // ------------------------------------------------------------------------------------------------- menú ⚙
+        // Como el menú ⚙ de la WebUI: cada entrada es una tarjeta con su título y una línea de lo que hay dentro.
+        enum MenuItem { MI_SET, MI_INFO, MI_CAT };
+        int menuItems(const UiState& s, int* ids) const {
+            int n = 0;
+            ids[n++] = MI_SET; ids[n++] = MI_INFO;
+            if (s.catOn) ids[n++] = MI_CAT;
+            return n;
+        }
+        Rect menuRect(int i, int n) const {
+            const int pad = (int)(8 * L.k), cols = L.land ? 2 : 1, top = L.hdrH + pad;
+            const int w = (L.W - pad * (cols + 1)) / cols;
+            const int h = L.M->height + (L.land ? 3 : 2) * L.S->height + 2 * pad;
+            (void)n;
+            return { pad + (i % cols) * (w + pad), top + (i / cols) * (h + pad), w, h };
+        }
+        void menuPage(Fb& fb, const UiState& s) {
+            int ids[8];
+            const int n = menuItems(s, ids);
+            for (int i = 0; i < n; i++) {
+                const Rect r = menuRect(i, n);
+                const bool pr = held_ == 400 + i && pressed_;
+                box(fb, r.x, r.y, r.w, r.h, (int)(10 * L.k), pr ? BTN_ON : CARD, pr ? BTN_ON : CARDB);
+                const char* t = ids[i] == MI_SET ? "Ajustes" : ids[i] == MI_INFO ? "Información" : "Radio (CAT)";
+                const char* d = ids[i] == MI_SET ? "Brillo, paleta, atenuación, Bluetooth, reiniciar"
+                              : ids[i] == MI_INFO ? "Equipo, red, Acerca de y donativo"
+                              : "Emisora, sintonía, modos y Doppler";
+                const int pad = (int)(8 * L.k), aw = r.w - 2 * pad - (int)(24 * L.k);
+                fb.text(r.x + 2 * pad, r.y + pad, t, *L.M, pr ? BTN_ONT : FG);
+                int y = r.y + pad + L.M->height;
+                for (const std::string& l : wrap(*L.S, d, aw - pad)) { if (y + L.S->height > r.y + r.h - 2) break; fb.text(r.x + 2 * pad, y, l.c_str(), *L.S, pr ? BTN_ONT : MUT); y += L.S->height; }
+                const double cx = r.x + r.w - 2 * pad - 4 * L.k, cy = r.y + r.h / 2.0, a = 7 * L.k;   // ›
+                fb.line(cx - a / 2, cy - a, cx + a / 2, cy, 2.5 * L.k, MUT);
+                fb.line(cx + a / 2, cy, cx - a / 2, cy + a, 2.5 * L.k, MUT);
+            }
+        }
+        UiCmd menuTouch(int x, int y, const UiState& s) {
+            UiCmd c;
+            int ids[8];
+            const int n = menuItems(s, ids);
+            for (int i = 0; i < n; i++) {
+                if (!menuRect(i, n).in(x, y)) continue;
+                held_ = 400 + i;
+                page = ids[i] == MI_SET ? SET : ids[i] == MI_INFO ? INFO : CAT;
+                held_ = -1;
+                break;
+            }
+            return c;
+        }
+
+        // ------------------------------------------------------------------------------------------------- ajustes
+        // Filas con su nombre y botones de elegir (como la WebUI ⚙ > Pantalla y Estación). Se guardan al momento.
+        static constexpr int SET_ROWS = 5, SET_REBOOT = 350;   // el tema (auto / claro / oscuro) va en su botón de la cabecera
+        static constexpr uint32_t REBOOT_HOLD_MS = 1500;
+        static constexpr int DIM_N = 4;
+        int dimS(int j) const { static const int v[DIM_N] = { 0, 60, 300, 900 }; return v[j]; }
+        // Opciones de Bluetooth que tiene la placa (0 apagado, 1 BLE, 2 SPP)
+        int btOpts(const UiState& s, int* v) const {
+            int n = 0;
+            v[n++] = 0;
+            if (s.hasBle) v[n++] = 1;
+            if (s.hasSpp) v[n++] = 2;
+            return n;
+        }
+        Rect setRow(int i) const {
+            const int pad = (int)(6 * L.k), top = L.hdrH + pad;
+            const int h = (L.H - top - pad - (SET_ROWS - 1) * pad) / SET_ROWS;
+            return { pad, top + i * (h + pad), L.W - 2 * pad, h };
+        }
+        Rect setOpt(int i, int j, int n) const {
+            const Rect r = setRow(i);
+            const int g = (int)(5 * L.k);
+            int x0, y0, w, h;
+            if (L.land) { x0 = r.x + r.w * 36 / 100; w = r.x + r.w - g - x0; y0 = r.y + g; h = r.h - 2 * g; }
+            else        { x0 = r.x + g; w = r.w - 2 * g; y0 = r.y + L.S->height + 2 * g; h = r.y + r.h - g - y0; }
+            const int bw = (w - (n - 1) * g) / n;
+            return { x0 + j * (bw + g), y0, bw, h };
+        }
+        void setLabel(Fb& fb, int i, const char* t, const char* sub, uint16_t subC) {
+            const Rect r = setRow(i);
+            const LcdFont& S = *L.S;
+            const int g = (int)(5 * L.k);
+            if (L.land) {
+                const int lines = sub && *sub ? 2 : 1, y = r.y + (r.h - lines * S.height) / 2;
+                fb.text(r.x + 2 * g, y, t, S, FG);
+                if (lines == 2) fb.text(r.x + 2 * g, y + S.height, fit(S, sub, r.w * 36 / 100 - 3 * g).c_str(), S, subC);
+            } else {
+                const int x = fb.text(r.x + 2 * g, r.y + g, t, S, MUT);
+                if (sub && *sub) fb.text(x + 8, r.y + g, fit(S, sub, r.x + r.w - 2 * g - x - 8).c_str(), S, subC);
+            }
+        }
+        void setPage(Fb& fb, const UiState& s) {
+            char t[32];
+            for (int i = 0; i < SET_ROWS; i++) card(fb, setRow(i), CARD);
+            // Brillo
+            setLabel(fb, 0, "Brillo", nullptr, MUT);
+            catButton(fb, setOpt(0, 0, 3), 300, "−", false, s.bright <= 10, BTN);
+            catButton(fb, setOpt(0, 2, 3), 302, "+", false, s.bright >= 100, BTN);
+            { const Rect m = setOpt(0, 1, 3); snprintf(t, sizeof t, "%d %%", s.bright); fb.text(m.x + m.w / 2, m.y + (m.h - L.M->height) / 2, t, *L.M, FG, CENTER); }
+            // Paleta del modo oscuro
+            setLabel(fb, 1, "Paleta", L.land ? "del modo oscuro" : nullptr, MUT);
+            catButton(fb, setOpt(1, 0, 2), 320, "App", s.palette != THEME_ROTOR, false, SEL);
+            catButton(fb, setOpt(1, 1, 2), 321, "Rotor", s.palette == THEME_ROTOR, false, SEL);
+            // Atenuar sin tocar
+            setLabel(fb, 2, "Atenuar", L.land ? "sin tocar" : nullptr, MUT);
+            static const char* const DM[DIM_N] = { "Nunca", "1 min", "5 min", "15 min" };
+            for (int j = 0; j < DIM_N; j++) catButton(fb, setOpt(2, j, DIM_N), 330 + j, DM[j], s.dimS == dimS(j), false, SEL);
+            // Bluetooth
+            int bv[3];
+            const int bn = btOpts(s, bv);
+            const bool pend = s.btMode != s.btRun;
+            setLabel(fb, 3, "Bluetooth", pend ? "al reiniciar" : (L.land ? (s.hasBle ? "BLE = app" : "") : nullptr), pend ? YEL : MUT);
+            if (bn == 1) {
+                const Rect r = setOpt(3, 0, 1);
+                fb.text(r.x + r.w / 2, r.y + (r.h - L.S->height) / 2, "Esta placa no tiene", *L.S, MUT, CENTER);
+            } else {
+                static const char* const BT[3] = { "Apagado", "BLE", "SPP" };
+                for (int j = 0; j < bn; j++) catButton(fb, setOpt(3, j, bn), 340 + j, BT[bv[j]], s.btMode == bv[j], false, SEL);
+            }
+            // Reiniciar (mantener pulsado)
+            setLabel(fb, 4, "Reiniciar", L.land ? "mantener" : "mantener pulsado", MUT);
+            catButton(fb, setOpt(4, 0, 1), SET_REBOOT, pend ? "Reiniciar y aplicar" : "Reiniciar", pend, false, STOPC);
+        }
+        UiCmd setTouch(int x, int y, const UiState& s) {
+            UiCmd c;
+            if (setOpt(0, 0, 3).in(x, y)) { held_ = 300; c.cmd = Cmd::BRIGHT; c.value = s.bright - 10 < 10 ? 10 : s.bright - 10; return c; }
+            if (setOpt(0, 2, 3).in(x, y)) { held_ = 302; c.cmd = Cmd::BRIGHT; c.value = s.bright + 10 > 100 ? 100 : s.bright + 10; return c; }
+            for (int j = 0; j < 2; j++) if (setOpt(1, j, 2).in(x, y)) { held_ = 320 + j; c.cmd = Cmd::PALETTE; c.value = j ? THEME_ROTOR : THEME_APP; return c; }
+            for (int j = 0; j < DIM_N; j++) if (setOpt(2, j, DIM_N).in(x, y)) { held_ = 330 + j; c.cmd = Cmd::DIM; c.value = dimS(j); return c; }
+            int bv[3];
+            const int bn = btOpts(s, bv);
+            if (bn > 1) for (int j = 0; j < bn; j++) if (setOpt(3, j, bn).in(x, y)) { held_ = 340 + j; c.cmd = Cmd::BT; c.value = bv[j]; return c; }
+            if (setOpt(4, 0, 1).in(x, y)) held_ = SET_REBOOT;     // la orden sale al cumplir REBOOT_HOLD_MS
+            return c;
+        }
+
         void catPage(Fb& fb, const UiState& s) {
             const LcdFont &S = *L.S, &F = *L.L;
             // Frecuencia
@@ -960,18 +1112,36 @@ namespace Lcd {
             fb.text(L.W / 2, bottom + 8 + S.height, "Toca para volver", S, MUT, CENTER);
         }
 
+        Rect ic_, ac_;
+        int  lh_ = 21;                               // tarjetas de información y Acerca de (el brillo está en Ajustes)
         void infoLine(Fb& fb, int& y, const char* k, const std::string& v) {
-            const Rect& c = L.infoCard;
+            const Rect& c = ic_;
             fb.text(c.x + 8, y, k, *L.S, MUT);
             fb.text(c.x + L.infoValX, y, fit(*L.S, v.empty() ? "-" : v, c.w - L.infoValX - 8).c_str(), *L.S, FG);
-            y += L.lineH;
+            y += lh_;
         }
 
         void infoPage(Fb& fb, const UiState& s) {
             const LcdFont &S = *L.S, &M = *L.M;
-            const Rect& ic = L.infoCard;
+            // Hasta abajo: en apaisada, las dos columnas; en vertical, la de información a su medida y Acerca de debajo
+            const int bottom = L.H - (int)(8 * L.k);
+            const int nl = 10 + (!s.clock.empty()) + (!s.sd.empty()) + (L.land && s.sd.empty() ? 1 : 0);
+            const int top = L.hdrH + (int)(6 * L.k), pad = (int)(6 * L.k);
+            ic_ = L.infoCard; ac_ = L.aboutCard;
+            ic_.y = ac_.y = top;
+            if (L.land) {
+                ic_.h = ac_.h = bottom - top;
+                ic_.w = (L.W - 3 * pad) * 58 / 100;                     // más ancha: los valores largos (WiFi, Placa, Reloj)
+                ac_.x = ic_.x + ic_.w + pad; ac_.w = L.W - pad - ac_.x;
+                lh_ = std::min(L.lineH, (ic_.h - 2 * pad) / nl);
+            } else {
+                lh_ = L.lineH;
+                ic_.h = 2 * pad + nl * lh_;
+                ac_.y = ic_.y + ic_.h + 6; ac_.h = bottom - ac_.y;
+            }
+            const Rect& ic = ic_;
             card(fb, ic, CARD);
-            int y = ic.y + (L.land ? 10 : 6);
+            int y = ic.y + pad + (lh_ - S.height) / 2;
             char t[64];
             infoLine(fb, y, "Nombre", s.name);
             infoLine(fb, y, "Indicativo", s.call);
@@ -993,10 +1163,11 @@ namespace Lcd {
             infoLine(fb, y, "Bluetooth", !s.ble ? "apagado" : (s.bleConn ? "BLE conectado" : "BLE esperando"));
             snprintf(t, sizeof t, "%luh %02lum · %s", (unsigned long)(s.upS / 3600), (unsigned long)(s.upS / 60 % 60), s.faultText.c_str());
             infoLine(fb, y, "Encendido", t);
+            if (!s.clock.empty()) infoLine(fb, y, "Reloj", s.clock);
             if (!s.sd.empty()) infoLine(fb, y, "microSD", s.sd);
 
             // Acerca de (como el tracker y la WebUI)
-            const Rect& ac = L.aboutCard;
+            const Rect& ac = ac_;
             card(fb, ac, CARD);
             // QR del donativo (como la Display): en apaisada, debajo del texto; en vertical, a la derecha del texto.
             // El título «Acerca de» solo si cabe con el QR.
@@ -1029,14 +1200,6 @@ namespace Lcd {
             }
             qrRect_ = {};
             if (qm >= 2) { qr(fb, qx, qy, qm); qrRect_ = { qx, qy, qn * qm, qn * qm }; }
-
-            // Brillo
-            box(fb, L.brMinus.x, L.brMinus.y, L.brMinus.w, L.brMinus.h, (int)(10 * L.k), BTN, BTNB);
-            box(fb, L.brPlus.x, L.brPlus.y, L.brPlus.w, L.brPlus.h, (int)(10 * L.k), BTN, BTNB);
-            fb.text(L.brMinus.x + L.brMinus.w / 2, L.brMinus.y + (L.brMinus.h - M.height) / 2, "−", M, BTNT, CENTER);
-            fb.text(L.brPlus.x + L.brPlus.w / 2, L.brPlus.y + (L.brPlus.h - M.height) / 2, "+", M, BTNT, CENTER);
-            snprintf(t, sizeof t, "Brillo %d%%", s.bright);
-            fb.text(L.brTextX, L.brTextY, t, S, FG, CENTER);
         }
     };
 }

@@ -28,4 +28,5 @@ namespace Lan {
     // GPS: lat / lon son la posición fija de aprs.lat / lon, si la hay); alt y sats NAN / -1 si no llegan
     struct GpsView { std::string src; double lat = NAN, lon = NAN, alt = NAN; int sats = -1; bool held = false; };
     GpsView gpsView();
+    std::string clockText();            // pantalla: «NTP hace 5 min · RTC al día», «sin hora»
 }

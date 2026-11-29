@@ -10,7 +10,8 @@ La caja del rotor se maneja en la propia pantalla, además de por la app, la Web
 - **Apuntar**: mantén pulsada la brújula medio segundo, arrastra hasta el rumbo (aguja verde) y suelta: el rotor va a ese acimut (la elevación se queda como está). Un toque corto no hace nada, para no mover el rotor sin querer.
 - **Fallo** (atasco, sensor…): aparece en rojo; tócalo para borrarlo.
 - **Tema** (botón ◐ de la cabecera): claro, oscuro o auto.
-- **Información** (botón ⚙ de la cabecera): nombre, indicativo, placa, chip, mando, WiFi, IP, puertos, Bluetooth, tiempo encendida, **Acerca de** (versión, © 2026 Manuel - EA7JRS, licencia) y brillo.
+- **Menú ⚙** de la cabecera: **Ajustes** (brillo, paleta, atenuar, Bluetooth, reiniciar) e **Información** (nombre, indicativo, placa, chip, mando, WiFi, IP, puertos, Bluetooth, tiempo encendida, reloj y **Acerca de** con el QR del donativo).
+- **Reloj PCF85063** (I2C 0x51, `ROTOR_HAS_RTC`): da la hora al arrancar sin red; GPS o NTP la vuelven a guardar en él.
 - Brillo y apagado: `lcd.bright` y `lcd.dimS` en la configuración (también desde la app y la WebUI). El primer toque con la pantalla atenuada solo la enciende.
 
 ## Conector de 32 pines (J3)

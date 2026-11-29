@@ -40,6 +40,9 @@
 #ifndef ROTOR_HAS_SPP
     #define ROTOR_HAS_SPP 0
 #endif
+#ifndef ROTOR_HAS_RTC
+    #define ROTOR_HAS_RTC 0             // reloj PCF85063 en el I2C de la placa (src/rtc.cpp)
+#endif
 #ifndef ROTOR_HAS_LCD
     #define ROTOR_HAS_LCD 0             // pantalla tactil (Waveshare ESP32-C5-Touch-LCD-3.5)
 #endif

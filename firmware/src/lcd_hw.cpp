@@ -450,11 +450,15 @@ namespace LcdHw {
         else st.wifi = "conectando...";
         st.rotctld = Cfg.rotctld ? Cfg.rotctldPort : 0;
         st.apiPort = Cfg.apiPort;
-        st.ble = ROTOR_HAS_BLE && Cfg.btMode == 1;
+        st.ble = ROTOR_HAS_BLE && Bt::running() == 1;
         st.bleConn = st.ble && Bt::connected();
         st.upS = millis() / 1000;
         st.bright = Cfg.lcdBright;
-        st.sd = SdLog::summary();                       // LCD-7 / 7B: registro de movimientos en la microSD
+        st.palette = Cfg.lcdTheme; st.dimS = Cfg.lcdDimS;
+        st.btMode = Cfg.btMode; st.btRun = Bt::running();
+        st.hasBle = ROTOR_HAS_BLE; st.hasSpp = ROTOR_HAS_SPP;
+        st.sd = SdLog::summary();
+        st.clock = Lan::clockText();                       // LCD-7 / 7B: registro de movimientos en la microSD
         // CAT
         RC::CatEngine* e = Cat::engine();
         st.catOn = e != nullptr;
@@ -508,6 +512,24 @@ namespace LcdHw {
             case Lcd::Cmd::THEME:
                 Cfg.lcdMode = c.value;
                 brightSaveAt = millis() + 3000;          // se guarda cuando deja de tocar (como el brillo)
+                break;
+            case Lcd::Cmd::PALETTE:
+                Cfg.lcdTheme = c.value == Lcd::THEME_ROTOR ? Lcd::THEME_ROTOR : Lcd::THEME_APP;
+                brightSaveAt = millis() + 3000;
+                break;
+            case Lcd::Cmd::DIM:
+                Cfg.lcdDimS = c.value < 0 ? 0 : c.value;
+                brightSaveAt = millis() + 3000;
+                break;
+            case Lcd::Cmd::BT:
+                Cfg.btMode = c.value;                    // se aplica al reiniciar
+                brightSaveAt = millis() + 3000;
+                break;
+            case Lcd::Cmd::REBOOT:
+                Config::save();
+                logf("Pantalla: reinicio pedido en Ajustes\n");
+                delay(200);
+                Board::reboot();
                 break;
             case Lcd::Cmd::NONE: break;
         }
