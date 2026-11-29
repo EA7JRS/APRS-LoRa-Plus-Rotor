@@ -131,3 +131,26 @@ def decode(b: str):
     else:
         return None
     return r
+
+
+def parse_json(line: str):
+    """AIS ya decodificado: una linea JSON_FULL de AIS-catcher (campos de gpsdecode) -> como Decoder.feed, o None."""
+    import json
+    try:
+        d = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("mmsi"), int) or not d["mmsi"]:
+        return None
+    r = {"type": d.get("type"), "mmsi": d["mmsi"], "name": "", "lat": None, "lon": None, "alt": None, "own": False}
+    la, lo = d.get("lat"), d.get("lon")
+    if isinstance(la, (int, float)) and isinstance(lo, (int, float)):
+        if d.get("scaled") is False:                # sin escalar: 1/10000 de minuto
+            la, lo = la / 600000.0, lo / 600000.0
+        if abs(la) <= 90 and abs(lo) <= 180:        # 91 / 181 = sin posicion
+            r["lat"], r["lon"] = float(la), float(lo)
+    if isinstance(d.get("shipname"), str):
+        r["name"] = d["shipname"].replace("@", " ").strip()
+    if d.get("type") == 9 and isinstance(d.get("alt"), int) and d["alt"] < 4095:
+        r["alt"] = float(d["alt"])
+    return r if (r["lat"] is not None or r["name"]) else None

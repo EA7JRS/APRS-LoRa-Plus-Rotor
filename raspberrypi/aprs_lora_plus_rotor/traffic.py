@@ -4,7 +4,7 @@
 """Receptores de trafico en la red y aprs.fi, para las listas de los botones APRS / AIS / ADS-B (como src/traffic.cpp y
 src/aprsfi.cpp de las placas).
 
-- AIS: NMEA !AIVDM de AIS-catcher, AIS dispatcher (AISHub), OpenCPN... por TCP (cliente de ais.host:ais.port) o por UDP
+- AIS: NMEA !AIVDM o JSON ya decodificado (JSON_FULL de AIS-catcher) de AIS-catcher, AIS dispatcher (AISHub), OpenCPN... por TCP (cliente de ais.host:ais.port) o por UDP
   (escucha en ais.udp).
 - ADS-B: SBS-1 / BaseStation (30003) de fr24feed (Flightradar24), dump1090, readsb... por TCP (adsb.host:adsb.port).
 - aprs.fi: ultima posicion de uno o varios indicativos con la clave de su API (aprsfi.key). Solo por indicativo.
@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 
 from . import __version__
-from .ais import Decoder
+from .ais import Decoder, parse_json
 
 log = logging.getLogger("traffic")
 
@@ -69,7 +69,7 @@ class Traffic:
 
     # --- AIS -------------------------------------------------------------------------------------
     def ais_line(self, line: str, dec: Decoder | None = None):
-        r = (dec or self.dec_lan).feed(line)
+        r = parse_json(line) if line[:1] == "{" else (dec or self.dec_lan).feed(line)   # JSON_FULL de AIS-catcher o NMEA
         if r and not r["own"]:
             self.on_ais(r["mmsi"], r["name"], r["lat"], r["lon"], r["alt"])
 

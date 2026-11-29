@@ -442,7 +442,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <label class="f">AIS por TCP: equipo <input data-k="ais.host" placeholder="vacío = no"></label><label class="f">Puerto <input data-k="ais.port" data-t="i" type="number"></label>
 <label class="f">AIS por UDP, puerto (0 = no) <input data-k="ais.udp" data-t="i" type="number"></label>
 <label class="f">ADS-B (SBS / BaseStation): equipo <input data-k="adsb.host" placeholder="vacío = no"></label><label class="f">Puerto <input data-k="adsb.port" data-t="i" type="number"></label></div>
-<p class="mut">AIS: NMEA <code>!AIVDM</code> de AIS-catcher (servidor TCP con <code>-S 5012</code>, o UDP con <code>-u &lt;ip de la caja&gt; &lt;puerto&gt;</code>), AIS dispatcher de AISHub (UDP a la caja), OpenCPN… ADS-B: puerto SBS de fr24feed de Flightradar24 (30003, activado en su configuración), dump1090 o readsb. Llenan las listas de los botones AIS y ADS-B del Panel; lo que llegue por la red local (arriba) o el NMEA 2000 también cuenta. <span id="trfSt"></span></p></div>
+<p class="mut">AIS: NMEA <code>!AIVDM</code> de cualquier receptor —AIS-catcher (servidor TCP con <code>-S 5012</code>, o UDP con <code>-u &lt;ip de la caja&gt; &lt;puerto&gt;</code>), AIS dispatcher de AISHub (UDP a la caja), OpenCPN…— o ya decodificado en JSON (AIS-catcher con <code>JSON_FULL on</code> en esa salida); la caja reconoce el formato sola. ADS-B: puerto SBS de fr24feed de Flightradar24 (30003, activado en su configuración), dump1090 o readsb. Llenan las listas de los botones AIS y ADS-B del Panel; lo que llegue por la red local (arriba) o el NMEA 2000 también cuenta. <span id="trfSt"></span></p></div>
 </section>
 
 <section class="pg" id="pg-wind"><h2>Viento</h2>

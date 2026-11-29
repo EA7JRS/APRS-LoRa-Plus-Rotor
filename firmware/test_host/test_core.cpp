@@ -1240,6 +1240,13 @@ static void testHab() {
     hh.t += 600; hh.sk.tick(hh.unixS, hh.t); NEAR(hh.r.az, 0, 0.5); CHECK(hh.r.el > 23 && hh.r.el < 26);   // 24 km al norte, 10,7 km de alto
     o.clear(); a.handle("{\"c\":\"get\"}", hh, o); CHECK(o[0].find("\"t\":\"adsb\"") != std::string::npos && o[0].find("\"n\":\"ibe1234\"") != std::string::npos && o[0].find("\"name\":\"IBE1234\"") == std::string::npos);
     CHECK(skyParse("adsb") == SKY_ADSB && skyParse("ais") == SKY_AIS && skyParse("aprs") == SKY_APRS);
+    // AIS ya decodificado (JSON_FULL de AIS-catcher, campos de gpsdecode)
+    AisJson::Msg aj;
+    CHECK(AisJson::parse("{\"class\":\"AIS\",\"device\":\"AIS-catcher\",\"channel\":\"A\",\"nmea\":[\"!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208CQ,0*4A\"],\"type\":1,\"repeat\":0,\"mmsi\":371798000,\"scaled\":true,\"status\":0,\"speed\":12.3,\"lon\":-123.395383,\"lat\":48.381633,\"course\":224.0}", aj));
+    CHECK(aj.mmsi == 371798000 && aj.name.empty()); NEAR(aj.lat, 48.381633, 1e-6); NEAR(aj.lon, -123.395383, 1e-6);
+    CHECK(AisJson::parse("{\"type\":5,\"mmsi\":351759000,\"scaled\":true,\"shipname\":\"EVER DIADEM@@@\"}", aj) && aj.name == "EVER DIADEM" && isnan(aj.lat));
+    CHECK(!AisJson::parse("{\"type\":1,\"mmsi\":1,\"lat\":91,\"lon\":181}", aj) && !AisJson::parse("!AIVDM,1,1", aj));
+    CHECK(AisJson::parse("{\"type\":9,\"mmsi\":111224500,\"scaled\":true,\"alt\":300,\"lat\":36.5,\"lon\":-6.3}", aj) && aj.alt == 300);
     // Listas para elegir: lo que llega va a la tabla de su clase; por distancia; viejas fuera; llena = se va la mas vieja
     ObjTable tb; tb.cap = 3; tb.maxAgeS = 600;
     tb.pos("LEJOS", 37.53, -6.29, NAN, 1000, "lora");

@@ -12,7 +12,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from aprs_lora_plus_rotor import hab as H  # noqa: E402
 from aprs_lora_plus_rotor import sky  # noqa: E402
 from aprs_lora_plus_rotor import api  # noqa: E402
-from aprs_lora_plus_rotor.ais import Decoder  # noqa: E402
+from aprs_lora_plus_rotor.ais import Decoder, parse_json  # noqa: E402
+from aprs_lora_plus_rotor.traffic import Traffic  # noqa: E402
 from aprs_lora_plus_rotor.traffic import parse_aprsfi, clean_query  # noqa: E402
 
 
@@ -52,6 +53,20 @@ class TestAis(unittest.TestCase):
         self.assertEqual((r["mmsi"], r["name"]), (351759000, "EVER DIADEM"))
         self.assertIsNone(d.feed("!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208CQ,0*4B"))   # suma mal
         self.assertIsNone(d.feed("$GPRMC,,"))
+
+    def test_json(self):
+        r = parse_json('{"class":"AIS","device":"AIS-catcher","type":1,"mmsi":371798000,"scaled":true,"lon":-123.395383,"lat":48.381633}')
+        self.assertEqual(r["mmsi"], 371798000)
+        self.assertAlmostEqual(r["lat"], 48.381633)
+        self.assertEqual(parse_json('{"type":5,"mmsi":351759000,"shipname":"EVER DIADEM@@@"}')["name"], "EVER DIADEM")
+        self.assertIsNone(parse_json('{"type":1,"mmsi":1,"lat":91,"lon":181}'))
+        self.assertEqual(parse_json('{"type":9,"mmsi":111224500,"alt":300,"lat":36.5,"lon":-6.3}')["alt"], 300.0)
+        got = []
+        tr = Traffic({"ais": {"host": "", "port": 5012, "udp": 0}, "adsb": {"host": "", "port": 30003}, "aprsfi": {"key": ""}},
+                     lambda *a: got.append(a), None, None)
+        tr.ais_line('{"type":1,"mmsi":224000001,"lat":36.5,"lon":-6.2}')
+        tr.ais_line("!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208CQ,0*4A")
+        self.assertEqual([g[0] for g in got], [224000001, 371798000])
 
 
 class TestTraffic(unittest.TestCase):

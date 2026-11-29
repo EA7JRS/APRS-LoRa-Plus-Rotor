@@ -249,6 +249,31 @@ namespace Hab {
 
     // ADS-B: lineas SBS-1 (BaseStation) de dump1090 / readsb, puerto 30003:
     // MSG,tipo,,,ICAO,,fecha,hora,fecha,hora,vuelo,altitud (pies),velocidad,rumbo,lat,lon,vertical,squawk,...
+    // AIS ya decodificado en JSON: salida JSON_FULL de AIS-catcher (campos como gpsdecode de gpsd). Una linea = un mensaje.
+    namespace AisJson {
+        struct Msg { uint32_t mmsi = 0; std::string name; double lat = NAN, lon = NAN, alt = NAN; };
+        inline bool parse(const std::string& line, Msg& m) {
+            m = Msg();
+            if (line.empty() || line[0] != '{') return false;
+            JsonDocument f;                                  // solo lo que hace falta (los mensajes traen muchos campos)
+            f["mmsi"] = true; f["lat"] = true; f["lon"] = true; f["shipname"] = true; f["alt"] = true; f["scaled"] = true; f["type"] = true;
+            JsonDocument d;
+            if (deserializeJson(d, line, DeserializationOption::Filter(f))) return false;
+            m.mmsi = d["mmsi"] | 0u;
+            if (!m.mmsi) return false;
+            if (d["lat"].is<double>() && d["lon"].is<double>()) {
+                double la = d["lat"].as<double>(), lo = d["lon"].as<double>();
+                if (d["scaled"].is<bool>() && !d["scaled"].as<bool>()) { la /= 600000.0; lo /= 600000.0; }   // sin escalar: 1/10000 de minuto
+                if (fabs(la) <= 90 && fabs(lo) <= 180) { m.lat = la; m.lon = lo; }                    // 91 / 181 = sin posicion
+            }
+            const char* nm = d["shipname"] | "";
+            m.name = nm;
+            while (!m.name.empty() && (m.name.back() == ' ' || m.name.back() == '@')) m.name.pop_back();
+            if ((d["type"] | 0) == 9 && d["alt"].is<int>() && d["alt"].as<int>() < 4095) m.alt = d["alt"].as<int>();
+            return !isnan(m.lat) || !m.name.empty();
+        }
+    }
+
     namespace Sbs {
         struct Msg { std::string hex, flight; double lat = NAN, lon = NAN, alt = NAN; };
         inline bool parse(const std::string& line, Msg& m) {
