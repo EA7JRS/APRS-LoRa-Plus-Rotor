@@ -68,6 +68,7 @@ namespace Lcd {
         std::string aprs;                           // última orden APRS
         std::string wind;                           // tiempo de internet de la app: "12/20 m/s F6" (medio / racha, Beaufort; vacío = sin datos)
         std::string sky;                            // siguiendo el sol o la luna: "Sol 202,9° / 32,4°" (vacío = no)
+        std::string trk;                            // nombre corto de lo que se sigue ("Sol", "Luna"); vacío = «Objetivo»
         // Equipo
         std::string ver, name, call, board, chip, drv, ip, wifi;
         int         rotctld = 0, apiPort = 0;
@@ -125,11 +126,9 @@ namespace Lcd {
         const LcdFont* smR = &FontSmR1;
         int           hdrH = 48, titleX = 56, titleY = 3, subY = 27, logoX = 10, logoY = 4;
         int           infoX = 292, infoY = 24, infoR = 16, linkX = 262, link1Y = 6, link2Y = 26;
-        int           cx = 160, cy = 154, r = 98, tickLabelR = 111;
+        int           cx = 160, cy = 226, r = 100, tickLabelR = 113;   // AZ / EL arriba, en las esquinas
         // Lecturas: etiqueta y número (centro) de AZ y EL; con un solo eje, otra posición del AZ
-        int           azLx = 6, azLy = 286, azNx = 88, azNy = 282, elLx = 166, elLy = 286, elNx = 248, elNy = 282;
-        int           az1Lx = 60, az1Ly = 286, az1Nx = 165, az1Ny = 282;
-        Rect          divider = { 160, 284, 1, 40 };
+        Rect          target = { 0, 0, 0, 0 };     // apaisada: objetivo en la esquina de abajo a la izquierda (el estado, abajo a la derecha)
         Rect          status = { 8, 332, 304, 24 };
         int           statusLines = 1;
         Rect          btn[6];
@@ -163,13 +162,11 @@ namespace Lcd {
             l.S = &FontS2; l.M = &FontM2; l.L = &FontL2; l.k = 1.4; l.dp = 1.4; l.smL = &FontSmL2; l.smR = &FontSmR2;
             l.hdrH = 56; l.titleX = 58; l.titleY = 0; l.subY = 31; l.logoX = 10; l.logoY = 8;
             l.infoX = 570; l.infoY = 28; l.infoR = 20; l.linkX = 536; l.link1Y = 2; l.link2Y = 28;
-            l.cx = 162; l.cy = 207; l.r = 116; l.tickLabelR = 133;
-            l.azLx = 312; l.azLy = 84;  l.azNx = 470; l.azNy = 66;
-            l.elLx = 312; l.elLy = 160; l.elNx = 470; l.elNy = 142;
-            l.az1Lx = 312; l.az1Ly = 122; l.az1Nx = 470; l.az1Ny = 104;
-            l.divider = { 312, 136, 280, 1 };
-            l.status = { 304, 218, 292, 64 };
-            l.statusLines = 2;
+            // Esfera en el centro; AZ y EL en las esquinas de arriba, objetivo y estado en las de abajo
+            l.cx = 300; l.cy = 208; l.r = 128; l.tickLabelR = 134;
+            l.target = { 8, 262, 166, 94 };
+            l.status = { 426, 262, 166, 94 };
+            l.statusLines = 3;
             l.stacked = true;
             const int gap = 6, bw = (w - 7 * gap) / 6, bh = 82, y0 = h - bh - 6;
             for (int i = 0; i < 6; i++) l.btn[i] = { gap + i * (bw + gap), y0, bw, bh };
@@ -202,9 +199,7 @@ namespace Lcd {
             Y(l.hdrH); X(l.titleX); Y(l.titleY); Y(l.subY); X(l.logoX); l.logoY = (l.hdrH - LCD_LOGO_H) / 2;
             X(l.infoX); Y(l.infoY); Y(l.infoR); X(l.linkX); Y(l.link1Y); Y(l.link2Y);
             X(l.cx); Y(l.cy); Y(l.r); Y(l.tickLabelR);
-            X(l.azLx); Y(l.azLy); X(l.azNx); Y(l.azNy); X(l.elLx); Y(l.elLy); X(l.elNx); Y(l.elNy);
-            X(l.az1Lx); Y(l.az1Ly); X(l.az1Nx); Y(l.az1Ny);
-            R(l.divider); l.divider.h = 1; R(l.status);
+            R(l.target); R(l.status);
             for (Rect& b : l.btn) R(b);
             R(l.infoCard); R(l.aboutCard); X(l.infoValX); Y(l.lineH);
             R(l.brMinus); R(l.brPlus); X(l.brTextX); Y(l.brTextY);
@@ -357,8 +352,8 @@ namespace Lcd {
                         moveSent_ = c.cmd == Cmd::MOVE;
                         return c;
                     }
+                    if (s.fault && L.status.in(x, y)) { c.cmd = Cmd::CLEAR_FAULT; return c; }   // antes que la esfera: el recuadro la roza
                     if (inCompass(x, y)) { aiming_ = true; aimAz_ = bearing(x, y); return c; }
-                    if (s.fault && L.status.in(x, y)) { c.cmd = Cmd::CLEAR_FAULT; return c; }
                 } else {
                     if (qrBig) { qrBig = false; return c; }                         // cualquier toque vuelve
                     if (qrRect_.w > 0 && qrRect_.in(x, y)) { qrBig = true; return c; }
@@ -484,7 +479,7 @@ namespace Lcd {
         }
 
         void mainPage(Fb& fb, const UiState& s) {
-            const LcdFont &S = *L.S, &M = *L.M, &F = *L.L;
+            const LcdFont &S = *L.S, &M = *L.M;
             const int R = L.r;
             // Esfera con el estilo de sat-aprs (EquipoRotor.tsx), la app y el Display: fondo oscuro, graduada cada 5° (larga
             // cada 30, media cada 10), números cada 30, N roja, objetivo ámbar (línea de puntos e índice en el borde), aguja
@@ -545,19 +540,49 @@ namespace Lcd {
             fb.ring(L.cx, L.cy, 9 * sc, 2 * sc, hex(0x7dd3fc));
             fb.fillCircle(L.cx, L.cy, (int)(3 * sc) + 1, hex(0x7dd3fc));
 
-            // Lecturas
+            // Lecturas en las esquinas de la esfera, como la WebUI de la Raspberry: «Az» / «El» encima del valor, dos decimales y
+            // el grado pequeño arriba del último dígito. La letra es la mayor que cabe sin pisar la esfera.
             char t[40];
-            if (std::isnan(s.az)) snprintf(t, sizeof t, "--"); else snprintf(t, sizeof t, "%.1f°", s.az);
-            if (s.hasEl) {
-                fb.text(L.azLx, L.azLy, "AZ", S, MUT);
-                fb.text(L.azNx, L.azNy, t, F, FG, CENTER);
-                fb.text(L.elLx, L.elLy, "EL", S, MUT);
-                if (std::isnan(s.el)) snprintf(t, sizeof t, "--"); else snprintf(t, sizeof t, "%.1f°", s.el);
-                fb.text(L.elNx, L.elNy, t, F, FG, CENTER);
-                fb.fillRect(L.divider.x, L.divider.y, L.divider.w, L.divider.h, LINE);
-            } else {
-                fb.text(L.az1Lx, L.az1Ly, "AZ", S, MUT);
-                fb.text(L.az1Nx, L.az1Ny, t, F, FG, CENTER);
+            const int pad = (int)(6 * L.k), top = L.hdrH + pad, degW = Fb::textWidth(S, "°");
+            const double outer = R + 2 + 3 * L.k;
+            auto clear = [&](int x0, int y0, int x1, int y1) {            // el rectángulo no toca la esfera
+                const double nx = std::max((double)x0, std::min((double)L.cx, (double)x1));
+                const double ny = std::max((double)y0, std::min((double)L.cy, (double)y1));
+                return std::hypot(nx - L.cx, ny - L.cy) >= outer;
+            };
+            const LcdFont* const VFONTS[] = { &FontV3, &FontVM, &FontV2, &FontV };
+            const LcdFont* V = &FontV;
+            for (const LcdFont* f : VFONTS) {
+                const int w = Fb::textWidth(*f, "359.99") + degW + 2;
+                if (pad + w <= L.W / 2 - pad && clear(pad, top, pad + w, top + S.height + f->height)) { V = f; break; }
+            }
+            auto corner = [&](bool right, const char* lab, double v) {
+                if (std::isnan(v)) snprintf(t, sizeof t, "--"); else snprintf(t, sizeof t, "%.2f", v);
+                const int tw = Fb::textWidth(*V, t);
+                const int x = right ? L.W - pad - degW - 2 - tw : pad;
+                fb.text(right ? x + tw : x, top, lab, S, MUT, right ? RIGHT : LEFT);    // encima del primer / último dígito
+                fb.text(x, top + S.height, t, *V, FG);
+                if (!std::isnan(v)) fb.text(x + tw + 2, top + S.height + V->height / 10, "°", S, MUT);
+            };
+            corner(false, "Az", s.az);
+            if (s.hasEl) corner(true, "El", s.el);
+
+            // Apaisada: objetivo abajo a la izquierda («Objetivo» o lo que se sigue, y su AZ / EL)
+            const bool tgtCorner = L.target.w > 0 && !std::isnan(s.taz) && !aiming(frameMs_);
+            if (tgtCorner) {
+                const Rect& tr = L.target;
+                const int lh = M.height + 2;
+                int y = tr.y + tr.h - lh * (s.hasEl && !std::isnan(s.tel) ? 2 : 1);
+                const std::string name = s.trk.empty() ? "Objetivo" : s.trk;
+                fb.text(tr.x, y - S.height - 2, fit(S, name, tr.w).c_str(), S, ACC);
+                auto row = [&](const char* lab, double v) {
+                    snprintf(t, sizeof t, "%.2f°", v);
+                    fb.text(tr.x, y + (M.height - S.height) / 2, lab, S, MUT);
+                    fb.text(tr.x + tr.w, y, t, M, FG, RIGHT);
+                    y += lh;
+                };
+                row("Az", s.taz);
+                if (s.hasEl && !std::isnan(s.tel)) row("El", s.tel);
             }
 
             // Estado: objetivo, movimiento, fallo
@@ -565,9 +590,9 @@ namespace Lcd {
             bool hint = false;
             if (aiming(frameMs_)) { snprintf(t, sizeof t, "Soltar: ir a %.0f°", aimAz_); st = t; }
             else {
-                if (!std::isnan(s.taz)) {
-                    snprintf(t, sizeof t, "→ %.1f°", s.taz); st = t;
-                    if (s.hasEl && !std::isnan(s.tel)) { snprintf(t, sizeof t, " / %.1f°", s.tel); st += t; }
+                if (!std::isnan(s.taz) && !tgtCorner) {
+                    snprintf(t, sizeof t, "→ %.2f°", s.taz); st = t;
+                    if (s.hasEl && !std::isnan(s.tel)) { snprintf(t, sizeof t, " / %.2f°", s.tel); st += t; }
                     st += "  ";
                 }
                 if (s.moving) st += "moviendo  ";
@@ -586,7 +611,8 @@ namespace Lcd {
                 fb.fillRound(sr.x, sr.y, sr.w, sr.h, (int)(6 * L.k), FAULT_BG);
                 col = RED;
             } else if (!s.sky.empty() && !aiming(frameMs_)) {
-                st = s.sky + (s.moving ? " · moviendo" : "");
+                const bool following = s.sky.compare(0, 9, "Siguiendo") == 0;          // si no, «bajo el horizonte: esperando»
+                st = tgtCorner && following ? (s.moving ? "Siguiendo · moviendo" : "Siguiendo") : s.sky + (s.moving ? " · moviendo" : "");
                 col = ACC;
             } else if (st.empty() && s.aprs.empty() && !s.wind.empty()) {
                 st = "Viento " + s.wind;
@@ -597,9 +623,15 @@ namespace Lcd {
             }
             std::vector<std::string> lines = wrap(S, st, sr.w - 8);
             if ((int)lines.size() > L.statusLines) lines.resize(L.statusLines);
-            const int lh = S.height + 2, ty = sr.y + (sr.h - lh * (int)lines.size()) / 2;
-            for (size_t i = 0; i < lines.size(); i++)
-                fb.text(sr.x + sr.w / 2, ty + (int)i * lh, fit(S, lines[i], sr.w - 8).c_str(), S, col, CENTER);
+            const int lh = S.height + 2;
+            // Apaisada: esquina de abajo a la derecha, alineado a la derecha y pegado abajo (el fallo, centrado en su recuadro)
+            const bool cornerSt = L.target.w > 0 && !s.fault;
+            const int ty = cornerSt ? sr.y + sr.h - lh * (int)lines.size() : sr.y + (sr.h - lh * (int)lines.size()) / 2;
+            for (size_t i = 0; i < lines.size(); i++) {
+                const std::string ln = fit(S, lines[i], sr.w - 8);
+                if (cornerSt) fb.text(sr.x + sr.w, ty + (int)i * lh, ln.c_str(), S, col, RIGHT);
+                else fb.text(sr.x + sr.w / 2, ty + (int)i * lh, ln.c_str(), S, col, CENTER);
+            }
 
             // Botones
             const char* lab[] = { "CCW", "STOP", "CW", "DOWN", "PARK", "UP" };

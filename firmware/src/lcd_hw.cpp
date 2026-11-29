@@ -403,7 +403,7 @@ namespace LcdHw {
             else snprintf(t, sizeof t, "%.0f m/s F%d", wg.wind(), bf);
             st.wind = t;
         }
-        st.sky.clear();
+        st.sky.clear(); st.trk.clear();
         const RC::SkyRotor& sk = Drv::sky();
         if (sk.tracking()) {
             char t[64];
@@ -412,6 +412,7 @@ namespace LcdHw {
             else snprintf(t, sizeof t, "Siguiendo %s %.1f° / %.1f°", sk.target() == RC::SKY_SUN ? "el sol" : "la luna", sk.az(), sk.el());
             for (char* p = t; *p; p++) if (*p == '.') *p = ',';
             st.sky = t;
+            st.trk = who;
         }
         st.ver = ROTOR_VERSION; st.name = Cfg.name; st.call = Cfg.aprs.callsign;
         st.board = ROTOR_BOARD; st.chip = Board::chip(); st.drv = Drv::name();

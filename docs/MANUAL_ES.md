@@ -226,6 +226,7 @@ Las placas ESP32 con pantalla (no solo la Raspberry Pi) tienen ya las mismas fun
 Placas **Waveshare ESP32-C5-Touch-LCD-3.5** (vertical), **ESP32-S3-Touch-AMOLED-2.41**, **ESP32-S3-Touch-LCD-7B** y **ESP32-S3-Touch-LCD-7** (apaisadas; en la LCD-7 la luz solo se enciende o se apaga).
 
 - **Brújula** (la misma esfera que la WebUI, la app Android, APRS LoRa+ Display y sat-aprs): marcas cada 5° y números cada 30°, N en rojo; aguja azul con contrapeso = posición; índice ámbar en el borde y línea de puntos = objetivo; borde rojo = zona entre los topes (si no es una vuelta entera); arco naranja = zona de solape.
+- **Lecturas en las esquinas** (como la WebUI): **Az** arriba a la izquierda y **El** arriba a la derecha, con la etiqueta encima del valor, dos decimales y el grado pequeño arriba. En las apaisadas, abajo a la izquierda lo que se sigue (*Objetivo*, *Sol* o *Luna*, con su Az / El) y abajo a la derecha el estado (moviendo, solape, viento, APRS o el fallo). En la vertical, el estado va debajo de la brújula.
 - **Botones**: **CCW · STOP · CW · DOWN · PARK · UP**. Los de movimiento mueven mientras se mantienen pulsados.
 - **Apuntar**: mantén la brújula pulsada medio segundo, arrastra hasta el rumbo (aguja verde) y suelta. Un toque corto no mueve nada.
 - **Fallo**: aparece en rojo; tócalo para borrarlo.

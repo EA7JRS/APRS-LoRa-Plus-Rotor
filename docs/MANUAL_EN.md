@@ -228,6 +228,7 @@ The ESP32 screen boards (not only the Raspberry Pi) now have the same position a
 **Waveshare ESP32-C5-Touch-LCD-3.5** (portrait), **ESP32-S3-Touch-AMOLED-2.41**, **ESP32-S3-Touch-LCD-7B** and **ESP32-S3-Touch-LCD-7** (landscape; on the LCD-7 the backlight is only on or off) boards.
 
 - **Compass** (the same dial as the WebUI, the Android app, APRS LoRa+ Display and sat-aprs): ticks every 5° and numbers every 30°, N in red; blue needle with a counterweight = position; amber index on the rim and dotted line = target; red rim = the zone between the stops (when it is not a full turn); orange arc = overlap zone.
+- **Readouts in the corners** (as in the WebUI): **Az** top left and **El** top right, label above the value, two decimals and a small degree sign. On landscape screens, what is being followed (*Objetivo*, *Sol* or *Luna*, with its Az / El) bottom left and the status (moving, overlap, wind, APRS or the fault) bottom right. On the portrait screen the status stays below the compass.
 - **Buttons**: **CCW · STOP · CW · DOWN · PARK · UP**. The movement buttons move while held.
 - **Aiming**: hold the compass for half a second, drag to the heading (green needle) and release. A short tap does not move anything.
 - **Fault**: shown in red; tap it to clear it.

@@ -132,10 +132,10 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     s.wind.clear();
     s.fault = 0; s.faultText = "OK";
     // siguiendo la luna: estado en el color de acento
-    s.sky = "Siguiendo la luna 162,4° / 22,7°"; s.taz = 162.4; s.tel = 22.7;
+    s.sky = "Siguiendo la luna 162,4° / 22,7°"; s.trk = "Luna"; s.taz = 162.4; s.tel = 22.7;
     ui.draw(fb, s);
     writePpm(fb, p + "main_sky.ppm");
-    s.sky.clear();
+    s.sky.clear(); s.trk.clear();
     s.hasEl = false; s.el = NAN; s.az = 359.9; s.maz = 380; s.taz = 20; s.moving = true;
     ui.draw(fb, s);
     writePpm(fb, p + "main_az_only.ppm");
@@ -237,7 +237,7 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     for (int i = 0; i < 6; i++) CHECK(L.btn[i].x >= 0 && L.btn[i].x + L.btn[i].w <= W && L.btn[i].y + L.btn[i].h <= H);
     CHECK(L.cy + L.tickLabelR + L.S->height / 2 <= L.btn[0].y);
     if (L.cy + L.tickLabelR + L.S->height / 2 > L.btn[0].y) printf("%dx%d: brujula %d > botones %d\n", W, H, L.cy + L.tickLabelR + L.S->height / 2, L.btn[0].y);
-    CHECK(Lcd::Fb::textWidth(*L.L, "359.9°") < (W > H ? W - L.azLx : 160));
+    CHECK(Lcd::Fb::textWidth(FontV, "359.99") + 20 < W / 2);    // AZ / EL en las esquinas de la esfera
 }
 
 int main(int argc, char** argv) {
