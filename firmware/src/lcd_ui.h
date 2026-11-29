@@ -216,28 +216,27 @@ namespace Lcd {
         // pisar los valores de las esquinas de abajo. Se prueba la letra de valor más grande que deja una esfera de al menos
         // el 40 % del alto del hueco; si ninguna llega, la que da la esfera mayor.
         static void fitDial(Layout& l) {
-            const int pad = (int)(6 * l.k), top = l.hdrH + pad, degW = Fb::textWidth(*l.S, "°");
-            const double m = 4 * l.k;                                    // aire entre la esfera y los valores
-            const int cxA = (l.dialX0 + l.dialX1) / 2, areaW = l.dialX1 - l.dialX0, areaH = l.valBottom - top;
+            const int pad = (int)(6 * l.k), degW = Fb::textWidth(*l.S, "°");
+            const int cxA = (l.dialX0 + l.dialX1) / 2, areaW = l.dialX1 - l.dialX0;
+            // Centrada entre la línea de la cabecera y la fila de AZ / EL, y lo más grande que cabe ahí. La letra del valor: la
+            // mayor que deja una esfera de al menos el 90 % de la que deja la más pequeña.
+            auto fit = [&](const LcdFont* f, double& cy) {
+                const double by = l.valBottom - (l.S->height + f->height);     // arriba de la fila de valores
+                cy = (l.hdrH + by) / 2.0;
+                return std::min(areaW / 2.0 - pad, (by - l.hdrH) / 2.0 - pad);
+            };
+            double cy0; const double o0 = fit(&FontV, cy0);
             const LcdFont* const VF[] = { &FontV3, &FontVM, &FontV2, &FontV };
-            const LcdFont* best = &FontV; double bestO = 0;
+            const LcdFont* best = &FontV; double bestO = o0, bestCy = cy0;
             for (const LcdFont* f : VF) {
-                const int w = Fb::textWidth(*f, "359.99") + degW + 2, h = l.S->height + f->height;
-                const double dx = cxA - (l.dialX0 + pad + w), yb = l.valBottom - h;
-                if (dx <= 0) continue;
-                double o = std::min(areaW / 2.0 - pad, areaH / 2.0);       // radio exterior; cy = top + o
-                // en vertical hay sitio de sobra a los lados: mientras el borde de abajo no baje de la fila de valores, vale
-                while (o > 20) {
-                    const double cy = top + o, dy = yb - cy;
-                    if (cy + o <= yb - m || (dy > 0 && dx * dx + dy * dy >= (o + m) * (o + m))) break;
-                    o -= 1;
-                }
-                if (o >= 0.40 * areaH) { best = f; bestO = o; break; }
-                if (o > bestO) { best = f; bestO = o; }
+                const int w = Fb::textWidth(*f, "359.99") + degW + 2;
+                if (l.dialX0 + 2 * pad + 2 * w > areaW) continue;                // AZ y EL tienen que caber uno al lado del otro
+                double cy; const double o = fit(f, cy);
+                if (o >= 0.90 * o0) { best = f; bestO = o; bestCy = cy; break; }
             }
             l.V = best;
             l.cx = cxA;
-            l.cy = (int)(top + bestO);
+            l.cy = (int)std::lround(bestCy);
             l.r = (int)bestO - 2;
             l.tickLabelR = l.r + 6;
         }
@@ -522,9 +521,11 @@ namespace Lcd {
                 if (s.catLink) fb.fillCircle(b.x + b.w - 4, b.y + 4, (int)(4 * L.k), s.ptt ? YEL : GREEN);
             }
             // Enlaces: WiFi y BLE
-            if (L.linkMode == 1) {
-                fb.text(L.linkX, L.link1Y, "WiFi", *L.hS, s.ip.empty() ? LINK_OFF : LINK_ON, RIGHT);
-                if (s.ble) fb.text(L.linkX, L.link2Y, s.bleConn ? "BLE ●" : "BLE", *L.hS, s.bleConn ? LINK_ON : LINK_OFF, RIGHT);
+            if (L.linkMode == 1) {                                  // WiFi, BLE y CAT en la misma línea
+                int x = (s.catOn ? L.catBtn.x : L.themeX - L.infoR) - (int)(10 * L.k);
+                const int y = (L.hdrH - L.hS->height) / 2;
+                if (s.ble) x = fb.text(x, y, s.bleConn ? "BLE ●" : "BLE", *L.hS, s.bleConn ? LINK_ON : LINK_OFF, RIGHT) - Fb::textWidth(*L.hS, s.bleConn ? "BLE ●" : "BLE") - (int)(8 * L.k);
+                fb.text(x, y, "WiFi", *L.hS, s.ip.empty() ? LINK_OFF : LINK_ON, RIGHT);
             } else {
                 // vertical: sin sitio para la versión, WiFi / BLE y el botón CAT a la vez: con CAT, solo WiFi / BLE
                 int x = s.catOn ? L.titleX + 1 : L.titleX + 1 + Fb::textWidth(*L.hS, sub.c_str()) + 8;      // blanco = conectado
