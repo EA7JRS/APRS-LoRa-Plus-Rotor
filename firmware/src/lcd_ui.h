@@ -223,7 +223,7 @@ namespace Lcd {
             auto fit = [&](const LcdFont* f, double& cy) {
                 const double by = l.valBottom - (l.S->height + f->height);     // arriba de la fila de valores
                 cy = (l.hdrH + by) / 2.0;
-                return std::min(areaW / 2.0 - pad, (by - l.hdrH) / 2.0 - pad);
+                return std::min(areaW / 2.0 - pad, (by - l.hdrH) / 2.0 - 3 * l.k);   // arriba y abajo, poco aire: esfera mayor
             };
             double cy0; const double o0 = fit(&FontV, cy0);
             const LcdFont* const VF[] = { &FontV3, &FontVM, &FontV2, &FontV };
