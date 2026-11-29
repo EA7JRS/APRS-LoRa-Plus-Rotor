@@ -78,7 +78,7 @@ In the WebUI, **Calibración**: take the rotor to one end (e.g. 0°), type the d
 - **Raspberry Pi with HAT**: stepper motors (Waveshare Stepper Motor HAT, 2 axes) + a **TMC2209** for the 3rd axis of stabilised antennas (FB250+ dome), with an **antenna selector** (`antenna`). The GPS **freezes the position when stationary** (`gps.hold`) so the aim doesn't wander, and can push the static hold to the u-blox receiver (`gps.ublox`: `m8` Uputronics, `m10` MAX-M10S, `x20` ZED-X20P). See [RASPBERRY_HATS.md](RASPBERRY_HATS.md).
 - **Gyros at the antenna** (base and head, NMEA 2000 or RS485): aim ahead on the move and hold the antenna against the wind (SLIP fault). See [GYRO.md](GYRO.md).
 - **On the move**: heading and speed above the dial, green bow and true (R) / apparent (A) wind as triangles on the rim (WebUI and screen).
-- **Rotor + CAT**: split screen (rotor and radio together, sized to the window) ; the header **⛶** button puts any page in full screen.
+- **Rotor + CAT**: split screen (rotor and radio together, sized to the window); the header **⛶** button puts any page in full screen.
 - **WebUI appearance**: header ◐ button, Automatic / Light / Dark / Night (red) / Tactical (green or blue) (remembered in the browser). In **GPS**: **coordinate format** (Decimal / DMS / DM nautical) and **units** (Metric / Imperial / Nautical).
 
 ## Troubleshooting

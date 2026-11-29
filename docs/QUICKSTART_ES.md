@@ -78,7 +78,7 @@ En la WebUI, **Calibración**: lleva el rotor a un extremo (por ejemplo 0°), es
 - **Raspberry Pi con HAT**: motores paso a paso (Waveshare Stepper Motor HAT, 2 ejes) + un **TMC2209** para el 3er eje de antenas estabilizadas (domo FB250+), con **selector de antenas** (`antenna`). El GPS **congela la posición con el equipo parado** (`gps.hold`) para que el apuntado no baile, y puede mandar el static hold al receptor u-blox (`gps.ublox`: `m8` Uputronics, `m10` MAX-M10S, `x20` ZED-X20P). Ver [RASPBERRY_HATS.md](RASPBERRY_HATS.md).
 - **Giroscopios junto a la antena** (base y cabeza, NMEA 2000 o RS485): apuntar adelantado en movimiento y sujetar la antena contra el viento (fallo SLIP). Ver [GYRO.md](GYRO.md).
 - **En movimiento**: rumbo y velocidad arriba de la esfera, proa verde y viento real (R) / aparente (A) como triángulos en el borde (WebUI y pantalla).
-- **Rotor + CAT**: pantalla dividida (rotor y radio a la vez, a la medida de la ventana) ; el botón **⛶** de la cabecera pone cualquier página a pantalla completa.
+- **Rotor + CAT**: pantalla dividida (rotor y radio a la vez, a la medida de la ventana); el botón **⛶** de la cabecera pone cualquier página a pantalla completa.
 - **Aspecto de la WebUI**: botón ◐ de la cabecera, Automático / Claro / Oscuro / Nocturno (rojo) / Táctico (verde o azul) (se recuerda en el navegador). En **GPS**: **formato de coordenadas** (Decimal / GMS / GM náutico) y **unidades** (Métrico / Imperial / Náutico).
 
 ## Si algo falla
