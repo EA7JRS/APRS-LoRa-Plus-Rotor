@@ -86,20 +86,10 @@ Ver el [apartado 14](#14-raspberry-pi).
 
 1. Al arrancar por primera vez, la placa abre la WiFi **APRS-Rotor** (contraseña `aprsrotor`).
 2. Conéctate a ella y abre **http://192.168.4.1/**. Usuario `admin`, contraseña = el PIN (`123456`).
-3. En **Configuración** pulsa *Leer*, cambia lo necesario y pulsa *Guardar y reiniciar*:
+3. En la WebUI, categoría **Conectividad**: *Buscar redes*, elige la de casa, escribe la contraseña y pulsa **Guardar** (arriba a la derecha). En **Estación** pon el nombre, el indicativo con SSID (`EA7JRS-12`) y **cambia el PIN**; en **Rotor**, cómo se mueve la antena. Todo con un solo **Guardar**: la caja se reinicia y aplica los cambios.
+4. Tras reiniciar, la caja está en tu red y la WebUI en **http://aprs-rotor.local/** (el nombre en minúsculas y sin espacios; también aparece así en el router) o en la IP que le dé el router. La pantalla la muestra en *⚙ > Información* (fila IP).
 
-| Clave | Qué poner |
-|---|---|
-| `name` | nombre de la caja: WiFi, Bluetooth y `nombre.local` |
-| `pin` | **cámbialo**: protege la app, la WebUI y el control |
-| `wifi.mode` | `1` para entrar en tu red (`wifi.ssid`, `wifi.pass`); `2` deja el punto de acceso; `0` apaga la WiFi |
-| `aprs.call` | indicativo del rotor con SSID (por ejemplo `EA7JRS-12`) |
-| `driver` | `0` control directo, `1` pasarela serie, `2` rotctld de otra caja por la red (`remote.host` / `remote.port`) |
-| `bt.mode` | `1` BLE (app), `2` SPP (tracker con ESP32 original), `0` apagado |
-
-4. Tras reiniciar, la WebUI está en **http://APRS-Rotor.local/** (o en la IP que le dé tu router).
-
-Si la placa no entra en tu WiFi en 30 s, abre el punto de acceso de rescate **APRS-Rotor** para que puedas corregirlo.
+Si la placa no entra en tu WiFi en 30 s, abre el punto de acceso de rescate **APRS-Rotor** para que puedas corregirlo, y **sigue buscando la red de casa**: cuando vuelve (por ejemplo, el router arranca más tarde tras un corte de luz), entra en ella y apaga el punto de acceso.
 
 Todas las opciones están en [CONFIG.md](CONFIG.md). La configuración se guarda en la placa (`/rotor_conf.json`), y la app y la WebUI la leen y la escriben entera.
 
@@ -196,23 +186,39 @@ La lectura en bruto (milivoltios o cuentas) se muestra junto a la posición.
 
 ## 7. WebUI
 
-En `http://APRS-Rotor.local/` (placas) o en `http://IP:8080/` (Raspberry Pi). Usuario `admin`, contraseña = PIN (o `net.webPass`).
+En `http://aprs-rotor.local/` o la IP (placas) o en `http://IP:8080/` (Raspberry Pi). Usuario `admin`, contraseña = PIN (o `net.webPass`). La misma página en las placas y en la Raspberry, con el diseño de la WebUI del tracker: **categorías a la izquierda** (arriba en el móvil) y un solo botón **Guardar** en la cabecera. Cada categoría muestra solo lo que tiene el equipo (en la Raspberry no salen los pines; en las placas no salen Hamlib ni los motores paso a paso).
 
-| Sección | Qué hace |
+**Mando** (como la pantalla y su menú ⚙):
+
+| Categoría | Qué hace |
 |---|---|
-| **Posición** | esfera (como la de la pantalla, sección 8; la aguja gira por el lado corto), acimut y elevación actuales, estado y lectura en bruto |
-| **Mando** | (junto a Posición) **Ir** a un acimut y una elevación; CCW / CW / UP / DOWN mientras se mantienen pulsados; **STOP**; **Park**; **Borrar fallo**; **Sol** / **Luna** / **🛰 SAT** (selector de satélite) / **📡 H1** (radioastronomía: RA/Dec o galácticas) |
-| **GPS** | (con GPS propio) estado (fix 2D / 3D, PPS, satélites usados/vistos), **posición** en el formato elegido, **altura** en las unidades elegidas y **locator Maidenhead de 8 caracteres** (p. ej. `IM97mo15`) calculado de la posición |
-| **Objetivo en seguimiento** | (debajo del GPS) al seguir sol / luna / P2P / satélite / punto del cielo H1: nombre, az/el y distancia (o RA/Dec en H1); el satélite añade culminación y LOS; o «bajo el horizonte, esperando». También muestra el **objetivo que sigues desde la app Android** (estación APRS, baliza CW o puntería del tracker, con un 🎯 y su nombre): la app lo etiqueta en cada orden y la tarjeta se borra sola si deja de llegar |
-| **Calibración** | Punto A, Punto B y corregir el desfase (control directo); con motores paso a paso, en el menú ⚙ > **Antena**: DIP del HAT, **calibrar ganancia** (dos puntos) y **calibrar con Inmarsat** (fijar el cero con la baliza del satélite) |
-| **CAT** | (con `cat.proto`) frecuencia, paso, modos, A/B, tono CTCSS, S-meter (el mismo que la pantalla y la app), PTT y seguimiento con Doppler |
-| **Estación** | (menú ⚙) indicativo y coordenadas fijas de la estación |
-| **Conectividad** | (menú ⚙) **Bluetooth** — en la Raspberry, casillas **BLE** (`bt.ble`) y **SPP GS-232** (`bt.spp`); en las placas, el modo de Bluetooth. **WiFi** — en las placas, modo, SSID, contraseña y NTP; en la Raspberry, la WiFi la lleva el sistema operativo. **Red** — rotctld y su puerto, el puerto JSON de la app (4534) y el de la WebUI. Apaga el BLE si el Bluetooth de este equipo lo usa otro programa (p. ej. Meshtastic): la app se conecta entonces por WiFi con la IP o el nombre `.local` |
-| **Configuración** | el fichero entero: *Leer*, editar, *Guardar y reiniciar*; las contraseñas aparecen como `********` y no se tocan |
-| **Actualizar firmware** | subir un `firmware.bin` |
-| **Acerca de** | versión, placa y © 2026 Manuel - EA7JRS |
-| **Aspecto** | botón de la cabecera ◐: **Automático** (día/noche por el orto y el ocaso en tu posición, como sat-aprs; sin posición aún, de 7 a 19 h), **Claro** u **Oscuro**; se recuerda en el navegador, como las demás WebUI de EA7JRS. La esfera se queda oscura. |
-| **Coordenadas / Unidades** | en el mismo menú de la cabecera: **formato de coordenadas** (Decimal, GMS grados-minutos-segundos, GM grados-minutos náutico) y **unidades** (Métrico, Imperial, Náutico; la altura en m / ft y las distancias en km / mi / NM), y un botón que **muestra u oculta** las tarjetas Calibración, Configuración y Acerca de (ocultas de serie). Se recuerda en el navegador. |
+| **Panel** | como la pantalla: esfera con **Az** y **El** en sus esquinas de abajo, tarjetas **GPS** y **Objetivo** a la derecha y el estado; botones **CCW · STOP · CW · DOWN · PARK · UP** (mover mientras se mantienen); **Ir** a un Az / El, **Borrar fallo** y seguir **Sol** / **Luna** (en la Raspberry, también **🛰 SAT** y **📡 H1**) |
+| **Radio (CAT)** | (con emisora) frecuencia, paso, modos, A/B, PTT, Doppler, S-meter y bandas |
+| **Memorias** | memorias de la emisora, *split*, tono CTCSS y filtro |
+| **Antena** | barrido de señal 360°, auto-pico e IBP; en la Raspberry, perfil de la antena, calibración de ganancia, Inmarsat, modelo de apuntado y StallGuard |
+
+**Ajustes** (se cambian y se guardan todos juntos con **Guardar**; lo cambiado se marca y el botón dice cuántos cambios hay; al guardar, la caja se reinicia y la página vuelve sola):
+
+| Categoría | Qué hay |
+|---|---|
+| **Ajustes** | como *⚙ > Ajustes* de la pantalla: **Pantalla** (brillo, atenuar, tema auto / claro / oscuro; se aplican al momento, sin reiniciar), **Bluetooth** y **Reiniciar** |
+| **Estación** | nombre, indicativo, latitud / longitud fijas, PIN, comentario de la baliza y LED |
+| **Conectividad** | estado de la WiFi (red, señal, IP y nombre `.local`), **WiFi** (modo, *Buscar redes*, contraseñas, NTP), puertos de rotctld / JSON / WebUI, usuario de la WebUI y protocolos del USB y del SPP |
+| **Rotor** | control directo, pasarela serie (controlador, UART, RS485, bus) o rotctld de otra caja; en la Raspberry, el modelo de Hamlib; aparcar y seguimiento del cielo |
+| **Control directo** | (placas) salidas, I2C, ADS1115, placa de relés y, por eje, pines, sensor, topes, velocidades, rampas, atasco y calibración |
+| **Calibración** | lectura en bruto, puntos A / B y corregir el desfase |
+| **Emisora (CAT)** | protocolo, UART o equipo en red, CI-V, PTT, Doppler y rigctld |
+| **APRS / LoRa** | mando por APRS (tocall, ruta, permitidos, TOTP, baliza) y la radio LoRa (chip, frecuencia, pines) |
+| **GPS** | u-blox en un conector (placas) o gpsd (Raspberry), static hold y filtro de equipo parado; formato de coordenadas y unidades (en el navegador) |
+| **Red local** | NMEA 0183 / gpsd / Signal K, UDP, OpenWeatherMap, rumbo y declinación |
+| **Viento** | protección por viento y anemómetro |
+| **Sensores** | IMU de la placa (C5, AMOLED), CAN NMEA 2000 (LCD-7 / 7B) y compensación de actitud |
+| **microSD** | registro de movimientos (placas con microSD) |
+| **Avanzado** | el JSON entero (*Leer*, *Guardar y reiniciar*), **Actualizar firmware** (placas) o **Actualizar software** (Raspberry) |
+
+**Información**: los datos de *⚙ > Información* de la pantalla (placa, mando, red, puertos, reloj, microSD, batería, sensores, CAN…) y **Acerca de** con el donativo.
+
+Botón **◐** de la cabecera: **Automático** (día / noche por el orto y el ocaso en tu posición; sin posición, de 7 a 19 h), **Claro** u **Oscuro**; se recuerda en el navegador.
 
 ### 7.1 GPS y compensación de actitud en las pantallas ESP32
 
@@ -228,15 +234,15 @@ Placas **Waveshare ESP32-C5-Touch-LCD-3.5** (vertical), **ESP32-S3-Touch-AMOLED-
 - **Brújula** (la misma esfera que la WebUI, la app Android, APRS LoRa+ Display y sat-aprs): marcas cada 5° y números cada 30°, N en rojo; aguja azul con contrapeso = posición; índice ámbar en el borde y línea de puntos = objetivo; borde rojo = zona entre los topes (si no es una vuelta entera); arco naranja = zona de solape.
 - **Lecturas en las esquinas de abajo** de la esfera (como la WebUI): **Az** a la izquierda y **El** a la derecha, con la etiqueta encima del valor, dos decimales y el grado pequeño arriba. La esfera, centrada en su hueco y lo más grande que cabe.
 - **Tarjetas** (apaisadas, a la derecha, como la WebUI de la Raspberry): **GPS** (receptor u-blox de la placa o posición de la red: estado, satélites, latitud, longitud, altitud y locator; sin GPS, la posición fija) y **Objetivo** (lo que se sigue —Sol, Luna o fijado— con su Az / El); debajo, el estado (moviendo, viento, APRS o el fallo). En la vertical, el estado va debajo de la esfera.
-- **Cabecera**: **◐** cambia entre auto (claro de orto a ocaso en la posición de la caja), claro y oscuro (`lcd.mode` 0 / 1 / 2; el oscuro con la paleta de `lcd.theme`); **⚙** abre el menú (**Ajustes**, **Información** y, con emisora, **Radio (CAT)**; × vuelve atrás).
+- **Cabecera**: **◐** cambia entre auto (claro de orto a ocaso en la posición de la caja), claro y oscuro (`lcd.mode` 0 / 1 / 2; el oscuro con la paleta de la app); **⚙** abre el menú (**Ajustes**, **Información** y, con emisora, **Radio (CAT)**; × vuelve atrás).
 - **Botones**: **CCW · STOP · CW · DOWN · PARK · UP**. Los de movimiento mueven mientras se mantienen pulsados.
 - **Apuntar**: mantén la brújula pulsada medio segundo, arrastra hasta el rumbo (aguja verde) y suelta. Un toque corto no mueve nada.
 - **Fallo**: aparece en rojo; tócalo para borrarlo.
 - **CAT** (botón de la cabecera, con `cat.proto`): frecuencia, − / paso / +, LSB · USB · CW · FM · AM · DIG, *Seguir* (Doppler), A / B y PTT manteniendo pulsado. El tono CTCSS se ve junto al nombre de la emisora. El **S-meter** es el de la app Android: 9 segmentos S y 6 sobre S9 (+10 … +60 dB) con los colores IARU (verde-azul, amarillo, naranja en S9, rojo), los apagados tenues, escala 1 3 5 7 9 / +20 +40 +60 y la lectura («S7», «S9+20») del color del último segmento; «S—» sin dato.
-- **⚙ > Ajustes**: brillo (−/+), paleta del modo oscuro (App / Rotor, `lcd.theme`), atenuar sin tocar (Nunca / 1 / 5 / 15 min, `lcd.dimS`; en la AMOLED se apaga), **Bluetooth** (Apagado / BLE / SPP según la placa, `bt.mode`; se aplica al reiniciar y lo avisa en amarillo) y **Reiniciar** (mantener pulsado 1,5 s). Se guarda al momento. El tema auto / claro / oscuro sigue en el botón ◐ de la cabecera.
+- **⚙ > Ajustes**: brillo (−/+), atenuar sin tocar (Nunca / 1 / 5 / 15 min, `lcd.dimS`; en la AMOLED se apaga), **Bluetooth** (Apagado / BLE / SPP según la placa, `bt.mode`; se aplica al reiniciar y lo avisa en amarillo) y **Reiniciar** (mantener pulsado 1,5 s). Se guarda al momento. El tema auto / claro / oscuro sigue en el botón ◐ de la cabecera.
 - **⚙ > Información**: nombre, indicativo, placa, WiFi, IP, puertos, Bluetooth, tiempo encendida, **reloj** (quién puso la hora: GPS, NTP o RTC, y hace cuánto), microSD (LCD-7 / 7B: espacio libre y líneas del registro) y **Acerca de** con el QR del donativo (paypal.me/ea7jrs; tocarlo lo amplía, otro toque vuelve).
 - **Reloj de la placa (RTC)**: la ESP32-C5-Touch-LCD-3.5 y la AMOLED de 2,41" llevan un PCF85063. Al arrancar se toma la hora de él (sin red ni GPS el tema automático, el sol, la luna y los registros ya tienen fecha); cuando el GPS o el NTP ponen la hora, se guarda en él (al cambiar y como mucho una vez por hora). Es la última fuente: GPS > NTP > RTC. La LCD-7 y la 7B no tienen RTC.
-- **Colores**: de serie, la paleta de la app Android (la misma que APRS LoRa+ Display); con `lcd.theme` 1, la de la WebUI (cabecera roja).
+- **Colores**: en oscuro, la paleta de la app Android (la misma que APRS LoRa+ Display); en claro, la de la WebUI. El menú y los ajustes son listas compactas; los mismos ajustes están en la WebUI (Ajustes).
 - **Brillo y apagado**: `lcd.bright` y `lcd.dimS`. La LCD se atenúa; la AMOLED se apaga para que no queden marcas. El primer toque solo la enciende.
 
 ## 9. App Android

@@ -6,7 +6,7 @@ Se edita entera desde la WebUI (*Configuración*) o la app (`cfgget` / `cfgset`)
 |---|---|---|
 | `name` | `APRS-Rotor` | nombre en la red (mDNS `APRS-Rotor.local`), en Bluetooth y punto de acceso |
 | `pin` | `123456` | PIN de control (app y WebUI). Vacío = sin PIN |
-| `wifi.mode` | 2 | 0 apagada, 1 cliente (si en 30 s no entra, abre el punto de acceso de rescate), 2 punto de acceso |
+| `wifi.mode` | 2 | 0 apagada, 1 cliente (si en 30 s no entra, abre el punto de acceso de rescate y sigue buscando la red; al volver, entra y lo apaga), 2 punto de acceso. En la red de casa se llama como `name` en minúsculas y sin espacios (`aprs-rotor.local`, también en el router) |
 | `wifi.ssid` / `pass` | — | red de casa |
 | `wifi.apPass` | `aprsrotor` | contraseña del punto de acceso (≥ 8) |
 | `wifi.ntp` | `ntp.roa.es` | NTP (hora oficial de España, ROA; de reserva `hora.roa.es` y `pool.ntp.org`). Necesaria para el código TOTP de APRS. La hora del GPS de la red (`lan`) manda sobre NTP |
@@ -21,8 +21,7 @@ Se edita entera desde la WebUI (*Configuración*) o la app (`cfgget` / `cfgset`)
 | `remote.host` / `port` | — / 4533 | `driver` 2: IP o nombre del rotctld (la Raspberry Pi con el Stepper HAT, otra caja, cualquier rotctld de Hamlib). Los límites salen de su `\dump_state` (hasta entonces, `serial.minAz` / `maxAz` / `maxEl`); `serial.pollMs` = cada cuánto se lee la posición. Ver [RASPBERRY_HATS.md](RASPBERRY_HATS.md#emparejar-la-pi-con-una-pantalla-o-con-la-app) |
 | `led` | según placa | LED de estado: fijo moviéndose, parpadeo rápido con fallo |
 | `lcd.bright` | 80 | brillo de la pantalla táctil, 10-100 % (solo placas con pantalla; también desde la pantalla de información) |
-| `lcd.theme` | 0 | paleta de la pantalla: 0 = la de la app Android (la misma que APRS LoRa+ Display), 1 = la de la WebUI (cabecera roja); cambia al momento |
-| `lcd.mode` | 0 | tema de la pantalla: 0 = auto (claro con el sol sobre el horizonte en la posición de la caja; sin hora o sin posición, oscuro), 1 = claro (el de la WebUI), 2 = oscuro (la paleta de `lcd.theme`); también con el botón ◐ de la cabecera |
+| `lcd.mode` | 0 | tema de la pantalla: 0 = auto (claro con el sol sobre el horizonte en la posición de la caja; sin hora o sin posición, oscuro), 1 = claro (el de la WebUI), 2 = oscuro (la paleta de la app); también con el botón ◐ de la cabecera |
 | `lcd.dimS` | 300 | segundos sin tocar la pantalla hasta bajar el brillo al 10 % (AMOLED: se apaga) (0 = nunca); el primer toque solo la enciende |
 
 **Pines del PCF8574 externo**: `120`-`127` (`direct.pcfAddr`). **Pines del expansor**: `100`-`115` son EXIO0-EXIO15 (solo salidas de nivel, sin PWM: `outMode` 0) y `200` es EXIO_ADC (lectura en cuentas). ESP32-C5-Touch-LCD-3.5: expansor CH32V, en el conector EXIO8-EXIO15 y EXIO_ADC ([WAVESHARE_C5_LCD35.md](WAVESHARE_C5_LCD35.md)). ESP32-S3-Touch-AMOLED-2.41: TCA9554, en el conector EXIO5-EXIO7, sin ADC ([WAVESHARE_S3_AMOLED241.md](WAVESHARE_S3_AMOLED241.md)).

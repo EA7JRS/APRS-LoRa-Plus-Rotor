@@ -88,20 +88,10 @@ See [section 14](#14-raspberry-pi).
 
 1. On first boot the board opens the **APRS-Rotor** WiFi network (password `aprsrotor`).
 2. Join it and open **http://192.168.4.1/**. User `admin`, password = the PIN (`123456`).
-3. In **Configuración** (configuration) press *Leer* (read), change what you need and press *Guardar y reiniciar* (save and restart):
+3. In the WebUI, **Conectividad** (connectivity): *Buscar redes* (scan), pick your home network, type the password and press **Guardar** (save, top right). In **Estación** (station) set the name, the callsign with SSID (`EA7JRS-12`) and **change the PIN**; in **Rotor**, how the antenna is driven. A single **Guardar** saves everything: the box restarts and applies it.
+4. After the restart the box is on your network and the WebUI is at **http://aprs-rotor.local/** (the name in lower case without spaces; the router lists it the same way) or at the IP your router gives it. The screen shows it in *⚙ > Información* (IP row).
 
-| Key | What to set |
-|---|---|
-| `name` | box name: WiFi, Bluetooth and `name.local` |
-| `pin` | **change it**: it protects the app, the WebUI and control |
-| `wifi.mode` | `1` to join your network (`wifi.ssid`, `wifi.pass`); `2` keeps the access point; `0` turns WiFi off |
-| `aprs.call` | rotor callsign with an SSID (e.g. `EA7JRS-12`) |
-| `driver` | `0` direct drive, `1` serial gateway, `2` another box's rotctld over the network (`remote.host` / `remote.port`) |
-| `bt.mode` | `1` BLE (app), `2` SPP (tracker with the original ESP32), `0` off |
-
-4. After the restart the WebUI is at **http://APRS-Rotor.local/** (or the IP your router gives it).
-
-If the board cannot join your WiFi within 30 s, it opens the **APRS-Rotor** rescue access point so you can fix it.
+If the board cannot join your WiFi within 30 s, it opens the **APRS-Rotor** rescue access point so you can fix it, and **keeps looking for your home network**: when it comes back (e.g. the router boots later after a power cut), it joins it and turns the access point off.
 
 Every option is listed in [CONFIG.md](CONFIG.md). The configuration is stored on the board (`/rotor_conf.json`), and the app and the WebUI read and write all of it.
 
@@ -198,23 +188,13 @@ The raw reading (millivolts or counts) is shown next to the position.
 
 ## 7. WebUI
 
-At `http://APRS-Rotor.local/` (boards) or `http://IP:8080/` (Raspberry Pi). User `admin`, password = PIN (or `net.webPass`).
+At `http://aprs-rotor.local/` or the IP (boards) or at `http://IP:8080/` (Raspberry Pi). User `admin`, password = PIN (or `net.webPass`). The same page on the boards and the Raspberry, laid out like the tracker WebUI: **categories on the left** (on top on a phone) and a single **Guardar** (save) button in the header. Each category shows only what the device has (no pins on the Raspberry; no Hamlib or stepper motors on the boards).
 
-| Section | What it does |
-|---|---|
-| **Posición** (position) | dial (as on the touch screen, section 8; the needle turns the short way), current azimuth and elevation, status and raw reading |
-| **Mando** (control) | (next to Position) **Ir** (go) to an azimuth and elevation; CCW / CW / UP / DOWN while held; **STOP**; **Park**; **Borrar fallo** (clear fault); **Sol** / **Luna** / **🛰 SAT** (satellite picker) |
-| **GPS** | (with its own GPS) status (fix 2D / 3D, PPS, satellites used/seen), **position** in the chosen format, **altitude** in the chosen units and an **8-character Maidenhead locator** (e.g. `IM97mo15`) computed from the position |
-| **Objetivo en seguimiento** (target being tracked) | (below GPS) when tracking sun / moon / P2P / satellite: name, az/el and distance in the chosen units; a satellite adds max elevation and LOS; or "below the horizon, waiting". It also shows the **target you follow from the Android app** (an APRS station, a CW beacon or the tracker's aim, with a 🎯 and its name): the app labels it in each command and the card clears itself if it stops arriving |
-| **Calibración** (calibration) | point A, point B and offset fix (direct drive) |
-| **CAT** | (with `cat.proto`) frequency, step, modes, A/B, CTCSS tone, S-meter (the same as the screen and the app), PTT and Doppler tracking |
-| **Estación** (station) | (⚙ menu) callsign and the station's fixed coordinates |
-| **Conectividad** (connectivity) | (⚙ menu) **Bluetooth** — on the Raspberry Pi, **BLE** (`bt.ble`) and **SPP GS-232** (`bt.spp`) checkboxes; on the boards, the Bluetooth mode. **Wi-Fi** — on the boards, mode, SSID, password and NTP; on the Raspberry Pi the OS handles Wi-Fi. **Network** — rotctld and its port, the app's JSON port (4534) and the WebUI port. Turn off BLE if another program uses this device's Bluetooth (e.g. Meshtastic); the app then connects over Wi-Fi with the IP or the `.local` name |
-| **Configuración** (configuration) | the whole file: *Leer* (read), edit, *Guardar y reiniciar* (save and restart); passwords show as `********` and are left unchanged |
-| **Actualizar firmware** (update firmware) | upload a `firmware.bin` |
-| **Acerca de** (about) | version, board and © 2026 Manuel - EA7JRS |
-| **Aspecto** (appearance) | header button ◐: **Automatic** (day/night by sunrise/sunset at your position, like sat-aprs; without a position yet, 07–19 h), **Light** or **Dark**; remembered in the browser, like the other EA7JRS WebUIs. The dial stays dark. |
-| **Coordinates / Units** | in the same header menu: **coordinate format** (Decimal, DMS degrees-minutes-seconds, DM degrees-decimal-minutes / nautical) and **units** (Metric, Imperial, Nautical; altitude in m / ft and distances in km / mi / NM), and a button that **shows or hides** the Calibration, Configuration and About cards (hidden by default). Remembered in the browser. |
+**Mando** (control, like the screen and its ⚙ menu): **Panel** (as on the screen: dial with **Az** and **El** in its lower corners, **GPS** and **Objetivo** (target) cards on the right and the status; **CCW · STOP · CW · DOWN · PARK · UP**; go to Az / El, clear fault, follow Sun / Moon and, on the Raspberry, SAT and H1), **Radio (CAT)** (frequency, step, modes, A/B, PTT, Doppler, S-meter, bands), **Memorias** (memories, split, CTCSS, filter) and **Antena** (360° signal sweep, auto-peak, IBP; on the Raspberry also antenna profile, gain calibration, Inmarsat, pointing model, StallGuard).
+
+**Ajustes** (settings; changed together and saved with **Guardar**, which shows how many changes are pending; the box restarts and the page comes back by itself): **Ajustes** (as *⚙ > Ajustes* on the screen: display brightness, dimming and theme, applied at once without restarting; Bluetooth; restart), **Estación** (name, callsign, fixed position, PIN, beacon comment, LED), **Conectividad** (WiFi status with network, signal, IP and `.local` name; WiFi mode, network scan, passwords, NTP; rotctld / JSON / WebUI ports, WebUI user, USB and SPP protocols), **Rotor** (direct drive, serial gateway with UART / RS485 / bus, or another box's rotctld; Hamlib model on the Raspberry; park and sky tracking), **Control directo** (boards: outputs, I2C, ADS1115, relay board and, per axis, pins, sensor, limits, speeds, ramps, stall and calibration), **Calibración**, **Emisora (CAT)** (protocol, UART or network, CI-V, PTT, Doppler, rigctld), **APRS / LoRa**, **GPS** (plus coordinate format and units, kept in the browser), **Red local** (NMEA 0183 / gpsd / Signal K, UDP, OpenWeatherMap, heading), **Viento** (wind protection, anemometer), **Sensores** (board IMU, NMEA 2000 CAN, attitude compensation), **microSD** and **Avanzado** (the whole JSON, firmware update on the boards or software update on the Raspberry).
+
+**Información**: the data of the screen's *⚙ > Información* and **Acerca de** (about) with the donation button. Header **◐**: automatic (day / night from sunrise and sunset at your position), light or dark; kept in the browser.
 
 ### 7.1 GPS and attitude compensation on the ESP32 screens
 
@@ -230,15 +210,15 @@ The ESP32 screen boards (not only the Raspberry Pi) now have the same position a
 - **Compass** (the same dial as the WebUI, the Android app, APRS LoRa+ Display and sat-aprs): ticks every 5° and numbers every 30°, N in red; blue needle with a counterweight = position; amber index on the rim and dotted line = target; red rim = the zone between the stops (when it is not a full turn); orange arc = overlap zone.
 - **Readouts in the bottom corners** of the dial (as in the WebUI): **Az** left and **El** right, label above the value, two decimals and a small degree sign. The dial is centred in its space and as large as it fits.
 - **Cards** (landscape, on the right, as in the Raspberry Pi WebUI): **GPS** (the board's u-blox receiver or the network position: status, satellites, latitude, longitude, altitude and locator; without GPS, the fixed position) and **Objetivo** (target: Sun, Moon or fixed, with its Az / El); below them, the status (moving, wind, APRS or the fault). On the portrait screen the status stays below the dial.
-- **Header**: **◐** switches between auto (light from sunrise to sunset at the box position), light and dark (`lcd.mode` 0 / 1 / 2; dark uses the `lcd.theme` palette); **⚙** opens the menu (**Ajustes** / settings, **Información** / information and, with a radio, **Radio (CAT)**; × goes back).
+- **Header**: **◐** switches between auto (light from sunrise to sunset at the box position), light and dark (`lcd.mode` 0 / 1 / 2; dark uses the Android app palette); **⚙** opens the menu (**Ajustes** / settings, **Información** / information and, with a radio, **Radio (CAT)**; × goes back).
 - **Buttons**: **CCW · STOP · CW · DOWN · PARK · UP**. The movement buttons move while held.
 - **Aiming**: hold the compass for half a second, drag to the heading (green needle) and release. A short tap does not move anything.
 - **Fault**: shown in red; tap it to clear it.
 - **CAT** (header button, with `cat.proto`): frequency, − / step / +, LSB · USB · CW · FM · AM · DIG, *Seguir* (Doppler), A / B and PTT while held. The CTCSS tone shows next to the radio's name. The **S-meter** is the Android app's: 9 S segments and 6 over S9 (+10 … +60 dB) in the IARU colours (green-blue, yellow, orange at S9, red), unlit ones dimmed, scale 1 3 5 7 9 / +20 +40 +60 and the reading ("S7", "S9+20") in the colour of the last segment; "S—" with no data.
-- **⚙ > Ajustes** (settings): brightness (−/+), dark-mode palette (App / Rotor, `lcd.theme`), dim when idle (Never / 1 / 5 / 15 min, `lcd.dimS`; the AMOLED turns off), **Bluetooth** (Off / BLE / SPP depending on the board, `bt.mode`; applied on restart, shown in yellow) and **Reiniciar** (restart; hold 1.5 s). Saved at once. Auto / light / dark stays on the ◐ header button.
+- **⚙ > Ajustes** (settings): brightness (−/+), dim when idle (Never / 1 / 5 / 15 min, `lcd.dimS`; the AMOLED turns off), **Bluetooth** (Off / BLE / SPP depending on the board, `bt.mode`; applied on restart, shown in yellow) and **Reiniciar** (restart; hold 1.5 s). Saved at once. Auto / light / dark stays on the ◐ header button.
 - **⚙ > Información** (information): name, callsign, board, WiFi, IP, ports, Bluetooth, uptime, **clock** (who set the time: GPS, NTP or RTC, and how long ago), microSD (LCD-7 / 7B: free space and log lines) and **Acerca de** (about) with the donation QR code (paypal.me/ea7jrs; tap it to enlarge, tap again to go back).
 - **Board clock (RTC)**: the ESP32-C5-Touch-LCD-3.5 and the 2.41" AMOLED have a PCF85063. At boot the time is taken from it (with no network or GPS the auto theme, sun, moon and logs already have a date); when GPS or NTP set the time, it is stored back (on change and at most once an hour). It is the last source: GPS > NTP > RTC. The LCD-7 and 7B have no RTC.
-- **Colours**: by default, the Android app palette (the same as APRS LoRa+ Display); with `lcd.theme` 1, the WebUI one (red header).
+- **Colours**: dark, the Android app palette (the same as APRS LoRa+ Display); light, the WebUI one. The menu and settings are compact lists; the same settings are in the WebUI (Ajustes).
 - **Brightness and sleep**: `lcd.bright` and `lcd.dimS`. The LCD dims; the AMOLED turns off so it does not get burn-in. The first touch only wakes it.
 
 ## 9. Android app

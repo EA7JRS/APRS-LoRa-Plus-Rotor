@@ -27,14 +27,14 @@ Controlador de rotores de antena compatible con Hamlib. Lo manejan el tracker AP
 
 1. Conéctate a la WiFi **APRS-Rotor** (contraseña `aprsrotor`).
 2. Abre **http://192.168.4.1/** (usuario `admin`, contraseña `123456`).
-3. En **Configuración** (*Leer*, editar, *Guardar y reiniciar*):
-   - `wifi.mode: 1`, `wifi.ssid` y `wifi.pass` de tu red.
-   - `pin`: cambia el `123456` por el tuyo.
-   - `aprs.call`: tu indicativo con SSID para el rotor (por ejemplo `EA7JRS-12`).
-   - `driver`: `0` control directo, `1` pasarela serie a un controlador comercial.
-4. Tras reiniciar, la WebUI está en **http://APRS-Rotor.local/** (o en la IP que le dé tu router).
+3. En la WebUI (categorías a la izquierda, un solo **Guardar** arriba):
+   - **Conectividad**: *Buscar redes*, elige la tuya y escribe la contraseña.
+   - **Estación**: tu indicativo con SSID (por ejemplo `EA7JRS-12`) y **cambia el PIN** `123456`.
+   - **Rotor**: control directo, pasarela serie a un controlador comercial o el rotctld de otra caja.
+   - Pulsa **Guardar**: la caja se reinicia.
+4. Ya en tu red, la WebUI está en **http://aprs-rotor.local/** (o en la IP del router; la pantalla la muestra en *⚙ > Información*).
 
-Si la placa no entra en tu WiFi en 30 s, vuelve a abrir el punto de acceso **APRS-Rotor** para corregirlo.
+Si la placa no entra en tu WiFi en 30 s, abre el punto de acceso **APRS-Rotor** para corregirlo y sigue buscando tu red: cuando vuelve, entra y lo apaga.
 
 ## 4. Conecta el rotor
 
@@ -67,7 +67,7 @@ En la WebUI, **Calibración**: lleva el rotor a un extremo (por ejemplo 0°), es
 - **Tracker APRS LoRa+**: WebUI del tracker → *Antenna rotor* → *Transport* = TCP, *Host* = `APRS-Rotor.local`, *Port* = 4533 (o Bluetooth SPP con un ESP32 original).
 - **GPredict / Look4Sat / PstRotator**: Hamlib «NET rotctl», `IP:4533`.
 - **PC por USB**: la placa se presenta como un GS-232B (`rotctl -m 603 -r /dev/ttyUSB0`).
-- **Pantalla táctil**: mantén pulsado un botón para mover; mantén la brújula medio segundo, arrastra y suelta para apuntar. ◐ = auto / claro / oscuro; ⚙ = **Ajustes** (brillo, paleta, atenuar, Bluetooth, reiniciar) e **Información** (con el reloj y el QR del donativo). La C5 y la AMOLED guardan la hora en su reloj PCF85063 y miden su inclinación (IMU: compensar la base o leer la elevación) y la batería; microSD en la LCD-7, 7B, C5 y AMOLED (`log.sd`); CAN NMEA 2000 en la LCD-7 / 7B (`can.on`, apaga el USB nativo).
+- **Pantalla táctil**: mantén pulsado un botón para mover; mantén la brújula medio segundo, arrastra y suelta para apuntar. ◐ = auto / claro / oscuro; ⚙ = **Ajustes** (brillo, atenuar, Bluetooth, reiniciar) e **Información** (con el reloj y el QR del donativo). La C5 y la AMOLED guardan la hora en su reloj PCF85063 y miden su inclinación (IMU: compensar la base o leer la elevación) y la batería; microSD en la LCD-7, 7B, C5 y AMOLED (`log.sd`); CAN NMEA 2000 en la LCD-7 / 7B (`can.on`, apaga el USB nativo).
 - **Viento (opcional)**: con `wind.on: true` y el tiempo de internet de la app activado, la caja aparca el rotor con rachas de `wind.park` m/s (15) o más. Con un anemómetro de cazoletas en la caja (`wind.anemoPin`, `wind.kmhPerHz`), usa el suyo en vez del de internet.
 - **Red local (opcional)**: grupo `lan`: viento del instrumento de 4″ o de Signal K, posición de gpsd o del móvil y, en un barco o un coche, acimut verdadero con el rumbo (`lan.heading`). La hora sale del GPS de la red o de `ntp.roa.es` (hora oficial de España). Ver el [manual, apartado 19](MANUAL_ES.md#19-red-local-rumbo-y-hora).
 - **Sol y luna**: WebUI > *Mando* > *Sol* / *Luna* (ruido solar, rebote lunar), con `aprs.lat` / `aprs.lon` y la hora. Ver el [apartado 20](MANUAL_ES.md#20-sol-luna-declinación-y-beaufort).
@@ -76,7 +76,7 @@ En la WebUI, **Calibración**: lleva el rotor a un extremo (por ejemplo 0°), es
 - **Emisora o SDR (CAT, opcional)**: emisora a `cat.rx` / `cat.tx` (3,3 V; MAX3232 si es RS-232), `cat.proto` (1 Icom, 2 Yaesu, 3 FT-817/857/897, 4 Kenwood/Elecraft, 5 SDRconnect para el RSPdx-R2, 6 SDR++/gqrx), `cat.baud`, `cat.civ` (Icom). Se maneja con el botón **CAT** de la pantalla, la WebUI, la app (*Radio (CAT)*, con Doppler de satélites) o por rigctld en el puerto 4532. PTT apagado salvo `cat.ptt: true`. Tocar la frecuencia abre el teclado y las bandas; *⚙ > Memorias* (20 memorias, split, CTCSS, filtro) y *⚙ > Antena* (barrido de señal polar, auto-pico con el S-meter, balizas IBP). Ver [CAT.md](CAT.md).
 - **Enlace punto a punto (P2P)**: `track` > *P2P* para apuntar a otra estación (locator, la app o APRS); dos cajas se alinean entre sí. Ver el [apartado 22](MANUAL_ES.md#22-enlace-punto-a-punto-p2p).
 - **Raspberry Pi con HAT**: motores paso a paso (Waveshare Stepper Motor HAT, 2 ejes) + un **TMC2209** para el 3er eje de antenas estabilizadas (domo FB250+), con **selector de antenas** (`antenna`). El GPS **congela la posición con el equipo parado** (`gps.hold`) para que el apuntado no baile, y puede mandar el static hold al receptor u-blox (`gps.ublox`: `m8` Uputronics, `m10` MAX-M10S, `x20` ZED-X20P). Ver [RASPBERRY_HATS.md](RASPBERRY_HATS.md).
-- **Aspecto de la WebUI**: botón de la cabecera, Automático / Claro / Oscuro (se recuerda en el navegador). En el mismo menú: **formato de coordenadas** (Decimal / GMS / GM náutico) y **unidades** (Métrico / Imperial / Náutico). La tarjeta GPS muestra el **locator de 8 caracteres**.
+- **Aspecto de la WebUI**: botón ◐ de la cabecera, Automático / Claro / Oscuro (se recuerda en el navegador). En **GPS**: **formato de coordenadas** (Decimal / GMS / GM náutico) y **unidades** (Métrico / Imperial / Náutico).
 
 ## Si algo falla
 

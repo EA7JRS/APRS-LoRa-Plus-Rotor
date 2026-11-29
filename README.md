@@ -31,7 +31,7 @@ En las placas con pantalla, la caja se maneja desde la propia pantalla: esfera y
 | Esfera y mando | Emisora (CAT) con seguimiento Doppler |
 |:---:|:---:|
 | ![Esfera y mando del rotor](docs/img/rotor_pantalla_esfera.png) | ![CAT de la emisora](docs/img/rotor_pantalla_cat.png) |
-| **Menú ⚙** | **Ajustes** (brillo, paleta, atenuar, Bluetooth, reiniciar) |
+| **Menú ⚙** | **Ajustes** (brillo, atenuar, Bluetooth, reiniciar) |
 | ![Menú](docs/img/rotor_pantalla_menu.png) | ![Ajustes](docs/img/rotor_pantalla_ajustes.png) |
 | **Teclado y bandas** (tocar la frecuencia) | **Memorias**, split, CTCSS y filtro |
 | ![Teclado y bandas](docs/img/rotor_pantalla_teclado.png) | ![Memorias](docs/img/rotor_pantalla_memorias.png) |
@@ -160,4 +160,4 @@ Pruebas: `make -C firmware/test_host run ARDUINOJSON=/ruta/ArduinoJson/src` y `c
 
 GPL-3.0-or-later. Copyright (C) 2026 Manuel - EA7JRS.
 Formatos de los protocolos tomados del código de [Hamlib](https://github.com/Hamlib/Hamlib) (GS-232A/B, SPID, EasyComm, rotctld).
-Pantalla: secuencia del ST7796 y registros del expansor tomados de los ejemplos de Waveshare; letras de DejaVu Sans y, en el S-meter, Barlow Condensed y Share Tech Mono como en la app Android (OFL; [firmware/src/NOTICE_FONTS.md](firmware/src/NOTICE_FONTS.md)). Colores de serie: los de la app (`lcd.theme`).
+Pantalla: secuencia del ST7796 y registros del expansor tomados de los ejemplos de Waveshare; letras de DejaVu Sans y, en el S-meter, Barlow Condensed y Share Tech Mono como en la app Android (OFL; [firmware/src/NOTICE_FONTS.md](firmware/src/NOTICE_FONTS.md)). Colores: los de la app en oscuro y los de la WebUI en claro.
