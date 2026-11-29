@@ -205,6 +205,8 @@ En `http://aprs-rotor.local/` o la IP (placas) o en `http://IP:8080/` (Raspberry
 | **Estación** | nombre, indicativo, latitud / longitud fijas, PIN, comentario de la baliza y LED |
 | **Conectividad** | estado de la WiFi (red, señal, IP y nombre `.local`), **WiFi** (modo, *Buscar redes*, contraseñas, NTP), puertos de rotctld / JSON / WebUI, usuario de la WebUI y protocolos del USB y del SPP |
 | **Rotor** | control directo, pasarela serie (controlador, UART, RS485, bus) o rotctld de otra caja; en la Raspberry, el modelo de Hamlib; aparcar y seguimiento del cielo |
+| **Motores** | (Raspberry) motores paso a paso: general (gpiochip, ENABLE, micropasos por software, búsqueda al arrancar, topes) y, por eje (acimut, elevación, inclinación), pines, sentido, pasos, micropasos, reducción, velocidad, aceleración, finales de carrera, **encoder AS5600** y **TMC2209** |
+| **Cielo y satélites** | (Raspberry) datos de satélites (TLE, refresco, AMSAT), **punto a punto**, **barrido por deriva H1**, **auto-pico con el SDR**, Inmarsat y modelo de apuntado |
 | **Control directo** | (placas) salidas, I2C, ADS1115, placa de relés y, por eje, pines, sensor, topes, velocidades, rampas, atasco y calibración |
 | **Calibración** | lectura en bruto, puntos A / B y corregir el desfase |
 | **Emisora (CAT)** | protocolo, UART o equipo en red, CI-V, PTT, Doppler y rigctld |

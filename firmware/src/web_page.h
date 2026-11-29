@@ -103,9 +103,11 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <button class="nav" data-pg="con">Conectividad</button>
 <button class="nav" data-pg="rot">Rotor</button>
 <button class="nav" data-pg="dir" data-plat="esp">Control directo</button>
+<button class="nav" data-pg="mot" data-plat="pi">Motores</button>
 <button class="nav" data-pg="cal" data-need="cal">Calibración</button>
 <button class="nav" data-pg="rig">Emisora (CAT)</button>
 <button class="nav" data-pg="aprsp">APRS / LoRa</button>
+<button class="nav" data-pg="sky" data-plat="pi">Cielo y satélites</button>
 <button class="nav" data-pg="gps">GPS</button>
 <button class="nav" data-pg="lan">Red local</button>
 <button class="nav" data-pg="wind">Viento</button>
@@ -198,7 +200,8 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="c"><h3>Bluetooth <span class="mut">· al reiniciar</span></h3><div class="fs">
 <label class="f" data-plat="esp">Bluetooth <select data-k="bt.mode" data-t="i" id="btSel"><option value="0">Apagado</option><option value="1">BLE (app)</option><option value="2">SPP (tracker con GS-232)</option></select></label>
 <label class="f ck" data-plat="pi"><input type="checkbox" data-k="bt.ble"> BLE para la app</label>
-<label class="f ck" data-plat="pi"><input type="checkbox" data-k="bt.spp"> SPP GS-232 (tracker)</label></div>
+<label class="f ck" data-plat="pi"><input type="checkbox" data-k="bt.spp"> SPP GS-232 (tracker)</label>
+<label class="f" data-plat="pi">Adaptador <input data-k="bt.adapter"></label></div>
 <p class="mut">Apaga el BLE si el Bluetooth lo usa otro programa (Meshtastic…): la app entra entonces por WiFi (TCP 4534).</p></div>
 <div class="c"><h3>Reiniciar</h3><div class="row"><button class="stop" onclick="if(confirm('¿Reiniciar el equipo?')){cmd({c:'reboot'});modal('Reiniciando…');waitBack()}">Reiniciar el equipo</button></div></div>
 </section>
@@ -236,18 +239,27 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <p class="mut">rotctld (Hamlib NET rotctl, modelo 2) y el protocolo JSON de la app por TCP. Bluetooth: en Ajustes.</p></div>
 <div class="c"><h3>Puertos serie del ordenador</h3><div class="fs">
 <label class="f" data-plat="esp">USB <select data-k="usb.proto" data-t="i"><option value="0">GS-232A</option><option value="1">GS-232B</option><option value="2">EasyComm II</option><option value="3">Rot2Prog</option><option value="4">rotctld (texto)</option><option value="5">Registro (log)</option></select></label>
+<label class="f" data-plat="pi" style="grid-column:1/-1">Puertos donde la Pi hace de controlador (JSON) <textarea data-k="serialPorts" data-t="json" style="height:70px" placeholder='[{"device":"/dev/rotor-link","proto":1,"baud":9600}]'></textarea></label>
 <label class="f">Bluetooth SPP <select data-k="bt.sppProto" data-t="i"><option value="0">GS-232A</option><option value="1">GS-232B</option><option value="2">EasyComm II</option><option value="3">Rot2Prog</option><option value="4">rotctld (texto)</option></select></label></div>
 <p class="mut">Protocolo que habla la caja por el USB y por el Bluetooth clásico (SPP) hacia un programa o el tracker.</p></div>
 </section>
 
 <section class="pg" id="pg-rot"><h2>Rotor</h2>
 <div class="c" data-plat="pi"><div class="fs">
+<label class="f">Qué mueve la antena <select data-k="driver" id="piDrv" onchange="rotVis()"><option value="hamlib">Un controlador con Hamlib (rotctld)</option><option value="stepper">Motores paso a paso (Stepper HAT)</option></select></label></div>
+<p class="mut" id="piStep">Motores paso a paso: pines, micropasos, reducción, finales de carrera, encoder y TMC2209 en <b>Motores</b>.</p></div>
+<div class="c" data-plat="pi" id="piHl"><h3>Hamlib</h3><div class="fs">
 <label class="f">Rotor / antena (Hamlib) <select id="selHl" onchange="hlSel(this.value)"><option value="">Otro (número)…</option><option value="1">Dummy (pruebas)</option><option value="seatel">Antena Sea Tel (rotctld local 4543)</option><option value="2">rotctld en red (NET rotctl)</option>
 <option value="601">Yaesu GS-232A</option><option value="603">Yaesu GS-232B</option><option value="602">Yaesu / Kenpro GS-232</option><option value="202">EasyComm II</option><option value="204">EasyComm III</option><option value="201">EasyComm I</option>
 <option value="901">SPID Rot2Prog</option><option value="902">SPID Rot1Prog</option><option value="405">Green Heron RT-21</option><option value="403">Hy-Gain DCU-1</option><option value="401">Idiom Press Rotor-EZ</option></select></label>
 <label class="f">Modelo nº <input data-k="hamlib.model" type="number" id="hlModel"></label>
 <label class="f">Puerto <input data-k="hamlib.device" id="hlDev"></label>
-<label class="f">Baudios <input data-k="hamlib.speed" type="number" id="hlSpeed"></label></div>
+<label class="f">Baudios <input data-k="hamlib.speed" type="number" id="hlSpeed"></label>
+<label class="f">Opciones (<code>-C</code>) <input data-k="hamlib.conf" placeholder="clave=valor,…"></label><label class="f">Consulta cada ms <input data-k="hamlib.pollMs" type="number"></label>
+<label class="f">Puerto interno <input data-k="hamlib.port" type="number"></label><label class="f">Programa rotctld (vacío = el del sistema) <input data-k="hamlib.rotctld"></label>
+<label class="f">AZ mín ° (vacío = Hamlib) <input data-k="hamlib.minAz" type="number"></label><label class="f">AZ máx ° <input data-k="hamlib.maxAz" type="number"></label>
+<label class="f">EL mín ° <input data-k="hamlib.minEl" type="number"></label><label class="f">EL máx ° <input data-k="hamlib.maxEl" type="number"></label>
+<label class="f">Elevación <select data-k="hamlib.hasEl" data-t="tri"><option value="">Lo que diga Hamlib</option><option value="1">Sí</option><option value="0">No (solo acimut)</option></select></label></div>
 <p class="mut">Cualquier modelo de Hamlib (<code>rotctl -l</code>). Antena Sea Tel: servicio <code>seatel_rotctld</code> local (<code>install.sh --seatel</code>). Con motores paso a paso (<code>driver</code> stepper) esto no se usa.</p></div>
 <div class="c" data-plat="esp"><div class="fs">
 <label class="f">Control <select data-k="driver" data-t="i" id="selDrv" onchange="rotVis()"><option value="0">Control directo (relés / puente H)</option><option value="1">Pasarela serie a un controlador</option><option value="2">rotctld de otra caja (red)</option></select></label>
@@ -286,7 +298,8 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <label class="f ck"><input type="checkbox" data-k="gps.hold"> Congelar posición parado</label>
 <label class="f">Arranque m/s <input data-k="gps.holdStart" type="number" step="0.01"></label><label class="f">Parada m/s <input data-k="gps.holdStop" type="number" step="0.01"></label><label class="f">Salto m <input data-k="gps.holdM" type="number"></label>
 <label class="f">Static hold u-blox <select data-k="gps.ublox"><option value="">no tocar</option><option value="m8">u-blox 8 (Uputronics)</option><option value="m10">u-blox M10 (MAX-M10S)</option><option value="x20">u-blox ZED-X20P</option></select></label>
-<label class="f">Velocidad cm/s <input data-k="gps.staticHoldCms" type="number"></label><label class="f">Distancia m <input data-k="gps.staticHoldDistM" type="number"></label></div>
+<label class="f">Velocidad cm/s <input data-k="gps.staticHoldCms" type="number"></label><label class="f">Distancia m <input data-k="gps.staticHoldDistM" type="number"></label>
+<label class="f">Puerto del receptor <input data-k="gps.dev"></label><label class="f">Socket de control de gpsd <input data-k="gps.ctrlSock"></label></div>
 <p class="mut">Cliente gpsd (Uputronics GPS/RTC HAT; host 127.0.0.1). Su posición manda sobre la de Estación. «Congelar posición parado» evita que el baile del fix mueva el apuntado.</p></div>
 <div class="c" data-plat="esp"><div class="fs">
 <label class="f ck"><input type="checkbox" data-k="gps.on"> Receptor u-blox en un conector</label>
@@ -329,7 +342,8 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <label class="f">Tipo <select data-k="cat.type"><option value="none">Sin CAT</option><option value="hamlib">Hamlib (rigctld local)</option><option value="rigctl">rigctld de la red (SDR++, gqrx)</option><option value="sdrconnect">SDRconnect (SDRplay)</option></select></label>
 <label class="f">Nombre <input data-k="cat.name"></label><label class="f">Modelo Hamlib (rigctl -l) <input data-k="cat.model" type="number"></label>
 <label class="f">Puerto <input data-k="cat.device"></label><label class="f">Baudios <input data-k="cat.speed" type="number"></label><label class="f">CI-V <input data-k="cat.civ"></label>
-<label class="f">Equipo en red <input data-k="cat.host"></label><label class="f">Puerto en red <input data-k="cat.port" type="number"></label><label class="f">Consulta cada ms <input data-k="cat.pollMs" type="number"></label></div></div>
+<label class="f">Equipo en red <input data-k="cat.host"></label><label class="f">Puerto en red <input data-k="cat.port" type="number"></label><label class="f">Consulta cada ms <input data-k="cat.pollMs" type="number"></label>
+<label class="f">Opciones Hamlib (<code>-C</code>) <input data-k="cat.conf"></label><label class="f">Puerto interno <input data-k="cat.internalPort" type="number"></label><label class="f">Programa rigctld <input data-k="cat.rigctld"></label></div></div>
 <div class="c"><h3>PTT, Doppler y rigctld</h3><div class="fs">
 <label class="f ck"><input type="checkbox" data-k="cat.ptt"> Permitir PTT (manteniendo pulsado)</label><label class="f">Límite de emisión s <input data-k="cat.pttMaxS" type="number"></label>
 <label class="f">Doppler: resintonizar cada Hz <input data-k="cat.trackStep" type="number"></label>
@@ -390,6 +404,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="c"><h3>Compensación de actitud</h3><div class="fs">
 <label class="f ck"><input type="checkbox" data-k="att.on"> Compensar escora / cabeceo / giro</label><label class="f">Reapuntar cada ° <input data-k="att.step" type="number" step="0.1"></label><label class="f">Dato viejo tras s <input data-k="att.staleS" type="number" step="0.5"></label>
 <label class="f">Signo escora <select data-k="att.rollSign" data-t="i"><option value="1">+</option><option value="-1">−</option></select></label><label class="f">Signo cabeceo <select data-k="att.pitchSign" data-t="i"><option value="1">+</option><option value="-1">−</option></select></label><label class="f">Signo giro <select data-k="att.yawSign" data-t="i"><option value="1">+</option><option value="-1">−</option></select></label>
+<label class="f ck"><input type="checkbox" data-k="att.level"> Nivelar con el 3.er eje (cross-level)</label><label class="f">Signo del eje X <select data-k="att.xSign" data-t="i"><option value="1">+</option><option value="-1">−</option></select></label>
 <label class="f">Cero escora ° <input data-k="att.rollZero" type="number" step="0.1"></label><label class="f">Cero cabeceo ° <input data-k="att.pitchZero" type="number" step="0.1"></label><label class="f">Cero giro ° <input data-k="att.yawZero" type="number" step="0.1"></label></div>
 <div class="row"><button onclick="cmd({c:'att',zero:true})">Tara (cero aquí)</button></div><p class="mut">Ver docs/ATTITUDE.md.</p></div>
 </section>
@@ -400,6 +415,44 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <label class="f">Una línea cada s <input data-k="log.everyS" type="number"></label><label class="f">Guardar días (0 = todo) <input data-k="log.keepDays" type="number"></label>
 <label class="f">CS de relleno GPIO <input data-k="log.cs" type="number"></label></div>
 <p class="mut" id="sdInfo"></p><p class="mut"><a href="/sd" target="_blank">Ficheros de la microSD</a> (registro diario y barridos).</p></div>
+</section>
+
+
+<section class="pg" id="pg-mot"><h2>Motores paso a paso</h2>
+<div class="c"><h3>General</h3><div class="fs">
+<label class="f">gpiochip (-1 = el del conector) <input data-k="stepper.chip" type="number"></label>
+<label class="f">ENABLE activo <select data-k="stepper.enActive" data-t="i"><option value="1">Alto (Rev2.1)</option><option value="0">Bajo</option></select></label>
+<label class="f ck"><input type="checkbox" data-k="stepper.modePins"> Micropasos por software (resistencias de 0 Ω)</label>
+<label class="f ck"><input type="checkbox" data-k="stepper.homeOnStart"> Buscar los finales de carrera al arrancar</label>
+<label class="f">AZ mín ° <input data-k="stepper.minAz" type="number" step="0.1"></label><label class="f">AZ máx ° <input data-k="stepper.maxAz" type="number" step="0.1"></label>
+<label class="f">EL mín ° <input data-k="stepper.minEl" type="number" step="0.1"></label><label class="f">EL máx ° <input data-k="stepper.maxEl" type="number" step="0.1"></label>
+<label class="f">Inclinación mín ° <input data-k="stepper.minX" type="number" step="0.01"></label><label class="f">Inclinación máx ° <input data-k="stepper.maxX" type="number" step="0.01"></label></div>
+<p class="mut">Waveshare Stepper Motor HAT (DRV8825) o TMC2209. El perfil de antena (Antena) se pone encima de esto. Ver docs/RASPBERRY_HATS.md.</p></div>
+<div class="c" id="stAz"></div><div class="c" id="stEl"></div><div class="c" id="stX"></div>
+</section>
+
+<section class="pg" id="pg-sky"><h2>Cielo y satélites</h2>
+<div class="c"><h3>Satélites</h3><div class="fs">
+<label class="f" style="grid-column:span 2">Datos (TLE) <input data-k="sat.tleUrl"></label><label class="f">Refrescar cada h (0 = no) <input data-k="sat.refreshH" type="number" step="0.5"></label>
+<label class="f">Pasos en las próximas h <input data-k="sat.horizonH" type="number" step="0.5"></label><label class="f ck"><input type="checkbox" data-k="sat.amsat"> Activos de AMSAT</label>
+<label class="f" style="grid-column:span 2">AMSAT Status <input data-k="sat.amsatUrl"></label></div></div>
+<div class="c"><h3>Punto a punto (P2P)</h3><div class="fs">
+<label class="f">Posición del otro extremo <select data-k="p2p.src"><option value="fixed">Fija (locator o coordenadas)</option><option value="net">De la red (app)</option><option value="aprs">De su baliza APRS</option></select></label>
+<label class="f">Locator <input data-k="p2p.loc"></label><label class="f">Latitud <input data-k="p2p.lat" type="number" step="0.00001"></label><label class="f">Longitud <input data-k="p2p.lon" type="number" step="0.00001"></label><label class="f">Altitud m <input data-k="p2p.alt" type="number"></label>
+<label class="f">Indicativo (APRS) <input data-k="p2p.call" data-t="u"></label><label class="f ck"><input type="checkbox" data-k="p2p.curv"> Curvatura terrestre</label></div>
+<div class="row"><button onclick="cmd({c:'track',t:'p2p'})">Apuntar al otro extremo</button></div><p class="mut">Ver docs/P2P.md.</p></div>
+<div class="c"><h3>Barrido por deriva (H1)</h3><div class="fs">
+<label class="f">Declinación desde ° <input data-k="drift.decStart" type="number"></label><label class="f">hasta ° <input data-k="drift.decEnd" type="number"></label><label class="f">paso ° <input data-k="drift.decStep" type="number" step="0.5"></label>
+<label class="f">Espera en cada una s <input data-k="drift.dwell" type="number"></label><label class="f" style="grid-column:span 2">CSV <input data-k="drift.csv"></label></div></div>
+<div class="c"><h3>Auto-pico con el SDR</h3><div class="fs">
+<label class="f">Sonda: equipo <input data-k="peak.host"></label><label class="f">Puerto <input data-k="peak.port" type="number"></label>
+<label class="f">Tipo <select data-k="peak.kind"><option value="line">Una línea con el número</option><option value="rigctl">rigctld (l STRENGTH)</option></select></label><label class="f">Pregunta <input data-k="peak.query"></label>
+<label class="f">Medio lado ° <input data-k="peak.span" type="number" step="0.1"></label><label class="f">Paso ° <input data-k="peak.step" type="number" step="0.1"></label><label class="f">Espera s <input data-k="peak.dwell" type="number" step="0.1"></label></div>
+<p class="mut">Sin sonda, el auto-pico usa el S-meter del CAT (Antena).</p></div>
+<div class="c"><h3>Inmarsat y modelo de apuntado</h3><div class="fs">
+<label class="f">Inmarsat: longitud ° (E +) <input data-k="inmarsat.lon" type="number" step="0.1"></label><label class="f">Nombre <input data-k="inmarsat.name"></label>
+<label class="f ck"><input type="checkbox" data-k="pointing.on"> Aplicar el modelo de apuntado</label></div>
+<p class="mut" id="ptCoef"></p><p class="mut">Las referencias se toman en Antena.</p></div>
 </section>
 
 <section class="pg" id="pg-adv"><h2>Avanzado</h2>
@@ -454,13 +507,13 @@ if(pg=='con')netRender();if(pg=='adv')loadCfg();else if(pg=='ant'&&PI)antLoad();
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show(b.dataset.pg)));
 function needs(){const c=(INFO&&INFO.caps)||{};const ok={cat:!!c.cat,cal:!!c.cal,ant:!!c.cat||PI,sd:!!c.sd,imuHw:!!c.imuHw,canHw:!!c.canHw,fwnet:!!c.fwnet};
 document.querySelectorAll('[data-plat],[data-need]').forEach(e=>{const p=!e.dataset.plat||(e.dataset.plat=='pi')==PI,n=!e.dataset.need||ok[e.dataset.need];e.style.display=p&&n?'':'none'});
-$('lcdc').style.display=c.lcd?'':'none';if($('fwUpd'))$('fwUpd').style.display=PI?'none':'';$('updRow').style.display=c.update?'':'none';
+if(CFG)rotVis();$('lcdc').style.display=c.lcd?'':'none';if($('fwUpd'))$('fwUpd').style.display=PI?'none':'';$('updRow').style.display=c.update?'':'none';
 const bs=$('btSel');if(bs&&!PI){[...bs.options].forEach(o=>{o.hidden=(o.value=='1'&&!c.ble)||(o.value=='2'&&!c.spp)})}}
 // ---- Ajustes: un solo Guardar (como el tracker). Los campos con data-k son claves de la configuracion; los que no
 // existen en este equipo se ocultan. Al guardar se lee la configuracion actual, se le ponen los cambios y se reinicia.
 function getK(o,p){return p.split('.').reduce((a,k)=>a==null?undefined:a[k],o)}
 function setK(o,p,v){const ks=p.split('.');let a=o;for(let i=0;i<ks.length-1;i++){if(a[ks[i]]==null||typeof a[ks[i]]!='object')a[ks[i]]={};a=a[ks[i]]}a[ks[ks.length-1]]=v}
-function readEl(el){const t=el.dataset.t;if(el.type=='checkbox')return el.checked;if(t=='i')return parseInt(el.value);if(t=='u')return el.value.trim().toUpperCase();if(el.type=='number')return el.value===''?null:+el.value;return el.value}
+function readEl(el){const t=el.dataset.t;if(el.type=='checkbox')return el.checked;if(t=='arr')return el.value.split(/[ ,;]+/).filter(Boolean).map(Number);if(t=='tri')return el.value===''?null:el.value=='1';if(t=='json'){try{return JSON.parse(el.value)}catch(e){return undefined}}if(t=='i')return parseInt(el.value);if(t=='u')return el.value.trim().toUpperCase();if(el.type=='number')return el.value===''?null:+el.value;return el.value}
 async function cfgGet(){const r=await api([{c:'cfgget'}]);return JSON.parse(r.filter(x=>x.e=='cfg').map(x=>x.d).join(''))}
 function axisHtml(ax,t){const F=(k,l,a)=>'<label class="f">'+l+' <input data-k="direct.'+ax+'.'+k+'" type="number"'+(a||'')+'></label>';
 return '<h3>'+t+'</h3><div class="fs">'+F('pinA','Relé CW / UP (IN1)')+F('pinB','Relé CCW / DOWN (IN2)')+F('pinPwm','PWM velocidad (-1 = no)')+
@@ -469,12 +522,20 @@ F('adcPin','ADC GPIO')+F('adsCh','Canal ADS1115')+F('min','Mínimo °',' step="0
 F('minSpeed','Velocidad mín (0-1)',' step="0.01"')+F('maxSpeed','Velocidad máx (0-1)',' step="0.01"')+F('rampMs','Rampa ms')+F('reverseMs','Pausa al invertir ms')+F('stallMs','Atasco: ms')+F('stallDeg','Atasco: °',' step="0.1"')+F('brakeMs','Freno ms')+F('filter','Filtro (0-1)',' step="0.01"')+F('limitMargin','Margen de los topes °',' step="0.1"')+
 F('rawA','Calibración: lectura A',' step="0.1"')+F('degA','Calibración: ° A',' step="0.1"')+F('rawB','Calibración: lectura B',' step="0.1"')+F('degB','Calibración: ° B',' step="0.1"')+'</div>'}
 $('axAz').innerHTML=axisHtml('az','Acimut');$('axEl').innerHTML=axisHtml('el','Elevación');
+function stHtml(ax,t){const k=x=>'stepper.'+ax+'.'+x,N=(x,l,st)=>'<label class="f">'+l+' <input data-k="'+k(x)+'" type="number"'+(st?' step="'+st+'"':'')+'></label>',C=(x,l)=>'<label class="f ck"><input type="checkbox" data-k="'+k(x)+'"> '+l+'</label>',T=(x,l)=>'<label class="f">'+l+' <input data-k="'+k(x)+'"></label>';
+return '<h3>'+t+'</h3><div class="fs">'+C('on','Eje en uso')+N('dir','DIR GPIO')+N('step','STEP GPIO')+N('en','ENABLE GPIO')+'<label class="f">MODE GPIO (tres, con comas) <input data-k="'+k('mode')+'" data-t="arr"></label>'+C('invert','Sentido invertido')+
+'<label class="f">ENABLE activo <select data-k="'+k('enActive')+'" data-t="i"><option value="1">Alto</option><option value="0">Bajo</option></select></label>'+N('stepsRev','Pasos por vuelta')+N('micro','Micropasos (DIP)')+N('gear','Reducción',0.001)+N('dps','Velocidad °/s',0.1)+N('accel','Aceleración °/s²',0.1)+C('hold','Corriente parado (retener)')+
+N('home','Final de carrera GPIO (-1 = no)')+N('homeAt','Ángulo del final °',0.1)+'<label class="f">Buscarlo hacia <select data-k="'+k('homeDir')+'" data-t="i"><option value="-1">Abajo / CCW</option><option value="1">Arriba / CW</option></select></label><label class="f">Final activo <select data-k="'+k('homeActive')+'" data-t="i"><option value="0">Bajo</option><option value="1">Alto</option></select></label>'+C('homePullup','Resistencia interna')+
+'</div><h3 style="margin-top:12px">Encoder AS5600</h3><div class="fs">'+C('enc.on','Encoder')+N('enc.bus','Bus I2C')+N('enc.addr','Dirección (54 = 0x36)')+N('enc.mux','TCA9548A (-1 = no)')+N('enc.muxCh','Canal')+N('enc.cpr','Cuentas por vuelta')+'<label class="f">Sentido <select data-k="'+k('enc.sign')+'" data-t="i"><option value="1">+</option><option value="-1">−</option></select></label>'+N('enc.offset','Desfase °',0.01)+N('enc.tol','Tolerancia °',0.1)+C('enc.correct','Corregir la posición (si no, solo avisar)')+
+'</div><h3 style="margin-top:12px">TMC2209 por UART</h3><div class="fs">'+C('tmc.on','TMC2209')+T('tmc.port','Puerto')+N('tmc.baud','Baudios')+N('tmc.addr','Dirección')+N('tmc.irun','Corriente marcha (0-31)')+N('tmc.ihold','Corriente parado (0-31)')+N('tmc.delay','Retardo')+N('tmc.sgthrs','StallGuard umbral')+N('tmc.tcoolthrs','TCOOLTHRS')+C('tmc.spread','SpreadCycle')+'</div>'}
+$('stAz').innerHTML=stHtml('az','Acimut (motor 1)');$('stEl').innerHTML=stHtml('el','Elevación (motor 2)');$('stX').innerHTML=stHtml('x','Inclinación / cross-level (3.er eje)');
+function ptCoefShow(){const p=CFG&&CFG.pointing;if(p&&$('ptCoef'))$('ptCoef').textContent='Coeficientes: IA '+p.ia+'° · CA '+p.ca+'° · NP '+p.np+'° · IE '+p.ie+'° · TF '+p.tf+'° · '+((p.points||[]).length)+' referencias'}
 function bindAll(){document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k,v=getK(CFG,k),lab=el.closest('.f')||el;
 if(v===undefined){lab.style.display='none';return}lab.style.display='';el.classList.remove('chg');
-if(el.type=='checkbox')el.checked=!!v;else if(el.dataset.t=='pw')el.value='';else el.value=v==null?'':''+v;
-if(!el._b){el._b=1;const f=()=>{const nv=readEl(el);if(el.dataset.t=='pw'?!el.value:(JSON.stringify(nv)===JSON.stringify(getK(CFG,k)))){delete DIRTY[k];el.classList.remove('chg')}else{DIRTY[k]=nv;el.classList.add('chg')}saveState()};el.addEventListener('input',f);el.addEventListener('change',f)}});
+if(el.type=='checkbox')el.checked=!!v;else if(el.dataset.t=='pw')el.value='';else if(el.dataset.t=='arr')el.value=(v||[]).join(', ');else if(el.dataset.t=='tri')el.value=v==null?'':(v?'1':'0');else if(el.dataset.t=='json')el.value=JSON.stringify(v);else el.value=v==null?'':''+v;
+if(!el._b){el._b=1;const f=()=>{const nv=readEl(el);if(nv===undefined){el.classList.add('chg');el.style.borderColor='var(--red)';return}el.style.borderColor='';if(el.dataset.t=='pw'?!el.value:(JSON.stringify(nv)===JSON.stringify(getK(CFG,k)))){delete DIRTY[k];el.classList.remove('chg')}else{DIRTY[k]=nv;el.classList.add('chg')}saveState()};el.addEventListener('input',f);el.addEventListener('change',f)}});
 const s=$('selHl');if(s&&CFG.hamlib){const m=+CFG.hamlib.model,d=(CFG.hamlib.device||'').trim();s.value=(m==2&&d=='127.0.0.1:4543')?'seatel':([...s.options].some(o=>o.value==''+m)?''+m:'')}
-rotVis();lcdLoad()}
+rotVis();lcdLoad();ptCoefShow()}
 function saveState(){const n=Object.keys(DIRTY).length,b=$('saveBtn');b.classList.toggle('hot',n>0);b.textContent=n?'Guardar ('+n+')':'Guardar'}
 window.addEventListener('beforeunload',e=>{if(Object.keys(DIRTY).length){e.preventDefault();e.returnValue=''}});
 async function loadConfig(){try{CFG=await cfgGet();PI=!!CFG.hamlib;bindAll();needs()}catch(e){}}
@@ -484,7 +545,7 @@ modal('Guardando…');let c;try{c=await cfgGet()}catch(e){modal('El equipo no co
 const wifiChg=ks.some(k=>k.startsWith('wifi.'));ks.forEach(k=>setK(c,k,DIRTY[k]));let e;try{e=await cfgPut(c)}catch(x){modal('El equipo no contesta.',true);return}
 if(e){modal('No se ha guardado: '+e.m,true);return}DIRTY={};saveState();modal(wifiChg?'Guardado. El equipo se reinicia con la WiFi nueva: si cambia de red, ábrelo en http://'+((INFO&&INFO.wifi&&INFO.wifi.host)||'aprs-rotor.local')+' desde esa red.':'Guardado. El equipo se reinicia…');waitBack()}
 async function waitBack(){const t0=Date.now();await sleep(5000);while(Date.now()-t0<120000){try{const r=await fetch('/api',{method:'POST',body:'{"c":"info"}\n'});if(r.ok){location.reload();return}}catch(e){}await sleep(2000)}modal('El equipo no contesta todavía. Recarga la página cuando vuelva (puede haber cambiado de red).',true)}
-function rotVis(){const d=$('selDrv');if(!d||PI)return;const v=d.value;$('rotProto').style.display=$('rotBaud').style.display=v=='1'?'':'none';$('rotSer').style.display=v=='1'?'contents':'none';['rotHost','rotPort'].forEach(i=>$(i).style.display=v=='2'?'':'none')}
+function rotVis(){if(PI){const v=$('piDrv').value;$('piHl').style.display=v=='hamlib'?'':'none';$('piStep').style.display=v=='stepper'?'':'none';return}const d=$('selDrv');if(!d)return;const v=d.value;$('rotProto').style.display=$('rotBaud').style.display=v=='1'?'':'none';$('rotSer').style.display=v=='1'?'contents':'none';['rotHost','rotPort'].forEach(i=>$(i).style.display=v=='2'?'':'none')}
 function hlSel(v){const set=(id,x)=>{const e=$(id);e.value=x;e.dispatchEvent(new Event('change'))};if(v=='seatel'){set('hlModel',2);set('hlDev','127.0.0.1:4543');set('hlSpeed',9600)}else if(v)set('hlModel',v)}
 // Pantalla de la placa: brillo, atenuar y tema al momento (orden "lcd"), sin reiniciar
 function lcdLoad(){const l=CFG&&CFG.lcd;if(!l)return;$('lcB').value=l.bright;$('lcBv').textContent=l.bright+' %';$('lcD').value=''+l.dimS;$('lcM').value=''+(l.mode||0)}
