@@ -220,6 +220,8 @@ En `http://aprs-rotor.local/` o la IP (placas) o en `http://IP:8080/` (Raspberry
 
 **Información**: los datos de *⚙ > Información* de la pantalla (placa, mando, red, puertos, reloj, microSD, batería, sensores, CAN…) y **Acerca de** con el donativo.
 
+**Rotor + CAT** (en *Mando*, con emisora): pantalla dividida con la esfera, los botones del rotor e *Ir a* a la izquierda y la radio (frecuencia, S-meter, modos, mandos y bandas) a la derecha; en vertical, arriba y abajo. Ocupa toda la ventana del navegador y el botón **⛶** de la cabecera la pasa a **pantalla completa** (otra vez o Esc para salir; el Safari del iPhone no lo permite).
+
 Botón **◐** de la cabecera: **Automático** (día / noche por el orto y el ocaso en tu posición; sin posición, de 7 a 19 h), **Claro**, **Oscuro**, **Nocturno (rojo)**, **Táctico (verde)** o **Táctico (azul)** (toda la página, también la esfera, en un solo color y con poca luz para no perder la visión nocturna); se recuerda en el navegador.
 
 ### 7.1 GPS y compensación de actitud en las pantallas ESP32

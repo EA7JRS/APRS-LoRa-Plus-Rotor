@@ -52,6 +52,7 @@ header #hdr{opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
 .pg{display:none}.pg.on{display:block}
 h2{font-size:18px;margin:2px 0 12px;font-weight:600}
 @media(max-width:760px){header #hdr{display:none}}
+@media(max-width:480px){header{gap:6px;padding:0 8px}header .right{gap:5px}header .brand{white-space:nowrap;font-size:.95rem}.save{min-width:84px;padding:0 10px}}
 .c{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
 h3{margin:0 0 10px;font-size:14px;color:var(--mut);font-weight:600}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
@@ -84,6 +85,19 @@ p.mut{margin:8px 0 0}
 .btn-donate{display:inline-flex;align-items:center;gap:8px;background:#0070e0;color:#fff!important;border-radius:999px;padding:8px 18px;font-weight:600;text-decoration:none;font-size:14px}.btn-donate:hover{background:#003087}
 #modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;align-items:center;justify-content:center;padding:16px}
 #modal>div{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:20px;max-width:380px;width:100%;text-align:center}
+/* Pantalla dividida: rotor a la izquierda y CAT a la derecha (arriba / abajo en vertical), a la medida de la ventana */
+body.split .shell{max-width:none}
+body.split .content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;height:calc(100vh - 58px);height:calc(100dvh - 58px);overflow:hidden}
+body.split .content>.pg.on{display:flex;flex-direction:column;min-height:0;overflow:auto}
+body.split #pg-main .dash{flex:1;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto}
+body.split #pg-main .dialc{min-height:0;overflow:hidden;align-items:center}
+body.split .rcol{flex-direction:row;flex-wrap:wrap}body.split .rcol .c{flex:1 1 160px;padding:10px}
+body.split #pcat,body.split #pg-main>.c p.mut,body.split #pg-cat>p.mut{display:none!important}
+body.split #pg-main>.c{margin:12px 0 0;padding:10px}
+body.split #pg-cat>h2{margin-bottom:8px}
+#fsBtn{display:none}body.split #fsBtn.ok{display:inline-flex}
+@media(orientation:portrait){body.split .content{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}body.split #pg-main .dash{grid-template-columns:minmax(0,1fr) minmax(150px,32%);grid-template-rows:minmax(0,1fr) auto}body.split .rcol{flex-direction:column;flex-wrap:nowrap;overflow:auto}body.split .rcol .c{flex:0 0 auto}body.split #pg-main>.c .row{margin:3px 0}}
+@media(max-width:600px),(max-height:480px) and (orientation:portrait){body.split .content{display:block;height:auto;overflow:visible}body.split .content>.pg.on{overflow:visible}body.split #pg-main .dialc{min-height:280px}}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#263443;color:#fff;border-radius:8px;padding:9px 16px;font-size:14px;display:none;z-index:70}
 </style><script>
 /* Aspecto: se aplica antes de pintar. Automatico = dia / noche por el orto y el ocaso en la posicion de la estacion
@@ -106,11 +120,13 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="right"><span id="hdr"></span>
 <div class="thm"><button class="hb ic" id="themeBtn" type="button" title="Aspecto" aria-label="Aspecto">◐</button><div class="menu" id="themeMenu"><button type="button" data-t="sistema">Automático</button><button type="button" data-t="claro">Claro</button><button type="button" data-t="oscuro">Oscuro</button><hr><button type="button" data-t="rojo">Nocturno (rojo)</button><button type="button" data-t="verde">Táctico (verde)</button><button type="button" data-t="azul">Táctico (azul)</button></div></div>
 <button class="hb ic" id="cfgBtn" type="button" title="Ajustes" aria-label="Ajustes" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" style="vertical-align:middle"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button>
+<button class="hb ic" id="fsBtn" type="button" title="Pantalla completa" aria-label="Pantalla completa"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path id="fsIco" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
 <button class="save" id="saveBtn" type="button" onclick="saveAll()" title="Guardar los ajustes cambiados y reiniciar">Guardar</button></div></header>
 <div class="shell">
 <aside class="side" id="side">
 <div class="grp">Mando</div>
 <button class="nav" data-pg="main">Panel</button>
+<button class="nav" data-pg="split" data-need="cat">Rotor + CAT</button>
 <button class="nav" data-pg="cat" data-need="cat">Radio (CAT)</button>
 <button class="nav" data-pg="mem" data-need="cat">Memorias</button>
 <button class="nav" data-pg="ant" data-need="ant">Antena</button>
@@ -525,8 +541,17 @@ function fmtAlt(m){return unitPref()=='metric'?Math.round(m)+' m':Math.round(m*3
 function fmtDist(km){var u=unitPref();if(u=='imperial')return (km*0.621371).toFixed(km<16?2:1)+' mi';if(u=='nautical')return (km*0.539957).toFixed(km<16?2:1)+' NM';return km<1?Math.round(km*1000)+' m':km.toFixed(km<16?2:1)+' km'}
 function loc6(la,lo){lo+=180;la+=90;var A=65,a=97;return String.fromCharCode(A+Math.floor(lo/20))+String.fromCharCode(A+Math.floor(la/10))+Math.floor((lo%20)/2)+Math.floor(la%10)+String.fromCharCode(a+Math.floor((lo%2)*12))+String.fromCharCode(a+Math.floor((la%1)*24))}
 // ---- Paginas (categorias a la izquierda, como el tracker y el menu ⚙ de la pantalla)
-function show(pg){if(!$('pg-'+pg))pg='main';document.querySelectorAll('.pg').forEach(x=>x.classList.toggle('on',x.id==='pg-'+pg));document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));try{history.replaceState(null,'','#'+pg)}catch(e){}
-if(pg=='con')netRender();if(pg=='adv')loadCfg();else if(pg=='ant'&&PI)antLoad();else if(pg=='mem')memLoad();else if(pg=='info')infoRender();if(pg=='main')setTimeout(paint,0)}
+function show(pg){const sp=pg==='split'&&!(INFO&&INFO.caps&&!INFO.caps.cat);if(!sp&&!$('pg-'+pg))pg='main';document.body.classList.toggle('split',sp);
+document.querySelectorAll('.pg').forEach(x=>x.classList.toggle('on',sp?(x.id==='pg-main'||x.id==='pg-cat'):x.id==='pg-'+pg));if(!sp&&pg==='split')pg='main';document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));try{history.replaceState(null,'','#'+pg)}catch(e){}
+if(pg=='con')netRender();if(pg=='adv')loadCfg();else if(pg=='ant'&&PI)antLoad();else if(pg=='mem')memLoad();else if(pg=='info')infoRender();if(pg=='main'||sp)setTimeout(paint,0)}
+// Pantalla completa (solo en la pantalla dividida). Safari del iPad con el prefijo webkit; el del iPhone no la tiene.
+const FS={el:()=>document.fullscreenElement||document.webkitFullscreenElement,on:()=>{const d=document.documentElement;return d.requestFullscreen?d.requestFullscreen():d.webkitRequestFullscreen&&d.webkitRequestFullscreen()},
+off:()=>document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen&&document.webkitExitFullscreen()};
+if(document.fullscreenEnabled||document.webkitFullscreenEnabled)$('fsBtn').classList.add('ok');
+$('fsBtn').addEventListener('click',()=>{try{const r=FS.el()?FS.off():FS.on();if(r&&r.catch)r.catch(()=>{})}catch(e){}});
+function fsMark(){const f=!!FS.el();$('fsBtn').classList.toggle('on',f);$('fsBtn').title=f?'Salir de pantalla completa':'Pantalla completa';
+$('fsIco').setAttribute('d',f?'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z':'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z');setTimeout(paint,50)}
+['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,fsMark));
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>{show(b.dataset.pg);sideTouch()}));
 // Columna de ajustes: la abre / cierra la rueda dentada; se recoge sola a los 10 s sin tocarla
 let sideT=0;
@@ -607,7 +632,7 @@ async function raw(){if(!$('pg-cal').classList.contains('on'))return;try{const r
 let acc=null,shown=null,raf=0;
 function draw(){if(pos.az!=null){acc=acc==null?pos.az:acc+((((pos.az-acc)%360)+540)%360)-180;if(shown==null)shown=acc}if(!raf)raf=requestAnimationFrame(frame)}
 function frame(){raf=0;if(acc!=null){const d=acc-shown;shown+=Math.abs(d)<.05?d:d*.12;if(Math.abs(acc-shown)>.05)raf=requestAnimationFrame(frame)}paint()}
-function paint(){const c=$('cmp'),box=$('dialc');if(!box.clientWidth)return;const q=window.devicePixelRatio||1,W=Math.max(220,Math.min(box.clientWidth-16,440));
+function paint(){const c=$('cmp'),box=$('dialc');if(!box.clientWidth)return;const q=window.devicePixelRatio||1,sp=document.body.classList.contains('split')&&box.clientHeight>0,W=sp?Math.max(160,Math.min(box.clientWidth-16,box.clientHeight-70,900)):Math.max(220,Math.min(box.clientWidth-16,440));
 if(c.width!=Math.round(W*q)){c.width=c.height=Math.round(W*q);c.style.width=c.style.height=W+'px'}
 const x=c.getContext('2d');x.setTransform(q,0,0,q,0,0);x.clearRect(0,0,W,W);const C=W/2,s=(W/2-4)/106;
 const P=(a,r,sd=0)=>{const k=a*Math.PI/180,ux=Math.sin(k),uy=-Math.cos(k);return[C+(r*ux-sd*uy)*s,C+(r*uy+sd*ux)*s]};
