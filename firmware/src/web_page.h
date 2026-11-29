@@ -9,7 +9,7 @@
 // cambios y reinicia). Las categorias de mando son las del menu ⚙ de la pantalla. Habla el protocolo JSON de la app (POST /api).
 
 static const char WEB_PAGE[] = R"HTML(<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>APRS LoRa+ Rotor</title>
 <style>
 /* Aspecto claro / oscuro / automatico, como las demas WebUI de EA7JRS; se guarda en el navegador */
@@ -95,7 +95,6 @@ body.split .rcol{flex-direction:row;flex-wrap:wrap}body.split .rcol .c{flex:1 1 
 body.split #pcat,body.split #pg-main>.c p.mut,body.split #pg-cat>p.mut{display:none!important}
 body.split #pg-main>.c{margin:12px 0 0;padding:10px}
 body.split #pg-cat>h2{margin-bottom:8px}
-#fsBtn{display:none}body.split #fsBtn.ok{display:inline-flex}
 @media(orientation:portrait){body.split .content{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}body.split #pg-main .dash{grid-template-columns:minmax(0,1fr) minmax(150px,32%);grid-template-rows:minmax(0,1fr) auto}body.split .rcol{flex-direction:column;flex-wrap:nowrap;overflow:auto}body.split .rcol .c{flex:0 0 auto}body.split #pg-main>.c .row{margin:3px 0}}
 @media(max-width:600px),(max-height:480px) and (orientation:portrait){body.split .content{display:block;height:auto;overflow:visible}body.split .content>.pg.on{overflow:visible}body.split #pg-main .dialc{min-height:280px}}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#263443;color:#fff;border-radius:8px;padding:9px 16px;font-size:14px;display:none;z-index:70}
@@ -572,11 +571,13 @@ function loc6(la,lo){lo+=180;la+=90;var A=65,a=97;return String.fromCharCode(A+M
 function show(pg){const sp=pg==='split'&&!(INFO&&INFO.caps&&!INFO.caps.cat);if(!sp&&!$('pg-'+pg))pg='main';document.body.classList.toggle('split',sp);
 document.querySelectorAll('.pg').forEach(x=>x.classList.toggle('on',sp?(x.id==='pg-main'||x.id==='pg-cat'):x.id==='pg-'+pg));if(!sp&&pg==='split')pg='main';document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));try{history.replaceState(null,'','#'+pg)}catch(e){}
 if(pg=='con')netRender();if(pg=='adv')loadCfg();else if(pg=='ant'&&PI)antLoad();else if(pg=='mem')memLoad();else if(pg=='info')infoRender();if(pg=='main'||sp)setTimeout(paint,0)}
-// Pantalla completa (solo en la pantalla dividida). Safari del iPad con el prefijo webkit; el del iPhone no la tiene.
+// Pantalla completa (botón ⛶ de la cabecera, en todas las páginas). Safari del iPad con el prefijo webkit; el del iPhone no la tiene.
 const FS={el:()=>document.fullscreenElement||document.webkitFullscreenElement,on:()=>{const d=document.documentElement;return d.requestFullscreen?d.requestFullscreen():d.webkitRequestFullscreen&&d.webkitRequestFullscreen()},
 off:()=>document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen&&document.webkitExitFullscreen()};
-if(document.fullscreenEnabled||document.webkitFullscreenEnabled)$('fsBtn').classList.add('ok');
-$('fsBtn').addEventListener('click',()=>{try{const r=FS.el()?FS.off():FS.on();if(r&&r.catch)r.catch(()=>{})}catch(e){}});
+const FSOK=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
+// En todas las páginas. Sin la API (Safari del iPhone): se explica cómo abrirla sin barras, desde la pantalla de inicio.
+$('fsBtn').addEventListener('click',()=>{if(!FSOK){toast(navigator.standalone?'Ya está a pantalla completa':'Este navegador no deja: en el iPhone, Compartir > Añadir a pantalla de inicio y ábrela desde ahí');return}
+try{const r=FS.el()?FS.off():FS.on();if(r&&r.catch)r.catch(()=>toast('El navegador no ha dejado pasar a pantalla completa'))}catch(e){}});
 function fsMark(){const f=!!FS.el();$('fsBtn').classList.toggle('on',f);$('fsBtn').title=f?'Salir de pantalla completa':'Pantalla completa';
 $('fsIco').setAttribute('d',f?'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z':'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z');setTimeout(paint,50)}
 ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,fsMark));
