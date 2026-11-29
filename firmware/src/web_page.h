@@ -75,7 +75,7 @@ p.mut{margin:8px 0 0}
 .val{position:absolute;bottom:10px}.val.l{left:14px}.val.r{right:14px;text-align:right}
 .val .lab{font-size:13px;color:var(--mut)}.val.t{top:10px;bottom:auto}.vv.s{font-size:26px}.vv.s small{font-size:.5em;color:var(--mut);font-weight:400;margin-left:3px}#hdgv{color:#3ce68a}#hdgbox.old #hdgv{color:var(--mut)}.vv{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;position:relative;display:inline-block}
 .vv sup{position:absolute;left:100%;top:.2em;font-size:.4em;color:var(--mut);font-weight:400}
-.rcol{display:flex;flex-direction:column;gap:12px}.rcol .c{margin:0}
+.rcol{display:flex;flex-direction:column;gap:12px}.rcol .c{margin:0}#ctlc .row button{padding:8px 11px}
 .b6{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 .b6 button{padding:12px 4px;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:4px}.b6 button b{font-size:18px;line-height:1}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;font-size:14px}.kv .k{color:var(--mut)}
@@ -92,10 +92,10 @@ body.split .content>.pg.on{display:flex;flex-direction:column;min-height:0;overf
 body.split #pg-main .dash{flex:1;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto}
 body.split #pg-main .dialc{min-height:0;overflow:hidden;align-items:center}
 body.split .rcol{flex-direction:row;flex-wrap:wrap}body.split .rcol .c{flex:1 1 160px;padding:10px}
-body.split #pcat,body.split #pg-main>.c p.mut,body.split #pg-cat>p.mut{display:none!important}
-body.split #pg-main>.c{margin:12px 0 0;padding:10px}
+body.split #pcat,body.split #ctlc p.mut,body.split #pg-cat>p.mut{display:none!important}
+@media(orientation:landscape){body.split .rcol #ctlc{flex:1 1 100%}}
 body.split #pg-cat>h2{margin-bottom:8px}
-@media(orientation:portrait){body.split .content{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}body.split #pg-main .dash{grid-template-columns:minmax(0,1fr) minmax(150px,32%);grid-template-rows:minmax(0,1fr) auto}body.split .rcol{flex-direction:column;flex-wrap:nowrap;overflow:auto}body.split .rcol .c{flex:0 0 auto}body.split #pg-main>.c .row{margin:3px 0}}
+@media(orientation:portrait){body.split .content{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}body.split #pg-main .dash{grid-template-columns:minmax(0,1fr) minmax(150px,32%);grid-template-rows:minmax(0,1fr) auto}body.split .rcol{flex-direction:column;flex-wrap:nowrap;overflow:auto}body.split .rcol .c{flex:0 0 auto}body.split #ctlc .row{margin:3px 0}}
 @media(max-width:600px),(max-height:480px) and (orientation:portrait){body.split .content{display:block;height:auto;overflow:visible}body.split .content>.pg.on{overflow:visible}body.split #pg-main .dialc{min-height:280px}}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#263443;color:#fff;border-radius:8px;padding:9px 16px;font-size:14px;display:none;z-index:70}
 </style><script>
@@ -166,6 +166,15 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="row" style="justify-content:space-around;margin:4px 0"><div style="text-align:center"><div class="mut">Az</div><div style="font-size:22px;font-variant-numeric:tabular-nums"><span id="trkAz">--</span>°</div></div><div style="text-align:center"><div class="mut">El</div><div style="font-size:22px;font-variant-numeric:tabular-nums"><span id="trkEl">--</span>°</div></div></div>
 <div class="mut" id="trkInfo"></div></div>
 <div class="c"><div id="st" style="color:var(--acc)">—</div><div class="mut" id="aprs"></div><div class="mut" id="hdgInfo"></div><div class="mut" id="gyInfo"></div><div class="mut" id="attInfo"></div></div>
+<div class="c" id="ctlc"><div class="row" style="margin-top:0"><input id="gaz" type="number" step="0.1" placeholder="AZ" style="width:76px"><input id="gel" type="number" step="0.1" placeholder="EL" style="width:76px" class="elb"><button onclick="go()">Ir</button><button onclick="cmd({c:'clear'})">Borrar fallo</button></div>
+<div class="mut" style="margin:8px 0 0">Seguir</div>
+<div class="row"><button onclick="cmd({c:'track',t:'sun'})">☀ Sol</button><button onclick="cmd({c:'track',t:'moon'})">☾ Luna</button><button data-plat="pi" onclick="satPick()">🛰 SAT</button><button data-plat="pi" onclick="h1Toggle()">📡 H1</button><button onclick="cmd({c:'track',t:'off'})">Dejar de seguir</button></div>
+<div id="h1p" style="display:none;border-top:1px solid var(--bd);padding-top:8px;margin-top:8px">
+<div class="row"><label class="mut">Fuente <select id="h1pre" onchange="h1Pre()"><option value="">— elige o escribe —</option><option value="g0,0">Centro galáctico (l0 b0)</option><option value="g90,0">Cygnus, plano galáctico (l90 b0)</option><option value="g140,0">Perseo, plano (l140 b0)</option><option value="g180,0">Anticentro (l180 b0)</option><option value="r350.85,58.815">Casiopea A</option><option value="r299.868,40.734">Cygnus A</option></select></label></div>
+<div class="row"><label class="mut">RA ° <input id="h1ra" type="number" step="0.01" style="width:90px"></label><label class="mut">Dec ° <input id="h1dec" type="number" step="0.01" style="width:90px"></label><label class="mut">gal l ° <input id="h1l" type="number" step="0.1" style="width:80px"></label><label class="mut">gal b ° <input id="h1b" type="number" step="0.1" style="width:80px"></label></div>
+<div class="row"><button onclick="h1Track()">Seguir (sidéreo)</button><button onclick="drRun(true)">Barrido por deriva</button><button onclick="drRun(false)">Parar</button><span class="mut" id="drOut"></span></div>
+<p class="mut">Línea de hidrógeno (1420 MHz, solo recepción): sigue un punto fijo del cielo (RA/Dec J2000 o galácticas l/b) con el giro sidéreo. El barrido por deriva recorre declinaciones en el meridiano (ajustes <code>drift</code>) y lo registra en un CSV.</p></div>
+<p class="mut">Mantén pulsado CCW / CW / UP / DOWN para mover a mano.</p></div>
 </div>
 <div class="b6">
 <button data-m="ccw"><b>◀</b>CCW</button><button class="stop" onclick="cmd({c:'stop'})"><b>■</b>STOP</button><button data-m="cw"><b>▶</b>CW</button>
@@ -175,14 +184,6 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="row"><span class="big" id="pcf">---.---.---</span><span class="mut">MHz</span><span id="pcm"></span><span id="pcp"></span></div>
 <div class="sm"><div class="smc"><div class="smb"><div class="smg" id="smA2" style="flex:9"></div><div class="smt"></div><div class="smg p" id="smB2" style="flex:6"></div></div></div><span class="smv" id="csm2">S—</span></div>
 <div class="row"><button onclick="catT(-1)">−</button><button onclick="catT(1)">+</button><span class="mut" id="pcstep"></span><span id="pcmodes" class="row" style="margin:0"></span></div></div>
-<div class="c" style="margin-top:12px"><div class="row"><input id="gaz" type="number" step="0.1" placeholder="AZ" style="width:90px"><input id="gel" type="number" step="0.1" placeholder="EL" style="width:90px" class="elb"><button onclick="go()">Ir</button><button onclick="cmd({c:'clear'})">Borrar fallo</button></div>
-<div class="row"><span class="mut">Seguir</span><button onclick="cmd({c:'track',t:'sun'})">☀ Sol</button><button onclick="cmd({c:'track',t:'moon'})">☾ Luna</button><button data-plat="pi" onclick="satPick()">🛰 SAT</button><button data-plat="pi" onclick="h1Toggle()">📡 H1</button><button onclick="cmd({c:'track',t:'off'})">Dejar de seguir</button></div>
-<div id="h1p" style="display:none;border-top:1px solid var(--bd);padding-top:8px;margin-top:8px">
-<div class="row"><label class="mut">Fuente <select id="h1pre" onchange="h1Pre()"><option value="">— elige o escribe —</option><option value="g0,0">Centro galáctico (l0 b0)</option><option value="g90,0">Cygnus, plano galáctico (l90 b0)</option><option value="g140,0">Perseo, plano (l140 b0)</option><option value="g180,0">Anticentro (l180 b0)</option><option value="r350.85,58.815">Casiopea A</option><option value="r299.868,40.734">Cygnus A</option></select></label></div>
-<div class="row"><label class="mut">RA ° <input id="h1ra" type="number" step="0.01" style="width:90px"></label><label class="mut">Dec ° <input id="h1dec" type="number" step="0.01" style="width:90px"></label><label class="mut">gal l ° <input id="h1l" type="number" step="0.1" style="width:80px"></label><label class="mut">gal b ° <input id="h1b" type="number" step="0.1" style="width:80px"></label></div>
-<div class="row"><button onclick="h1Track()">Seguir (sidéreo)</button><button onclick="drRun(true)">Barrido por deriva</button><button onclick="drRun(false)">Parar</button><span class="mut" id="drOut"></span></div>
-<p class="mut">Línea de hidrógeno (1420 MHz, solo recepción): sigue un punto fijo del cielo (RA/Dec J2000 o galácticas l/b) con el giro sidéreo. El barrido por deriva recorre declinaciones en el meridiano (ajustes <code>drift</code>) y lo registra en un CSV.</p></div>
-<p class="mut">Mantén pulsado CCW / CW / UP / DOWN para mover a mano.</p></div>
 </section>
 
 <section class="pg" id="pg-cat"><h2>Radio (CAT) <span class="mut" id="crig"></span></h2>
