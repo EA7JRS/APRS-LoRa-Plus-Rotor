@@ -219,12 +219,6 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <label class="f">Brillo <span class="row" style="margin:0"><input id="lcB" type="range" min="10" max="100" step="10" style="flex:1"><span id="lcBv" style="min-width:42px;color:var(--fg)"></span></span></label>
 <label class="f">Atenuar sin tocar <select id="lcD"><option value="0">Nunca</option><option value="60">1 min</option><option value="300">5 min</option><option value="900">15 min</option></select></label>
 <label class="f">Tema <select id="lcM"><option value="0">Automático (día / noche)</option><option value="1">Claro</option><option value="2">Oscuro</option></select></label></div></div>
-<div class="c"><h3>Bluetooth <span class="mut">· al reiniciar</span></h3><div class="fs">
-<label class="f" data-plat="esp">Bluetooth <select data-k="bt.mode" data-t="i" id="btSel"><option value="0">Apagado</option><option value="1">BLE (app)</option><option value="2">SPP (tracker con GS-232)</option></select></label>
-<label class="f ck" data-plat="pi"><input type="checkbox" data-k="bt.ble"> BLE para la app</label>
-<label class="f ck" data-plat="pi"><input type="checkbox" data-k="bt.spp"> SPP GS-232 (tracker)</label>
-<label class="f" data-plat="pi">Adaptador <input data-k="bt.adapter"></label></div>
-<p class="mut">Apaga el BLE si el Bluetooth lo usa otro programa (Meshtastic…): la app entra entonces por WiFi (TCP 4534).</p></div>
 <div class="c"><h3>Reiniciar</h3><div class="row"><button class="stop" onclick="if(confirm('¿Reiniciar el equipo?')){cmd({c:'reboot'});modal('Reiniciando…');waitBack()}">Reiniciar el equipo</button></div></div>
 </section>
 
@@ -251,6 +245,12 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="row"><button onclick="scan()">Buscar redes</button><span class="mut" id="scanSt"></span></div><div id="scanL"></div>
 <p class="mut">En <b>Cliente</b> la caja entra en la red de casa y se la encuentra como <b id="hostL">aprs-rotor.local</b> (o por la IP que le dé el router); todo se maneja desde aquí. Si no encuentra la red en 30 s abre su punto de acceso de rescate y sigue buscándola: cuando vuelve, entra y apaga el punto de acceso.</p></div>
 <div class="c" data-plat="pi"><h3>WiFi</h3><p class="mut" style="margin:0">La WiFi la gestiona el sistema de la Raspberry Pi (<code>raspi-config</code> / NetworkManager). La hora va por NTPsec (<code>ntp.roa.es</code>).</p></div>
+<div class="c"><h3>Bluetooth <span class="mut">· al reiniciar</span></h3><div class="fs">
+<label class="f" data-plat="esp">Bluetooth <select data-k="bt.mode" data-t="i" id="btSel"><option value="0">Apagado</option><option value="1">BLE (app)</option><option value="2">SPP (tracker con GS-232)</option></select></label>
+<label class="f ck" data-plat="pi"><input type="checkbox" data-k="bt.ble"> BLE para la app</label>
+<label class="f ck" data-plat="pi"><input type="checkbox" data-k="bt.spp"> SPP GS-232 (tracker)</label>
+<label class="f" data-plat="pi">Adaptador <input data-k="bt.adapter"></label></div>
+<p class="mut">Apaga el BLE si el Bluetooth lo usa otro programa (Meshtastic…): la app entra entonces por WiFi (TCP 4534).</p></div>
 <div class="c"><h3>Red</h3><div class="fs">
 <label class="f ck"><input type="checkbox" data-k="net.rotctld"> rotctld (Hamlib)</label>
 <label class="f">Puerto rotctld <input data-k="net.rotctldPort" type="number"></label>
@@ -258,7 +258,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <label class="f">Puerto WebUI <input data-k="net.webPort" type="number"></label>
 <label class="f">Usuario WebUI <input data-k="net.webUser"></label>
 <label class="f">Contraseña WebUI <input data-k="net.webPass" type="password" data-t="pw" placeholder="(sin cambios; vacía = el PIN)" autocomplete="new-password"></label></div>
-<p class="mut">rotctld (Hamlib NET rotctl, modelo 2) y el protocolo JSON de la app por TCP. Bluetooth: en Ajustes.</p></div>
+<p class="mut">rotctld (Hamlib NET rotctl, modelo 2) y el protocolo JSON de la app por TCP.</p></div>
 <div class="c"><h3>Puertos serie del ordenador</h3><div class="fs">
 <label class="f" data-plat="esp">USB <select data-k="usb.proto" data-t="i"><option value="0">GS-232A</option><option value="1">GS-232B</option><option value="2">EasyComm II</option><option value="3">Rot2Prog</option><option value="4">rotctld (texto)</option><option value="5">Registro (log)</option></select></label>
 <label class="f" data-plat="pi" style="grid-column:1/-1">Puertos donde la Pi hace de controlador (JSON) <textarea data-k="serialPorts" data-t="json" style="height:70px" placeholder='[{"device":"/dev/rotor-link","proto":1,"baud":9600}]'></textarea></label>
