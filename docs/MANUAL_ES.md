@@ -220,7 +220,7 @@ En `http://aprs-rotor.local/` o la IP (placas) o en `http://IP:8080/` (Raspberry
 
 **Información**: los datos de *⚙ > Información* de la pantalla (placa, mando, red, puertos, reloj, microSD, batería, sensores, CAN…) y **Acerca de** con el donativo.
 
-Botón **◐** de la cabecera: **Automático** (día / noche por el orto y el ocaso en tu posición; sin posición, de 7 a 19 h), **Claro** u **Oscuro**; se recuerda en el navegador.
+Botón **◐** de la cabecera: **Automático** (día / noche por el orto y el ocaso en tu posición; sin posición, de 7 a 19 h), **Claro**, **Oscuro**, **Nocturno (rojo)**, **Táctico (verde)** o **Táctico (azul)** (toda la página, también la esfera, en un solo color y con poca luz para no perder la visión nocturna); se recuerda en el navegador.
 
 ### 7.1 GPS y compensación de actitud en las pantallas ESP32
 

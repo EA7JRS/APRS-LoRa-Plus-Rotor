@@ -14,7 +14,13 @@ static const char WEB_PAGE[] = R"HTML(<!DOCTYPE html>
 <style>
 /* Aspecto claro / oscuro / automatico, como las demas WebUI de EA7JRS; se guarda en el navegador */
 :root{--bg:#f6f7f9;--card:#ffffff;--fg:#1b1f24;--mut:#5b6670;--acc:#0b6bcb;--red:#cf222e;--ok:#1a7f37;--btn:#eef1f4;--bd:#d8dde3;--inp:#ffffff;--sel:#b26a00}
-:root[data-tema="oscuro"]{--bg:#131A22;--card:#18222D;--fg:#E8EEF3;--mut:#9FB0BF;--acc:#28B5E1;--red:#FF6B6B;--ok:#3CE68A;--btn:#1E2A36;--bd:#263443;--inp:#0f151c;--sel:#FFB347}
+:root[data-tema="oscuro"],:root[data-tema="rojo"],:root[data-tema="verde"],:root[data-tema="azul"]{--bg:#131A22;--card:#18222D;--fg:#E8EEF3;--mut:#9FB0BF;--acc:#28B5E1;--red:#FF6B6B;--ok:#3CE68A;--btn:#1E2A36;--bd:#263443;--inp:#0f151c;--sel:#FFB347}
+/* Nocturno / táctico: la paleta oscura entera (también la esfera, el logo y las barras) pasada a un solo color y con menos luz,
+   para no perder la visión nocturna. El filtro va en la raíz: lo fijo (ventanas, cabecera) sigue en su sitio. */
+:root[data-tema="rojo"]{filter:url(#fRojo);background:#000}
+:root[data-tema="verde"]{filter:url(#fVerde);background:#000}
+:root[data-tema="azul"]{filter:url(#fAzul);background:#000}
+.thm .menu hr{border:0;border-top:1px solid var(--bd);margin:4px 0}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg)}
 /* Cabecera como la del tracker APRS LoRa+ y la pantalla: logo, "APRS LoRa+" y debajo "Rotor" con la version; Guardar a la derecha */
 header{background:#131a22;border-bottom:2px solid transparent;border-image:linear-gradient(90deg,#3ce68a,#28b5e1) 1;height:56px;display:flex;align-items:center;gap:10px;padding:0 14px;position:sticky;top:0;z-index:10}
@@ -77,7 +83,7 @@ p.mut{margin:8px 0 0}
 </style><script>
 /* Aspecto: se aplica antes de pintar. Automatico = dia / noche por el orto y el ocaso en la posicion de la estacion
    (como sat-aprs y la pantalla); sin posicion todavia, claro de 7 a 19 h local. */
-(function(){var M=['sistema','claro','oscuro'];var P=null;
+(function(){var M=['sistema','claro','oscuro','rojo','verde','azul'];var P=null;
 function md(){var m=null;try{m=localStorage.getItem('rotor-tema')}catch(e){}return M.indexOf(m)>=0?m:'sistema'}
 function sunUp(lat,lon,now){var r=Math.PI/180,y=now.getUTCFullYear(),n=(Date.UTC(y,now.getUTCMonth(),now.getUTCDate())-Date.UTC(y,0,0))/864e5,dec=23.44*Math.sin(r*(360/365)*(n+284)),h=now.getUTCHours()+now.getUTCMinutes()/60,H=15*((h+lon/15)-12);return Math.asin(Math.sin(r*lat)*Math.sin(r*dec)+Math.cos(r*lat)*Math.cos(r*dec)*Math.cos(r*H))/r>-0.833}
 function autoTheme(){if(P)return sunUp(P[0],P[1],new Date())?'claro':'oscuro';var h=new Date().getHours();return (h>=7&&h<19)?'claro':'oscuro'}
@@ -86,9 +92,14 @@ window.TEMA={modo:md,poner:function(m){try{localStorage.setItem('rotor-tema',m)}
 try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 })();
 </script></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<filter id="fRojo" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.36 0.62 0.12 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter>
+<filter id="fVerde" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0.3 0.55 0.1 0 0  0 0 0 0 0  0 0 0 1 0"/></filter>
+<filter id="fAzul" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0.15 0.28 0.05 0 0  0.42 0.78 0.15 0 0  0 0 0 1 0"/></filter>
+</defs></svg>
 <header><img class="logo" src="data:image/png;base64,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" alt="APRS LoRa+" width="38" height="38"><span class="brand"><span>APRS LoRa+</span><small class="brand-sub">Rotor <span id="ver"></span></small></span>
 <div class="right"><span id="hdr"></span>
-<div class="thm"><button class="hb" id="themeBtn" type="button" title="Aspecto">◐</button><div class="menu" id="themeMenu"><button type="button" data-t="sistema">Automático</button><button type="button" data-t="claro">Claro</button><button type="button" data-t="oscuro">Oscuro</button></div></div>
+<div class="thm"><button class="hb" id="themeBtn" type="button" title="Aspecto">◐</button><div class="menu" id="themeMenu"><button type="button" data-t="sistema">Automático</button><button type="button" data-t="claro">Claro</button><button type="button" data-t="oscuro">Oscuro</button><hr><button type="button" data-t="rojo">Nocturno (rojo)</button><button type="button" data-t="verde">Táctico (verde)</button><button type="button" data-t="azul">Táctico (azul)</button></div></div>
 <button class="save" id="saveBtn" type="button" onclick="saveAll()" title="Guardar los ajustes cambiados y reiniciar">Guardar</button></div></header>
 <div class="shell">
 <aside class="side" id="side">
@@ -744,7 +755,7 @@ let lo=Math.min(...p.map(q=>q[1])),hi=Math.max(...p.map(q=>q[1]));if(hi-lo<3)lo=
 for(const q of d.pts){if(q[1]==null){f=1;continue}const r=R*(.1+.9*(q[1]-lo)/(hi-lo)),a=q[0]*Math.PI/180,X=C+Math.sin(a)*r,Y=C-Math.cos(a)*r;if(f){x.moveTo(X,Y);f=0}else x.lineTo(X,Y)}x.stroke();
 if(d.best!=null){const a=d.best*Math.PI/180;x.strokeStyle='#3ce68a';x.beginPath();x.moveTo(C,C);x.lineTo(C+Math.sin(a)*R,C-Math.cos(a)*R);x.stroke()}}
 // ---- Cabecera: aspecto
-(function(){const b=$('themeBtn'),m=$('themeMenu'),L={sistema:'Auto',claro:'Claro',oscuro:'Oscuro'};
+(function(){const b=$('themeBtn'),m=$('themeMenu'),L={sistema:'Auto',claro:'Claro',oscuro:'Oscuro',rojo:'Nocturno',verde:'Táctico',azul:'Táctico'};
 const p=()=>{const k=TEMA.modo();b.textContent='◐ '+L[k];m.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===k))};
 b.addEventListener('click',e=>{e.stopPropagation();m.classList.toggle('open')});m.addEventListener('click',e=>{const x=e.target.closest('button[data-t]');if(!x)return;TEMA.poner(x.dataset.t);p();m.classList.remove('open')});
 document.addEventListener('click',()=>m.classList.remove('open'));p();
