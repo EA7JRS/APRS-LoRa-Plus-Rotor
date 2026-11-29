@@ -246,6 +246,23 @@ namespace Lan {
         d["age"] = h.ageS(now);
         if (h.stale(now)) d["old"] = true;
     }
+
+    GpsView gpsView() {
+        GpsView g;
+        const uint32_t now = millis();
+        if (gpsOn || on) {
+            g.src = gpsOn ? "u-blox" : "red";
+            double la, lo, v;
+            if (store.get(Key::Lat, now, la) && store.get(Key::Lon, now, lo)) {
+                if (heldValid) { la = heldLat; lo = heldLon; }          // la que usa la caja (con el filtro de parado)
+                g.lat = la; g.lon = lo;
+            }
+            if (store.get(Key::Altitude, now, v)) g.alt = v;
+            if (store.get(Key::SatsUsed, now, v)) g.sats = (int)v;
+            g.held = held();
+        } else if (Cfg.lat != 0 || Cfg.lon != 0) { g.lat = Cfg.lat; g.lon = Cfg.lon; }
+        return g;
+    }
 }
 
 #else
@@ -258,6 +275,7 @@ namespace Lan {
     double declination() { return Cfg.headVar; }
     void info(JsonObject) {}
     void posExtra(JsonObject) {}
+    GpsView gpsView() { GpsView g; if (Cfg.lat != 0 || Cfg.lon != 0) { g.lat = Cfg.lat; g.lon = Cfg.lon; } return g; }
 }
 
 #endif

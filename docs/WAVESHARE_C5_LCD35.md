@@ -9,7 +9,8 @@ La caja del rotor se maneja en la propia pantalla, además de por la app, la Web
 - **Mando**: brújula con la posición (aguja roja), el objetivo (azul) y la zona de solape (arco naranja si `az.max` > 360), lecturas de acimut y elevación, objetivo / movimiento / fallo, y botones **CCW · STOP · CW · DOWN · PARK · UP**. CCW, CW, UP y DOWN mueven mientras se mantienen pulsados; STOP para; PARK va a la posición de reposo.
 - **Apuntar**: mantén pulsada la brújula medio segundo, arrastra hasta el rumbo (aguja verde) y suelta: el rotor va a ese acimut (la elevación se queda como está). Un toque corto no hace nada, para no mover el rotor sin querer.
 - **Fallo** (atasco, sensor…): aparece en rojo; tócalo para borrarlo.
-- **Información** (botón ⓘ de la cabecera): nombre, indicativo, placa, chip, mando, WiFi, IP, puertos, Bluetooth, tiempo encendida, **Acerca de** (versión, © 2026 Manuel - EA7JRS, licencia) y brillo.
+- **Tema** (botón ◐ de la cabecera): claro, oscuro o auto.
+- **Información** (botón ⚙ de la cabecera): nombre, indicativo, placa, chip, mando, WiFi, IP, puertos, Bluetooth, tiempo encendida, **Acerca de** (versión, © 2026 Manuel - EA7JRS, licencia) y brillo.
 - Brillo y apagado: `lcd.bright` y `lcd.dimS` en la configuración (también desde la app y la WebUI). El primer toque con la pantalla atenuada solo la enciende.
 
 ## Conector de 32 pines (J3)

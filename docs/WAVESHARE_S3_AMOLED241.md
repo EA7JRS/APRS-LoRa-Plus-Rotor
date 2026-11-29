@@ -2,7 +2,7 @@
 
 Entorno `waveshare_s3_amoled241`. Placa de Waveshare (versión **V2**, la del repositorio `ESP32-S3-Touch-AMOLED-2.41-V2` del fabricante) con ESP32-S3R8 (WiFi 2,4 GHz, BLE 5; sin Bluetooth clásico), 8 MB de PSRAM, 16 MB de flash, pantalla **AMOLED de 2,41" 600 × 450** (RM690B0 por QSPI) con táctil FT6336, expansor TCA9554, RTC PCF85063, IMU QMI8658, microSD y cargador de batería. **No lleva LoRa.** Página del producto: https://www.waveshare.com/esp32-s3-touch-amoled-2.41.htm
 
-La pantalla se usa **apaisada**: brújula a la izquierda, acimut y elevación a la derecha y la fila de botones **CCW · STOP · CW · DOWN · PARK · UP** abajo. Funciona igual que la de la [ESP32-C5-Touch-LCD-3.5](WAVESHARE_C5_LCD35.md): mover manteniendo pulsado, apuntar manteniendo la brújula medio segundo y soltando, tocar el fallo para borrarlo, botón ⓘ para la información, el **Acerca de** y el brillo.
+La pantalla se usa **apaisada**: brújula a la izquierda con el acimut y la elevación en sus esquinas de abajo, tarjetas **GPS** y **Objetivo** a la derecha y la fila de botones **CCW · STOP · CW · DOWN · PARK · UP** abajo. Funciona igual que la de la [ESP32-C5-Touch-LCD-3.5](WAVESHARE_C5_LCD35.md): mover manteniendo pulsado, apuntar manteniendo la brújula medio segundo y soltando, tocar el fallo para borrarlo, botón ◐ para claro / oscuro / auto y ⚙ para la información, el **Acerca de** y el brillo.
 
 **AMOLED**: los puntos que están siempre encendidos se gastan y dejan marca. Por eso, pasado `lcd.dimS` (300 s por defecto) sin tocarla, la pantalla se **apaga** (no se atenúa como la LCD); el primer toque la enciende. Si la caja va a estar siempre a la vista, baja `lcd.dimS` y el brillo.
 

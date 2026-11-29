@@ -36,12 +36,13 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     Lcd::Ui ui(W, H, theme);
     const Lcd::Layout& L = ui.L;
     char pre[16];
-    snprintf(pre, sizeof pre, "%s%dx%d_", theme == Lcd::THEME_ROTOR ? "rotor_" : "", W, H);
+    snprintf(pre, sizeof pre, "%s%dx%d_", theme == Lcd::THEME_ROTOR ? "rotor_" : theme == Lcd::THEME_LIGHT ? "light_" : "", W, H);
     const std::string p = out + "/" + pre;
 
     Lcd::UiState s;
     s.ver = "5.5.1"; s.name = "APRS-Rotor"; s.call = "EA7JRS-12"; s.board = W > H ? "waveshare_s3_amoled241" : "waveshare_c5_lcd35";
     s.chip = W > H ? "ESP32-S3" : "ESP32-C5";
+    s.gpsOn = true; s.gpsSrc = "u-blox"; s.lat = 36.53020; s.lon = -6.28390; s.alt = 12; s.sats = 9;   // tarjeta GPS (apaisadas)
     s.drv = "direct (relays)"; s.ip = "192.168.1.57"; s.wifi = "Casa (-61 dBm)"; s.rotctld = 4533; s.apiPort = 4534;
     s.ble = true; s.bleConn = true; s.upS = 3 * 3600 + 25 * 60; s.maxAz = 450;
     s.az = 123.4; s.el = 32.5; s.taz = 210.0; s.tel = 45.0; s.maz = 123.4; s.moving = true;
@@ -142,6 +143,16 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     s.hasEl = true; s.el = 32.5; s.maz = 123.4;
 
     // ---- información
+    {   // botón claro / oscuro / auto: auto → claro → oscuro → auto
+        s.themeMode = Lcd::MODE_AUTO;
+        Lcd::UiCmd tc = ui.touch(true, L.themeX, L.infoY, 7900, s); ui.touch(false, 0, 0, 7910, s);
+        CHECK(tc.cmd == Lcd::Cmd::THEME && tc.value == Lcd::MODE_LIGHT);
+        s.themeMode = Lcd::MODE_DARK;
+        tc = ui.touch(true, L.themeX, L.infoY, 7920, s); ui.touch(false, 0, 0, 7930, s);
+        CHECK(tc.cmd == Lcd::Cmd::THEME && tc.value == Lcd::MODE_AUTO);
+        CHECK(L.themeX + L.infoR < L.infoX - L.infoR && (!s.catOn || L.catBtn.x + L.catBtn.w < L.themeX - L.infoR));
+        CHECK(L.catBtn.x + L.catBtn.w < L.themeX - L.infoR);
+    }
     ui.touch(true, L.infoX, L.infoY, 8000, s);
     ui.touch(false, 0, 0, 8100, s);
     CHECK(ui.page == Lcd::Ui::INFO);
@@ -249,11 +260,15 @@ int main(int argc, char** argv) {
     run(320, 480, out, Lcd::THEME_ROTOR);
     run(600, 450, out, Lcd::THEME_ROTOR);
     run(1024, 600, out, Lcd::THEME_ROTOR);
+    run(320, 480, out, Lcd::THEME_LIGHT);            // tema claro (lcd.mode 1, o auto de día)
+    run(800, 480, out, Lcd::THEME_LIGHT);
     {   // paletas: la de la app de serie; cambio en caliente
         Lcd::Ui u(320, 480);
         CHECK(u.theme == Lcd::THEME_APP && u.BG == Lcd::hex(0x131A22) && u.HDR == Lcd::hex(0x131A22) && u.SEL == Lcd::hex(0xFFB347));
         u.setTheme(Lcd::THEME_ROTOR);
         CHECK(u.HDR == Lcd::hex(0xb21d1d) && u.BG == Lcd::hex(0x10151c));
+        u.setTheme(Lcd::THEME_LIGHT);
+        CHECK(u.BG == Lcd::hex(0xf6f7f9) && u.CARD == Lcd::hex(0xffffff) && u.HDR == Lcd::hex(0x131A22));
         u.setTheme(7);
         CHECK(u.theme == Lcd::THEME_APP && u.ACC == Lcd::hex(0x28B5E1));
         // S-meter como el de la app: S7 = 7 segmentos con su color, los demás al 15 %, lectura en el amarillo de S7

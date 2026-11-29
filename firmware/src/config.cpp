@@ -146,7 +146,7 @@ namespace Config {
         sk["step"] = c.skyStep; sk["minEl"] = c.skyMinEl; sk["refraction"] = c.skyRefr;
     #if ROTOR_HAS_LCD
         JsonObject lc = d["lcd"].to<JsonObject>();
-        lc["bright"] = c.lcdBright; lc["dimS"] = c.lcdDimS; lc["theme"] = c.lcdTheme;
+        lc["bright"] = c.lcdBright; lc["dimS"] = c.lcdDimS; lc["theme"] = c.lcdTheme; lc["mode"] = c.lcdMode;
     #endif
     #if ROTOR_HAS_SD
         JsonObject lg = d["log"].to<JsonObject>();
@@ -223,6 +223,7 @@ namespace Config {
         }
         if (c.lcdBright < 10 || c.lcdBright > 100 || c.lcdDimS < 0) { err = "lcd.bright 10-100 / lcd.dimS >= 0"; return false; }
         if (c.lcdTheme < 0 || c.lcdTheme > 1) { err = "lcd.theme 0 (app) / 1 (rotor)"; return false; }
+        if (c.lcdMode < 0 || c.lcdMode > 2) { err = "lcd.mode 0 (auto) / 1 (claro) / 2 (oscuro)"; return false; }
         if (c.serDe < -1 || c.serDe >= 100) { err = "serial.de (GPIO de la placa o -1)"; return false; }
         if (!ROTOR_ESP32 && c.serDe >= 0) { err = "serial.de: solo ESP32 (en la Pico, transceptor automatico)"; return false; }
         if (c.serDe >= 0 && (c.serDe == c.serRx || c.serDe == c.serTx)) { err = "serial.de = serial.rx / tx"; return false; }
@@ -307,7 +308,7 @@ namespace Config {
         JsonVariantConst gp = d["gps"];
         get(gp, "on", n.gpsOn); get(gp, "uart", n.gpsUart); get(gp, "rx", n.gpsRx); get(gp, "tx", n.gpsTx); get(gp, "baud", n.gpsBaud);
         getS(gp, "ublox", n.gpsUblox); get(gp, "holdCms", n.gpsHoldCms); get(gp, "holdM", n.gpsHoldM);
-        get(d["lcd"], "bright", n.lcdBright); get(d["lcd"], "dimS", n.lcdDimS); get(d["lcd"], "theme", n.lcdTheme);
+        get(d["lcd"], "bright", n.lcdBright); get(d["lcd"], "dimS", n.lcdDimS); get(d["lcd"], "theme", n.lcdTheme); get(d["lcd"], "mode", n.lcdMode);
         JsonVariantConst lg = d["log"];
         get(lg, "sd", n.logSd); get(lg, "cs", n.logCs); get(lg, "everyS", n.logEveryS); get(lg, "keepDays", n.logKeepDays);
         JsonVariantConst ct = d["cat"];

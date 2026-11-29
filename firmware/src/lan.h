@@ -13,6 +13,8 @@
 // Solo ESP32 / ESP32-S3 / ESP32-C5 (en la Pico no hace nada).
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <string>
+#include <math.h>
 
 namespace Lan {
     void begin();
@@ -22,4 +24,8 @@ namespace Lan {
     double declination();                       // WMM en la posicion de la estacion (lan.magAuto) o lan.magVar
     void info(JsonObject o);                    // "lan" del evento info
     void posExtra(JsonObject o);                // "hdg" del evento pos
+    // Para la tarjeta GPS de la pantalla: src "u-blox" (receptor de la placa), "red" (gpsd / NMEA de la red) o vacío (sin
+    // GPS: lat / lon son la posición fija de aprs.lat / lon, si la hay); alt y sats NAN / -1 si no llegan
+    struct GpsView { std::string src; double lat = NAN, lon = NAN, alt = NAN; int sats = -1; bool held = false; };
+    GpsView gpsView();
 }

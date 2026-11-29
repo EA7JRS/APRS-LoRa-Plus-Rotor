@@ -19,10 +19,12 @@
 #include "bt.h"
 #include "lora_aprs.h"
 #include "sdlog.h"
+#include "lan.h"
 #include "rc_common.h"
 #include "rc_serialproto.h"
 #include "cat.h"
 #include "wind.h"          // plotter_core: beaufort()
+#include "astro.h"         // plotter_core: altura del sol para el tema automático
 
 // Pantallas: 1 = ST7796 por SPI, 320 x 480 vertical (ESP32-C5-Touch-LCD-3.5)
 //            2 = RM690B0 AMOLED por QSPI, 600 x 450 apaisada (ESP32-S3-Touch-AMOLED-2.41)
@@ -375,6 +377,25 @@ namespace LcdHw {
 #endif
 
     // ------------------------------------------------------------------------------------------------ estado
+    // Tema automático (lcd.mode 0), como la WebUI: claro con el sol por encima del horizonte en la posición de la caja; sin hora
+    // o sin posición, oscuro. Se recalcula cada minuto.
+    static bool isLight(uint32_t now) {
+        if (Cfg.lcdMode == Lcd::MODE_LIGHT) return true;
+        if (Cfg.lcdMode == Lcd::MODE_DARK) return false;
+        static uint32_t at = 0;
+        static bool day = false;
+        if (at && now - at < 60000) return day;
+        at = now ? now : 1;
+        double la, lo;
+        const time_t t = time(nullptr);
+        if (t < 1704067200 || !Lan::position(la, lo)) { day = false; return day; }
+        int y, m, d; double h, alt, az;
+        plotter::unixToUtc((long long)t, y, m, d, h);
+        plotter::sunPosition(y, m, d, h, la, lo, alt, az);
+        day = alt > -0.833;                              // orto / ocaso: el borde de arriba del sol en el horizonte
+        return day;
+    }
+
     static void fillState() {
         RC::Rotor& r = Drv::rotor();
         double az = NAN, el = NAN;
@@ -403,6 +424,11 @@ namespace LcdHw {
             else snprintf(t, sizeof t, "%.0f m/s F%d", wg.wind(), bf);
             st.wind = t;
         }
+        {
+            const Lan::GpsView g = Lan::gpsView();               // tarjeta GPS de las apaisadas
+            st.gpsOn = !g.src.empty(); st.gpsSrc = g.src; st.lat = g.lat; st.lon = g.lon; st.alt = g.alt; st.sats = g.sats; st.gpsHeld = g.held;
+        }
+        st.themeMode = Cfg.lcdMode;
         st.sky.clear(); st.trk.clear();
         const RC::SkyRotor& sk = Drv::sky();
         if (sk.tracking()) {
@@ -479,6 +505,10 @@ namespace LcdHw {
                 }
                 break;
             }
+            case Lcd::Cmd::THEME:
+                Cfg.lcdMode = c.value;
+                brightSaveAt = millis() + 3000;          // se guarda cuando deja de tocar (como el brillo)
+                break;
             case Lcd::Cmd::NONE: break;
         }
     }
@@ -589,7 +619,7 @@ namespace LcdHw {
         if (lastDraw && now - lastDraw < 200) return;
         lastDraw = now ? now : 1;
         fillState();
-        ui.setTheme(Cfg.lcdTheme);                       // cambia en caliente: se manda lo que cambia
+        ui.setTheme(isLight(now) ? Lcd::THEME_LIGHT : Cfg.lcdTheme);   // cambia en caliente: se manda lo que cambia
         ui.setFrameTime(now);
         ui.draw(fb, st);
         nextBand = 0;

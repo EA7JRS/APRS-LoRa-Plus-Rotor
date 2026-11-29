@@ -40,7 +40,8 @@ namespace Lcd {
         auto ch = [&](int sh) { const int b = (bg >> sh) & 255, f = (c >> sh) & 255; return (uint32_t)(b + (f - b) * a + 0.5) << sh; };
         return ch(16) | ch(8) | ch(0);
     }
-    enum Theme { THEME_APP = 0, THEME_ROTOR = 1 };
+    enum Theme { THEME_APP = 0, THEME_ROTOR = 1, THEME_LIGHT = 2 };
+    enum Mode { MODE_AUTO = 0, MODE_LIGHT = 1, MODE_DARK = 2 };   // lcd.mode: claro / oscuro / auto (orto y ocaso), como la WebUI
     static const Pal PAL_APP = {    // fondo gris azulado, verde y cian del logo; ámbar para lo elegido
         0x131A22, 0x18222D, 0x263443, 0xE8EEF3, 0x9FB0BF, 0x28B5E1, 0xFF6B6B, 0x3CE68A, 0xFFB347, 0x263443,
         0x131A22, 0x263443, 0xE8EEF3, 0x28B5E1, 0x3CE68A, 0xFFB347,
@@ -53,6 +54,12 @@ namespace Lcd {
         0x263241, 0x263241, 0xffffff, 0x4aa3ff, 0xffffff, 0x2f6fb0, 0xffffff,
         0xd63a3a, 0xff8080, 0x4a5868, 0x4a1a1a, 0x14324a, 0x26445f, 0x1f4d2b, 0xd29922,
         0x66727f, 0x45505c };
+    static const Pal PAL_LIGHT = {  // tema claro: el de la WebUI (fondo #f6f7f9, tarjetas blancas); la cabecera sigue oscura como allí
+        0xf6f7f9, 0xffffff, 0xd8dde3, 0x1b1f24, 0x5b6670, 0x0b6bcb, 0xcf222e, 0x1a7f37, 0xb26a00, 0xd8dde3,
+        0x131A22, 0x263443, 0xE8EEF3, 0x28B5E1, 0x3CE68A, 0xFFB347,
+        0xeef1f4, 0xd8dde3, 0x1b1f24, 0x0b6bcb, 0xffffff, 0xb26a00, 0xffffff,
+        0xd64545, 0xff6b6b, 0xa5b0bb, 0xfde2e4, 0xe3f0fb, 0xdbeafe, 0xdcf5e3, 0xff9a2e,
+        0xc9d1d9, 0xa5b0bb };
 
     struct UiState {
         // Rotor
@@ -69,6 +76,13 @@ namespace Lcd {
         std::string wind;                           // tiempo de internet de la app: "12/20 m/s F6" (medio / racha, Beaufort; vacío = sin datos)
         std::string sky;                            // siguiendo el sol o la luna: "Sol 202,9° / 32,4°" (vacío = no)
         std::string trk;                            // nombre corto de lo que se sigue ("Sol", "Luna"); vacío = «Objetivo»
+        // GPS (tarjeta de la derecha en las apaisadas, como la WebUI): receptor u-blox de la placa o posición de la red
+        bool        gpsOn = false;                  // hay GPS configurado (si no, la tarjeta dice «sin GPS»)
+        std::string gpsSrc;                         // "u-blox", "red"
+        double      lat = NAN, lon = NAN, alt = NAN;
+        int         sats = -1;
+        bool        gpsHeld = false;                // posición congelada por el filtro de equipo parado
+        int         themeMode = MODE_AUTO;          // claro / oscuro / auto (botón de la cabecera)
         // Equipo
         std::string ver, name, call, board, chip, drv, ip, wifi;
         int         rotctld = 0, apiPort = 0;
@@ -93,7 +107,7 @@ namespace Lcd {
         int32_t     doppler = 0;                    // Hz aplicados a la bajada
     };
 
-    enum class Cmd { NONE, MOVE, STOP, PARK, GOTO, CLEAR_FAULT, BRIGHT, CAT };
+    enum class Cmd { NONE, MOVE, STOP, PARK, GOTO, CLEAR_FAULT, BRIGHT, CAT, THEME };   // THEME: value = lcd.mode nuevo
 
     // Órdenes a la emisora desde la pantalla
     enum class CatOp { NONE, TUNE, STEP, MODE, VFO, TRACK, PTT_ON, PTT_OFF };
@@ -125,10 +139,14 @@ namespace Lcd {
         const LcdFont* smL = &FontSmL1;              // escala del S-meter (10 sp) y lectura (18 sp)
         const LcdFont* smR = &FontSmR1;
         int           hdrH = 48, titleX = 56, titleY = 3, subY = 27, logoX = 10, logoY = 4;
-        int           infoX = 292, infoY = 24, infoR = 16, linkX = 262, link1Y = 6, link2Y = 26;
-        int           cx = 160, cy = 226, r = 100, tickLabelR = 113;   // AZ / EL arriba, en las esquinas
+        int           infoX = 297, infoY = 24, infoR = 16, linkX = 262, link1Y = 6, link2Y = 26;
+        int           themeX = 260;                  // botón claro / oscuro / auto, a la izquierda del de ajustes (⚙)
+        int           cx = 160, cy = 154, r = 98, tickLabelR = 111;
+        // AZ / EL en las esquinas de abajo de la zona de la esfera (de dialX0 a dialX1, hasta valBottom)
+        int           dialX0 = 0, dialX1 = 320, valBottom = 328;
+        const LcdFont* V = nullptr;                  // letra de los valores AZ / EL (la elige fitDial)
         // Lecturas: etiqueta y número (centro) de AZ y EL; con un solo eje, otra posición del AZ
-        Rect          target = { 0, 0, 0, 0 };     // apaisada: objetivo en la esquina de abajo a la izquierda (el estado, abajo a la derecha)
+        Rect          gpsCard = { 0, 0, 0, 0 }, trkCard = { 0, 0, 0, 0 };   // apaisada: columna de la derecha (como la WebUI de la Pi)
         Rect          status = { 8, 332, 304, 24 };
         int           statusLines = 1;
         Rect          btn[6];
@@ -139,7 +157,7 @@ namespace Lcd {
         Rect          brMinus = { 16, 426, 80, 48 }, brPlus = { 224, 426, 80, 48 };
         int           brTextX = 160, brTextY = 441;
         // Botón CAT de la cabecera y página CAT
-        Rect          catBtn = { 212, 10, 50, 28 };
+        Rect          catBtn = { 200, 10, 40, 28 };
         int           linkMode = 0;                  // 0: estado WiFi/BLE junto a la versión; 1: a la izquierda del botón CAT
         Rect          freqCard = { 8, 54, 304, 106 }, smeter = { 16, 163, 288, 37 }, trackCard = { 8, 202, 304, 50 };
         Rect          tuneDown = { 8, 260, 92, 52 }, stepBtn = { 106, 260, 108, 52 }, tuneUp = { 220, 260, 92, 52 };
@@ -154,6 +172,7 @@ namespace Lcd {
                 const int mw = (w - 16 - 5 * 4) / 6;
                 for (int i = 0; i < 6; i++) l.modeBtn[i] = { 8 + i * (mw + 4), 320, mw, 44 };
                 // fila de modos (320-364); fila de TX / split (370-406); botones abajo (414-474)
+                fitDial(l);
                 return l;
             }
             if (w >= 800) return big(w, h);
@@ -162,11 +181,13 @@ namespace Lcd {
             l.S = &FontS2; l.M = &FontM2; l.L = &FontL2; l.k = 1.4; l.dp = 1.4; l.smL = &FontSmL2; l.smR = &FontSmR2;
             l.hdrH = 56; l.titleX = 58; l.titleY = 0; l.subY = 31; l.logoX = 10; l.logoY = 8;
             l.infoX = 570; l.infoY = 28; l.infoR = 20; l.linkX = 536; l.link1Y = 2; l.link2Y = 28;
-            // Esfera en el centro; AZ y EL en las esquinas de arriba, objetivo y estado en las de abajo
-            l.cx = 300; l.cy = 208; l.r = 128; l.tickLabelR = 134;
-            l.target = { 8, 262, 166, 94 };
-            l.status = { 426, 262, 166, 94 };
-            l.statusLines = 3;
+            // Esfera a la izquierda con AZ y EL en sus esquinas de abajo; a la derecha, tarjetas GPS y Objetivo y el estado
+            l.dialX0 = 0; l.dialX1 = 390; l.valBottom = 356;
+            l.cx = 195; l.cy = 176; l.r = 108; l.tickLabelR = 122;
+            l.gpsCard = { 396, 62, 196, 124 };
+            l.trkCard = { 396, 192, 196, 104 };
+            l.status = { 396, 302, 196, 54 };
+            l.statusLines = 2;
             l.stacked = true;
             const int gap = 6, bw = (w - 7 * gap) / 6, bh = 82, y0 = h - bh - 6;
             for (int i = 0; i < 6; i++) l.btn[i] = { gap + i * (bw + gap), y0, bw, bh };
@@ -174,18 +195,50 @@ namespace Lcd {
             l.infoValX = 130; l.lineH = 33;
             l.brMinus = { 336, 368, 72, 72 }; l.brPlus = { 512, 368, 72, 72 };
             l.brTextX = 460; l.brTextY = 392;
-            l.catBtn = { 452, 12, 70, 34 }; l.linkMode = 1; l.linkX = 440;
+            l.themeX = 522;
+            l.catBtn = { 404, 12, 70, 34 }; l.linkMode = 1; l.linkX = 392;
             l.freqCard = { 8, 62, 584, 132 }; l.smeter = { 16, 196, 568, 41 }; l.trackCard = { 8, 238, 584, 60 };
             const int bw2 = (288 - 2 * 6) / 3, bh2 = 64, ya = 308, yb = 380;
             l.tuneDown = { 8, ya, bw2, bh2 }; l.stepBtn = { 8 + bw2 + 6, ya, bw2, bh2 }; l.tuneUp = { 8 + 2 * (bw2 + 6), ya, bw2, bh2 };
             l.trackBtn = { 8, yb, bw2, bh2 }; l.vfoBtn = { 8 + bw2 + 6, yb, bw2, bh2 }; l.pttBtn = { 8 + 2 * (bw2 + 6), yb, bw2, bh2 };
             for (int i = 0; i < 6; i++) l.modeBtn[i] = { 304 + (i % 3) * (bw2 + 6), (i < 3 ? ya : yb), bw2, bh2 };
+            fitDial(l);
             return l;
         }
 
         // Pantallas grandes apaisadas (1024 x 600 de la ESP32-S3-Touch-LCD-7B, 800 x 480 de la LCD-7): la disposición de
         // 600 x 450 a escala, con letras mayores en la de 600 filas; la brújula y los grosores con la escala vertical para
         // que sigan redondos.
+        // Esfera centrada en el hueco (de dialX0 a dialX1, entre la cabecera y la fila de AZ / EL) y lo más grande posible sin
+        // pisar los valores de las esquinas de abajo. Se prueba la letra de valor más grande que deja una esfera de al menos
+        // el 40 % del alto del hueco; si ninguna llega, la que da la esfera mayor.
+        static void fitDial(Layout& l) {
+            const int pad = (int)(6 * l.k), top = l.hdrH + pad, degW = Fb::textWidth(*l.S, "°");
+            const double m = 4 * l.k;                                    // aire entre la esfera y los valores
+            const int cxA = (l.dialX0 + l.dialX1) / 2, areaW = l.dialX1 - l.dialX0, areaH = l.valBottom - top;
+            const LcdFont* const VF[] = { &FontV3, &FontVM, &FontV2, &FontV };
+            const LcdFont* best = &FontV; double bestO = 0;
+            for (const LcdFont* f : VF) {
+                const int w = Fb::textWidth(*f, "359.99") + degW + 2, h = l.S->height + f->height;
+                const double dx = cxA - (l.dialX0 + pad + w), yb = l.valBottom - h;
+                if (dx <= 0) continue;
+                double o = std::min(areaW / 2.0 - pad, areaH / 2.0);       // radio exterior; cy = top + o
+                // en vertical hay sitio de sobra a los lados: mientras el borde de abajo no baje de la fila de valores, vale
+                while (o > 20) {
+                    const double cy = top + o, dy = yb - cy;
+                    if (cy + o <= yb - m || (dy > 0 && dx * dx + dy * dy >= (o + m) * (o + m))) break;
+                    o -= 1;
+                }
+                if (o >= 0.40 * areaH) { best = f; bestO = o; break; }
+                if (o > bestO) { best = f; bestO = o; }
+            }
+            l.V = best;
+            l.cx = cxA;
+            l.cy = (int)(top + bestO);
+            l.r = (int)bestO - 2;
+            l.tickLabelR = l.r + 6;
+        }
+
         static Layout big(int w, int h) {
             Layout l = make(600, 450);
             const double sx = w / 600.0, sy = h / 450.0;
@@ -197,9 +250,10 @@ namespace Lcd {
             if (sy >= 1.2) { l.S = &FontS3; l.M = &FontM3; l.L = &FontL3; l.smL = &FontSmL3; l.smR = &FontSmR3; }
             // 480 filas (sy 1,07): las letras de 600 x 450 (el S-meter con las suyas, 14 / 25 px)
             Y(l.hdrH); X(l.titleX); Y(l.titleY); Y(l.subY); X(l.logoX); l.logoY = (l.hdrH - LCD_LOGO_H) / 2;
-            X(l.infoX); Y(l.infoY); Y(l.infoR); X(l.linkX); Y(l.link1Y); Y(l.link2Y);
+            X(l.infoX); Y(l.infoY); Y(l.infoR); X(l.linkX); Y(l.link1Y); Y(l.link2Y); X(l.themeX);
             X(l.cx); Y(l.cy); Y(l.r); Y(l.tickLabelR);
-            R(l.target); R(l.status);
+            X(l.dialX0); X(l.dialX1); Y(l.valBottom);
+            R(l.gpsCard); R(l.trkCard); R(l.status);
             for (Rect& b : l.btn) R(b);
             R(l.infoCard); R(l.aboutCard); X(l.infoValX); Y(l.lineH);
             R(l.brMinus); R(l.brPlus); X(l.brTextX); Y(l.brTextY);
@@ -207,6 +261,7 @@ namespace Lcd {
             R(l.freqCard); R(l.smeter); R(l.trackCard); R(l.tuneDown); R(l.stepBtn); R(l.tuneUp);
             for (Rect& b : l.modeBtn) R(b);
             R(l.trackBtn); R(l.vfoBtn); R(l.pttBtn);
+            fitDial(l);
             return l;
         }
     };
@@ -226,10 +281,10 @@ namespace Lcd {
         const uint16_t WHITE = hex(0xffffff);
         uint32_t bg888 = 0, fg888 = 0, faint888 = 0, off888 = 0;
         void setTheme(int t) {
-            if (t != THEME_ROTOR) t = THEME_APP;
+            if (t != THEME_ROTOR && t != THEME_LIGHT) t = THEME_APP;
             if (t == theme) return;
             theme = t;
-            const Pal& p = t == THEME_ROTOR ? PAL_ROTOR : PAL_APP;
+            const Pal& p = t == THEME_ROTOR ? PAL_ROTOR : t == THEME_LIGHT ? PAL_LIGHT : PAL_APP;
             bg888 = p.bg; fg888 = p.fg; faint888 = p.faint; off888 = p.off;
             BG = hex(p.bg); CARD = hex(p.card); CARDB = hex(p.cardB); FG = hex(p.fg); MUT = hex(p.mut); ACC = hex(p.acc);
             RED = hex(p.red); GREEN = hex(p.green); YEL = hex(p.yel); LINE = hex(p.line);
@@ -334,6 +389,8 @@ namespace Lcd {
                 pressed_ = true; startMs_ = nowMs; held_ = -1; aiming_ = false; moveSent_ = false;
                 const int dx = x - L.infoX, dy = y - L.infoY, rr = L.infoR + 14;
                 if (dx * dx + dy * dy <= rr * rr) { page = page == INFO ? MAIN : INFO; qrBig = false; return c; }
+                const int tx = x - L.themeX, ty = y - L.infoY, tr = L.infoR + 6;
+                if (tx * tx + ty * ty <= tr * tr) { c.cmd = Cmd::THEME; c.value = (s.themeMode + 1) % 3; return c; }   // auto → claro → oscuro
                 const Rect cb = { L.catBtn.x - 6, 0, L.catBtn.w + 12, L.hdrH };
                 if (s.catOn && cb.in(x, y)) { page = page == CAT ? MAIN : CAT; return c; }
                 if (page == CAT) return catTouch(x, y, s);
@@ -433,10 +490,14 @@ namespace Lcd {
             for (int y = 0; y < LCD_LOGO_H; y++) for (int x = 0; x < LCD_LOGO_W; x++) fb.set(L.logoX + x, L.logoY + y, (theme == THEME_ROTOR ? LCD_LOGO : LCD_LOGO_APP)[y * LCD_LOGO_W + x]);
             fb.text(L.titleX, L.titleY, "APRS LoRa+", *L.M, TITLE);
             const std::string sub = "Rotor " + s.ver;
-            fb.text(L.titleX + 1, L.subY, sub.c_str(), *L.S, SUB);
-            // Botón de información (i) / volver (×)
-            fb.ring(L.infoX, L.infoY, L.infoR, 2 * L.k, TITLE);
-            fb.text(L.infoX, L.infoY - L.M->height / 2 + 1, page == INFO ? "×" : "i", *L.M, TITLE, CENTER);
+            if (L.linkMode == 1 || !s.catOn) fb.text(L.titleX + 1, L.subY, sub.c_str(), *L.S, SUB);
+            // Botón de ajustes (⚙, como la WebUI; abre información, Acerca de y brillo) / volver (×)
+            if (page == INFO) {
+                fb.ring(L.infoX, L.infoY, L.infoR, 2 * L.k, TITLE);
+                fb.text(L.infoX, L.infoY - L.M->height / 2 + 1, "×", *L.M, TITLE, CENTER);
+            } else gear(fb, L.infoX, L.infoY, L.infoR, TITLE);
+            // Botón claro / oscuro / auto
+            themeIcon(fb, L.themeX, L.infoY, L.infoR, s.themeMode, TITLE);
             // Botón CAT (si hay emisora configurada)
             if (s.catOn) {
                 const Rect& b = L.catBtn;
@@ -450,9 +511,40 @@ namespace Lcd {
                 fb.text(L.linkX, L.link1Y, "WiFi", *L.S, s.ip.empty() ? LINK_OFF : LINK_ON, RIGHT);
                 if (s.ble) fb.text(L.linkX, L.link2Y, s.bleConn ? "BLE ●" : "BLE", *L.S, s.bleConn ? LINK_ON : LINK_OFF, RIGHT);
             } else {
-                int x = L.titleX + 1 + Fb::textWidth(*L.S, sub.c_str()) + 8;      // blanco = conectado
+                // vertical: sin sitio para la versión, WiFi / BLE y el botón CAT a la vez: con CAT, solo WiFi / BLE
+                int x = s.catOn ? L.titleX + 1 : L.titleX + 1 + Fb::textWidth(*L.S, sub.c_str()) + 8;      // blanco = conectado
                 x = fb.text(x, L.subY, "WiFi", *L.S, s.ip.empty() ? LINK_OFF : LINK_ON) + 5;
                 if (s.ble) fb.text(x, L.subY, "BLE", *L.S, s.bleConn ? LINK_ON : LINK_OFF);
+            }
+        }
+
+        // Engranaje (⚙) dentro de un círculo de radio r
+        void gear(Fb& fb, int cx, int cy, int r, uint16_t c) {
+            const double ro = r * 0.92, ri = r * 0.62, w = r * 0.30;
+            for (int i = 0; i < 8; i++) {
+                const double a = i * M_PI / 4, sx = sin(a), sy = -cos(a);
+                fb.line(cx + sx * ri, cy + sy * ri, cx + sx * ro, cy + sy * ro, w, c);
+            }
+            fb.fillCircle(cx, cy, (int)(r * 0.66), c);
+            fb.fillCircle(cx, cy, (int)(r * 0.30), HDR);
+        }
+        // Claro (sol), oscuro (luna) o auto (círculo medio lleno, como el ◐ de la WebUI)
+        void themeIcon(Fb& fb, int cx, int cy, int r, int mode, uint16_t c) {
+            if (mode == MODE_LIGHT) {
+                fb.fillCircle(cx, cy, (int)(r * 0.38), c);
+                for (int i = 0; i < 8; i++) {
+                    const double a = i * M_PI / 4, sx = sin(a), sy = -cos(a);
+                    fb.line(cx + sx * r * 0.58, cy + sy * r * 0.58, cx + sx * r * 0.90, cy + sy * r * 0.90, r * 0.14, c);
+                }
+            } else if (mode == MODE_DARK) {
+                fb.fillCircle(cx, cy, (int)(r * 0.70), c);
+                fb.fillCircle(cx + (int)(r * 0.34), cy - (int)(r * 0.26), (int)(r * 0.58), HDR);
+            } else {
+                fb.ring(cx, cy, r * 0.72, r * 0.14, c);
+                for (int dx = -(int)(r * 0.72); dx <= 0; dx++) {                  // mitad izquierda llena
+                    const int h = (int)std::sqrt(std::max(0.0, r * 0.72 * r * 0.72 - dx * dx));
+                    fb.fillRect(cx + dx, cy - h, 1, 2 * h + 1, c);
+                }
             }
         }
 
@@ -540,50 +632,77 @@ namespace Lcd {
             fb.ring(L.cx, L.cy, 9 * sc, 2 * sc, hex(0x7dd3fc));
             fb.fillCircle(L.cx, L.cy, (int)(3 * sc) + 1, hex(0x7dd3fc));
 
-            // Lecturas en las esquinas de la esfera, como la WebUI de la Raspberry: «Az» / «El» encima del valor, dos decimales y
-            // el grado pequeño arriba del último dígito. La letra es la mayor que cabe sin pisar la esfera.
+            // Lecturas en las esquinas de abajo de la esfera, como la WebUI de la Raspberry: «Az» / «El» encima del primer /
+            // último dígito, dos decimales y el grado pequeño arriba. La letra es la mayor que cabe sin pisar la esfera.
             char t[40];
-            const int pad = (int)(6 * L.k), top = L.hdrH + pad, degW = Fb::textWidth(S, "°");
-            const double outer = R + 2 + 3 * L.k;
-            auto clear = [&](int x0, int y0, int x1, int y1) {            // el rectángulo no toca la esfera
-                const double nx = std::max((double)x0, std::min((double)L.cx, (double)x1));
-                const double ny = std::max((double)y0, std::min((double)L.cy, (double)y1));
-                return std::hypot(nx - L.cx, ny - L.cy) >= outer;
-            };
-            const LcdFont* const VFONTS[] = { &FontV3, &FontVM, &FontV2, &FontV };
-            const LcdFont* V = &FontV;
-            for (const LcdFont* f : VFONTS) {
-                const int w = Fb::textWidth(*f, "359.99") + degW + 2;
-                if (pad + w <= L.W / 2 - pad && clear(pad, top, pad + w, top + S.height + f->height)) { V = f; break; }
-            }
+            const int pad = (int)(6 * L.k), degW = Fb::textWidth(S, "°");
+            const LcdFont* V = L.V ? L.V : &FontV;
             auto corner = [&](bool right, const char* lab, double v) {
                 if (std::isnan(v)) snprintf(t, sizeof t, "--"); else snprintf(t, sizeof t, "%.2f", v);
-                const int tw = Fb::textWidth(*V, t);
-                const int x = right ? L.W - pad - degW - 2 - tw : pad;
-                fb.text(right ? x + tw : x, top, lab, S, MUT, right ? RIGHT : LEFT);    // encima del primer / último dígito
-                fb.text(x, top + S.height, t, *V, FG);
-                if (!std::isnan(v)) fb.text(x + tw + 2, top + S.height + V->height / 10, "°", S, MUT);
+                const int tw = Fb::textWidth(*V, t), y = L.valBottom - V->height;
+                const int x = right ? L.dialX1 - pad - degW - 2 - tw : L.dialX0 + pad;
+                fb.text(right ? x + tw : x, y - S.height, lab, S, MUT, right ? RIGHT : LEFT);   // encima del primer / último dígito
+                fb.text(x, y, t, *V, FG);
+                if (!std::isnan(v)) fb.text(x + tw + 2, y + V->height / 10, "°", S, MUT);
             };
             corner(false, "Az", s.az);
             if (s.hasEl) corner(true, "El", s.el);
 
-            // Apaisada: objetivo abajo a la izquierda («Objetivo» o lo que se sigue, y su AZ / EL)
-            const bool tgtCorner = L.target.w > 0 && !std::isnan(s.taz) && !aiming(frameMs_);
-            if (tgtCorner) {
-                const Rect& tr = L.target;
-                const int lh = M.height + 2;
-                int y = tr.y + tr.h - lh * (s.hasEl && !std::isnan(s.tel) ? 2 : 1);
-                const std::string name = s.trk.empty() ? "Objetivo" : s.trk;
-                fb.text(tr.x, y - S.height - 2, fit(S, name, tr.w).c_str(), S, ACC);
-                auto row = [&](const char* lab, double v) {
-                    snprintf(t, sizeof t, "%.2f°", v);
-                    fb.text(tr.x, y + (M.height - S.height) / 2, lab, S, MUT);
-                    fb.text(tr.x + tr.w, y, t, M, FG, RIGHT);
-                    y += lh;
+            // Apaisadas: tarjetas GPS y Objetivo a la derecha (como la WebUI de la Pi)
+            const bool cards = L.trkCard.w > 0;
+            if (cards) {
+                const int cp = (int)(8 * L.k), rr = (int)(8 * L.k);
+                auto head = [&](const Rect& c, const char* title, const std::string& right, uint16_t rc) {
+                    box(fb, c.x, c.y, c.w, c.h, rr, CARD, CARDB);
+                    fb.text(c.x + cp, c.y + cp, title, S, MUT);
+                    const int tw = Fb::textWidth(S, title) + cp;
+                    fb.text(c.x + c.w - cp, c.y + cp, fit(S, right, c.w - 2 * cp - tw).c_str(), S, rc, RIGHT);
                 };
-                row("Az", s.taz);
-                if (s.hasEl && !std::isnan(s.tel)) row("El", s.tel);
+                // GPS
+                {
+                    const Rect& c = L.gpsCard;
+                    const bool pos = !std::isnan(s.lat) && !std::isnan(s.lon);
+                    std::string st = !s.gpsOn ? (pos ? "posición fija" : "sin GPS") : "● " + s.gpsSrc;
+                    if (s.gpsOn && s.sats >= 0) {                       // si no cabe con el origen, solo los satélites
+                        snprintf(t, sizeof t, " · %d sat", s.sats);
+                        if (Fb::textWidth(S, (st + t).c_str()) + Fb::textWidth(S, "GPS") + 3 * cp > c.w) st = "●";
+                        st += t;
+                    }
+                    if (s.gpsOn && s.gpsHeld) st += " · fijo";
+                    head(c, "GPS", st, !s.gpsOn ? MUT : (pos ? GREEN : RED));
+                    int y = c.y + cp + S.height + (int)(2 * L.k);
+                    if (pos) {
+                        // coordenadas en la letra mediana si caben a lo ancho y a lo alto; si no, en la pequeña
+                        const LcdFont& CF = S;                          // letra pequeña: no se solapa con nada
+                        fb.text(c.x + cp, y, fmtCoord(s.lat, true).c_str(), CF, FG); y += CF.height;
+                        fb.text(c.x + cp, y, fmtCoord(s.lon, false).c_str(), CF, FG); y += CF.height;
+                        std::string meta;
+                        if (!std::isnan(s.alt)) { snprintf(t, sizeof t, "%.0f m · ", s.alt); meta = t; }
+                        fb.text(c.x + cp, y, meta.c_str(), S, MUT);
+                        fb.text(c.x + cp + Fb::textWidth(S, meta.c_str()), y, locator(s.lat, s.lon).c_str(), S, ACC);
+                    } else if (s.gpsOn) fb.text(c.x + cp, y, "sin posición", S, MUT);
+                    else fb.text(c.x + cp, y, "--", S, MUT);
+                }
+                // Objetivo
+                {
+                    const Rect& c = L.trkCard;
+                    const bool tgt = !std::isnan(s.taz);
+                    head(c, "Objetivo", tgt ? (s.trk.empty() ? "fijado" : s.trk) : "--", tgt ? ACC : MUT);
+                    // letra mediana si las dos columnas caben; si no, la pequeña
+                    const LcdFont& TF = S;                              // letra pequeña: no se solapa
+                    const int y = c.y + c.h - cp - TF.height, ly = y - S.height;
+                    auto col = [&](int cxm, const char* lab, double v) {
+                        if (std::isnan(v)) snprintf(t, sizeof t, "--"); else snprintf(t, sizeof t, "%.2f", v);
+                        const int tw = Fb::textWidth(TF, t);
+                        fb.text(cxm, ly, lab, S, MUT, CENTER);
+                        fb.text(cxm - tw / 2, y, t, TF, tgt ? FG : MUT);
+                        if (!std::isnan(v)) fb.text(cxm + tw / 2 + 1, y + TF.height / 10, "°", S, MUT);
+                    };
+                    col(c.x + c.w / 4, "Az", tgt ? s.taz : NAN);
+                    if (s.hasEl) col(c.x + 3 * c.w / 4, "El", tgt && !std::isnan(s.tel) ? s.tel : NAN);
+                }
             }
+            const bool tgtCorner = cards && !aiming(frameMs_);
 
             // Estado: objetivo, movimiento, fallo
             std::string st;
@@ -618,20 +737,15 @@ namespace Lcd {
                 st = "Viento " + s.wind;
             } else if (st.empty()) {
                 hint = s.aprs.empty();
-                st = hint ? "Mantén pulsada la brújula para apuntar" : ("APRS: " + s.aprs);
+                st = hint ? (L.statusLines > 1 ? "Mantén pulsada la brújula para apuntar" : "Mantén la brújula para apuntar") : ("APRS: " + s.aprs);
                 col = hint ? MUT : FG;
             }
             std::vector<std::string> lines = wrap(S, st, sr.w - 8);
             if ((int)lines.size() > L.statusLines) lines.resize(L.statusLines);
             const int lh = S.height + 2;
-            // Apaisada: esquina de abajo a la derecha, alineado a la derecha y pegado abajo (el fallo, centrado en su recuadro)
-            const bool cornerSt = L.target.w > 0 && !s.fault;
-            const int ty = cornerSt ? sr.y + sr.h - lh * (int)lines.size() : sr.y + (sr.h - lh * (int)lines.size()) / 2;
-            for (size_t i = 0; i < lines.size(); i++) {
-                const std::string ln = fit(S, lines[i], sr.w - 8);
-                if (cornerSt) fb.text(sr.x + sr.w, ty + (int)i * lh, ln.c_str(), S, col, RIGHT);
-                else fb.text(sr.x + sr.w / 2, ty + (int)i * lh, ln.c_str(), S, col, CENTER);
-            }
+            const int ty = sr.y + (sr.h - lh * (int)lines.size()) / 2;
+            for (size_t i = 0; i < lines.size(); i++)
+                fb.text(sr.x + sr.w / 2, ty + (int)i * lh, fit(S, lines[i], sr.w - 8).c_str(), S, col, CENTER);
 
             // Botones
             const char* lab[] = { "CCW", "STOP", "CW", "DOWN", "PARK", "UP" };
@@ -662,6 +776,28 @@ namespace Lcd {
 
 
         // ------------------------------------------------------------------------------------------------- CAT
+        // 36°31.812' N (grados y minutos, como la WebUI)
+        static std::string fmtCoord(double v, bool lat) {
+            const char h = lat ? (v < 0 ? 'S' : 'N') : (v < 0 ? 'W' : 'E');
+            v = std::fabs(v);
+            int d = (int)v; double m = (v - d) * 60.0;
+            if (m >= 59.9995) { m = 0; d++; }
+            char t[32];
+            snprintf(t, sizeof t, lat ? "%02d°%06.3f' %c" : "%03d°%06.3f' %c", d, m, h);
+            return t;
+        }
+        // Locator Maidenhead de 6 caracteres
+        static std::string locator(double lat, double lon) {
+            double lo = lon + 180.0, la = lat + 90.0;
+            if (lo < 0 || lo >= 360 || la < 0 || la >= 180) return "";
+            char t[7];
+            t[0] = (char)('A' + (int)(lo / 20)); t[1] = (char)('A' + (int)(la / 10));
+            lo = std::fmod(lo, 20.0); la = std::fmod(la, 10.0);
+            t[2] = (char)('0' + (int)(lo / 2)); t[3] = (char)('0' + (int)la);
+            lo = std::fmod(lo, 2.0); la = std::fmod(la, 1.0);
+            t[4] = (char)('a' + (int)(lo * 12)); t[5] = (char)('a' + (int)(la * 24)); t[6] = 0;
+            return t;
+        }
         static std::string fmtFreq(uint64_t hz) {               // 145825000 -> "145.825.000"
             char t[24];
             snprintf(t, sizeof t, "%llu", (unsigned long long)hz);

@@ -228,12 +228,14 @@ The ESP32 screen boards (not only the Raspberry Pi) now have the same position a
 **Waveshare ESP32-C5-Touch-LCD-3.5** (portrait), **ESP32-S3-Touch-AMOLED-2.41**, **ESP32-S3-Touch-LCD-7B** and **ESP32-S3-Touch-LCD-7** (landscape; on the LCD-7 the backlight is only on or off) boards.
 
 - **Compass** (the same dial as the WebUI, the Android app, APRS LoRa+ Display and sat-aprs): ticks every 5° and numbers every 30°, N in red; blue needle with a counterweight = position; amber index on the rim and dotted line = target; red rim = the zone between the stops (when it is not a full turn); orange arc = overlap zone.
-- **Readouts in the corners** (as in the WebUI): **Az** top left and **El** top right, label above the value, two decimals and a small degree sign. On landscape screens, what is being followed (*Objetivo*, *Sol* or *Luna*, with its Az / El) bottom left and the status (moving, overlap, wind, APRS or the fault) bottom right. On the portrait screen the status stays below the compass.
+- **Readouts in the bottom corners** of the dial (as in the WebUI): **Az** left and **El** right, label above the value, two decimals and a small degree sign. The dial is centred in its space and as large as it fits.
+- **Cards** (landscape, on the right, as in the Raspberry Pi WebUI): **GPS** (the board's u-blox receiver or the network position: status, satellites, latitude, longitude, altitude and locator; without GPS, the fixed position) and **Objetivo** (target: Sun, Moon or fixed, with its Az / El); below them, the status (moving, wind, APRS or the fault). On the portrait screen the status stays below the dial.
+- **Header**: **◐** switches between auto (light from sunrise to sunset at the box position), light and dark (`lcd.mode` 0 / 1 / 2; dark uses the `lcd.theme` palette); **⚙** opens settings and information.
 - **Buttons**: **CCW · STOP · CW · DOWN · PARK · UP**. The movement buttons move while held.
 - **Aiming**: hold the compass for half a second, drag to the heading (green needle) and release. A short tap does not move anything.
 - **Fault**: shown in red; tap it to clear it.
 - **CAT** (header button, with `cat.proto`): frequency, − / step / +, LSB · USB · CW · FM · AM · DIG, *Seguir* (Doppler), A / B and PTT while held. The CTCSS tone shows next to the radio's name. The **S-meter** is the Android app's: 9 S segments and 6 over S9 (+10 … +60 dB) in the IARU colours (green-blue, yellow, orange at S9, red), unlit ones dimmed, scale 1 3 5 7 9 / +20 +40 +60 and the reading ("S7", "S9+20") in the colour of the last segment; "S—" with no data.
-- **ⓘ**: name, callsign, board, WiFi, IP, ports, Bluetooth, uptime, microSD (LCD-7 / 7B: free space and log lines), **Acerca de** (about) with the donation QR code (paypal.me/ea7jrs; tap it to enlarge, tap again to go back) and brightness.
+- **⚙**: name, callsign, board, WiFi, IP, ports, Bluetooth, uptime, microSD (LCD-7 / 7B: free space and log lines), **Acerca de** (about) with the donation QR code (paypal.me/ea7jrs; tap it to enlarge, tap again to go back) and brightness.
 - **Colours**: by default, the Android app palette (the same as APRS LoRa+ Display); with `lcd.theme` 1, the WebUI one (red header).
 - **Brightness and sleep**: `lcd.bright` and `lcd.dimS`. The LCD dims; the AMOLED turns off so it does not get burn-in. The first touch only wakes it.
 
@@ -395,7 +397,7 @@ More in [RASPBERRY_PI.md](RASPBERRY_PI.md) and [RASPBERRY_HATS.md](RASPBERRY_HAT
 | Symptom | What to do |
 |---|---|
 | I cannot see the APRS-Rotor WiFi | Wait 30 s after power-up; in client mode, it reopens when it cannot join your network |
-| `APRS-Rotor.local` does not answer | Use the IP (from your router or the ⓘ screen); older Android versions do not resolve `.local` |
+| `APRS-Rotor.local` does not answer | Use the IP (from your router or the ⚙ screen); older Android versions do not resolve `.local` |
 | It does not move and reports a fault | *Borrar fallo* (clear fault); check the end stops, the stall timer (`stallMs`) and the raw reading |
 | It turns the wrong way | Swap `pinA` / `pinB` or recalibrate points A and B |
 | The reading jumps | 100 nF at the ADC input, lower `filter`, ADS1115 |

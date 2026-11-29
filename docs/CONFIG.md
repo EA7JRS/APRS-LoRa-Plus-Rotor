@@ -21,6 +21,7 @@ Se edita entera desde la WebUI (*Configuración*) o la app (`cfgget` / `cfgset`)
 | `led` | según placa | LED de estado: fijo moviéndose, parpadeo rápido con fallo |
 | `lcd.bright` | 80 | brillo de la pantalla táctil, 10-100 % (solo placas con pantalla; también desde la pantalla de información) |
 | `lcd.theme` | 0 | paleta de la pantalla: 0 = la de la app Android (la misma que APRS LoRa+ Display), 1 = la de la WebUI (cabecera roja); cambia al momento |
+| `lcd.mode` | 0 | tema de la pantalla: 0 = auto (claro con el sol sobre el horizonte en la posición de la caja; sin hora o sin posición, oscuro), 1 = claro (el de la WebUI), 2 = oscuro (la paleta de `lcd.theme`); también con el botón ◐ de la cabecera |
 | `lcd.dimS` | 300 | segundos sin tocar la pantalla hasta bajar el brillo al 10 % (AMOLED: se apaga) (0 = nunca); el primer toque solo la enciende |
 
 **Pines del PCF8574 externo**: `120`-`127` (`direct.pcfAddr`). **Pines del expansor**: `100`-`115` son EXIO0-EXIO15 (solo salidas de nivel, sin PWM: `outMode` 0) y `200` es EXIO_ADC (lectura en cuentas). ESP32-C5-Touch-LCD-3.5: expansor CH32V, en el conector EXIO8-EXIO15 y EXIO_ADC ([WAVESHARE_C5_LCD35.md](WAVESHARE_C5_LCD35.md)). ESP32-S3-Touch-AMOLED-2.41: TCA9554, en el conector EXIO5-EXIO7, sin ADC ([WAVESHARE_S3_AMOLED241.md](WAVESHARE_S3_AMOLED241.md)).
