@@ -459,6 +459,8 @@ Para qué sirve:
 
 **En movimiento** (barco o vehículo con la red local): arriba de la esfera, en la WebUI y en la pantalla, el **rumbo** a la izquierda (verde; gris si es viejo) y la **velocidad** a la derecha (en la WebUI en la unidad de *GPS*; en la pantalla, en nudos). En la esfera, la **proa** con un triangulito verde, y el **viento** con un triángulo en el borde que apunta hacia dentro desde donde viene: **R** azul el real y **A** naranja el aparente (necesita el rumbo). Sin esos datos no se dibuja nada.
 
+**Giroscopios junto a la antena** (placas S3 / C5 y Raspberry Pi; [GYRO.md](GYRO.md)): un sensor en la **base** (mástil) y otro en la **cabeza** (antena), lejos de la placa. Llegan por NMEA 2000 (nodo XIAO ESP32-S3 + CAN + BNO085, `node/gyro_node`) o por RS485 Modbus (IMU WitMotion). La base, con el compás, da un rumbo rápido para apuntar **adelantado** (`gyro.leadMs`) y cada 200 ms. La cabeza mide hacia dónde apunta la antena y la **sujeta** si el viento la gira; si no puede, fallo **SLIP**. Ajustes en *Ajustes > Sensores*, línea *Giroscopios* en el Panel, fila en *⚙ > Información* de la pantalla y botón **Cero de la cabeza**.
+
 ## 20. Sol, luna, declinación y Beaufort
 
 Las fórmulas son las del plotter (`firmware/lib/plotter_core`: `astro`, `wmm`, `wind`; en la Raspberry, `astro.py`, `wmm.py`), las mismas en todos los equipos APRS LoRa+.

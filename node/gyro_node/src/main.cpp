@@ -32,7 +32,10 @@
 #include <Preferences.h>
 #include <Wire.h>
 #include <Adafruit_BNO08x.h>
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wvolatile"            // cabeceras de NMEA2000_mcp (++ / -- de volatile)
 #include <NMEA2000_mcp.h>
+#pragma GCC diagnostic pop
 #include <N2kMessages.h>
 
 static const int PIN_SDA = 5, PIN_SCL = 6;          // D4 / D5
@@ -50,7 +53,7 @@ static double   yaw = NAN, pitch = NAN, roll = NAN, rate = NAN;   // radianes, r
 static uint32_t reads = 0, sent = 0, sendErr = 0, lastSend = 0, lastRead = 0;
 static uint8_t  sid = 0;
 
-static const unsigned long TX[] = {127257L, 127251L, 0};
+static const unsigned long TX_PGNS[] = {127257L, 127251L, 0};
 
 static void imuReports() {
     bno.enableReport(useMag ? SH2_ROTATION_VECTOR : SH2_GAME_ROTATION_VECTOR, 20000);   // 50 Hz
@@ -77,7 +80,7 @@ static void canBegin() {
     // Navegacion (60), actitud del barco (140); fabricante 2046 = sin registrar
     const unsigned long unique = ((unsigned long)mac[3] << 16 | (unsigned long)mac[4] << 8 | mac[5]) & 0x1FFFFF;
     bus->SetDeviceInformation(unique, 140, 60, 2046);
-    bus->ExtendTransmitMessages(TX);
+    bus->ExtendTransmitMessages(TX_PGNS);
     bus->SetMode(tNMEA2000::N2km_NodeOnly, addr);
     bus->EnableForward(false);
     const bool ok = bus->Open();

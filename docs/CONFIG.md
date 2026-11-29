@@ -85,6 +85,27 @@ Cada eje:
 | `on` | false | escucha NMEA 2000 (sin transmitir) en GPIO 20 / 19; rumbo, viento, posición y hora a la red local. **Apaga el USB nativo** (EXIO5 elige CAN) |
 | `kbps` | 250 | 125 / 250 / 500 / 1000 (NMEA 2000: 250) |
 
+## `gyro` (giroscopios junto a la antena; placas S3 de 16 MB, C5 y Raspberry Pi; ver [GYRO.md](GYRO.md))
+
+| Clave | Por defecto | |
+|---|---|---|
+| `on` | false | usar los giroscopios |
+| `src` | 1 | 1 NMEA 2000 (PGN 127257 / 127251; placas: necesita `can.on`; Pi: SocketCAN `can`), 2 RS485 Modbus (IMU WitMotion) |
+| `base` / `head` | -1 | dirección de cada sensor: origen NMEA 2000 (0-253) o Modbus (1-247; WitMotion 0x50 = 80); -1 = no lo hay. Distintas |
+| `baseSign` / `headSign` | 1 | -1 si el yaw del sensor va al revés (antihorario) |
+| `baseOff` / `headOff` / `elOff` | 0 | ceros del montaje (°); la orden `gyro` `zero` pone `headOff` y `elOff` |
+| `tau` | 20 | s: el compás de la red corrige la deriva del giro de la base |
+| `leadMs` | 300 | ms: apunta al rumbo de dentro de este tiempo (retardo del rotor), con la velocidad de giro de la base |
+| `step` | 0,5 | grados de cambio de rumbo para volver a apuntar (cada 200 ms como mucho) |
+| `hold` | true | sujetar la antena con la cabeza (empuje del viento, pasos perdidos) |
+| `tol` / `maxCorr` / `slip` | 1 / 15 / 10 | grados: margen antes de corregir, corrección máxima y error para el fallo `SLIP` |
+| `uart`, `rx`, `tx`, `de` | 2, -1, -1, -1 | placas, `src` 2: UART (1 / 2) y pines del módulo RS485; `de` = DE / RE (-1 automático). No la del GPS ni la de la pasarela |
+| `can` | `can0` | Raspberry Pi, `src` 1: interfaz SocketCAN |
+| `dev` | `/dev/ttyUSB0` | Raspberry Pi, `src` 2: puerto RS485 |
+| `baud` | 9600 | RS485 |
+
+Para que el rumbo de la base llegue al rotor hace falta `lan.heading` = true.
+
 ## `log` (registro de movimientos en la microSD; LCD-7, LCD-7B, C5-LCD-3.5 y AMOLED-2.41)
 
 | Clave | Por defecto | |

@@ -431,6 +431,8 @@ What it is for:
 
 **On the move** (boat or vehicle with the local network): above the dial, on the WebUI and the screen, the **heading** on the left (green; grey when stale) and the **speed** on the right (WebUI in the *GPS* unit; screen in knots). On the dial, the **bow** as a small green triangle, and the **wind** as a triangle on the rim pointing inwards from where it blows: **R** blue the true wind and **A** orange the apparent (needs the heading). Without that data nothing is drawn.
 
+**Gyros at the antenna** (S3 / C5 boards and Raspberry Pi; [GYRO.md](GYRO.md), in Spanish): one sensor on the **base** (mast) and one on the **head** (antenna), away from the board. They arrive over NMEA 2000 (XIAO ESP32-S3 + CAN + BNO085 node, `node/gyro_node`) or RS485 Modbus (WitMotion IMU). The base, with the compass, gives a fast heading to aim **ahead** (`gyro.leadMs`) every 200 ms. The head measures where the antenna really points and **holds** it when the wind turns it; if it cannot, fault **SLIP**. Settings in *Ajustes > Sensores*, *Giroscopios* line on the Panel, row in the screen's *⚙ > Información* and the **Cero de la cabeza** (head zero) button.
+
 ## 20. Sun, moon, declination and Beaufort
 
 The formulas are the plotter's (`firmware/lib/plotter_core`: `astro`, `wmm`, `wind`; on the Raspberry Pi, `astro.py`, `wmm.py`), the same in every APRS LoRa+ device.
