@@ -347,7 +347,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="c"><h3>PTT, Doppler y rigctld</h3><div class="fs">
 <label class="f ck"><input type="checkbox" data-k="cat.ptt"> Permitir PTT (manteniendo pulsado)</label><label class="f">Límite de emisión s <input data-k="cat.pttMaxS" type="number"></label>
 <label class="f">Doppler: resintonizar cada Hz <input data-k="cat.trackStep" type="number"></label>
-<label class="f ck"><input type="checkbox" data-k="cat.rigctld"> Servidor rigctld</label><label class="f">Puerto rigctld <input data-k="cat.rigctldPort" type="number"></label>
+<label class="f ck" data-plat="esp"><input type="checkbox" data-k="cat.rigctld"> Servidor rigctld</label><label class="f" data-plat="esp">Puerto rigctld <input data-k="cat.rigctldPort" type="number"></label>
 <label class="f ck"><input type="checkbox" data-k="cat.server"> Servidor rigctld</label><label class="f">Puerto rigctld <input data-k="cat.serverPort" type="number"></label></div>
 <p class="mut">La emisora se maneja en <b>Radio (CAT)</b>, <b>Memorias</b> y <b>Antena</b>. Ver docs/CAT.md.</p></div>
 </section>
