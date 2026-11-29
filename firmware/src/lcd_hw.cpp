@@ -460,7 +460,7 @@ namespace LcdHw {
         st.sky.clear(); st.trk.clear();
         const RC::SkyRotor& sk = Drv::sky();
         if (sk.tracking()) {
-            char t[64];
+            char t[128];
             const bool ibp = sk.target() == RC::SKY_IBP;
             const RC::MoveTarget* mv = Drv::mover(sk.target());   // globo, estacion APRS, barco o avion
             const char* who = ibp ? Drv::ibp().label() : mv ? mv->label() : sk.target() == RC::SKY_SUN ? "Sol" : "Luna";
