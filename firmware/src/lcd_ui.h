@@ -220,19 +220,26 @@ namespace Lcd {
             const int cxA = (l.dialX0 + l.dialX1) / 2, areaW = l.dialX1 - l.dialX0;
             // Centrada entre la línea de la cabecera y la fila de AZ / EL, y lo más grande que cabe ahí. La letra del valor: la
             // mayor que deja una esfera de al menos el 90 % de la que deja la más pequeña.
+            // Centrada entre la línea de la cabecera y los dígitos de AZ / EL: las etiquetas «Az» / «El» van en las esquinas y la
+            // esfera puede bajar entre ellas (se comprueba que no las pise).
             auto fit = [&](const LcdFont* f, double& cy) {
-                const double by = l.valBottom - (l.S->height + f->height);     // arriba de la fila de valores
+                const double by = l.valBottom - f->height;                        // arriba de los dígitos
                 cy = (l.hdrH + by) / 2.0;
-                return std::min(areaW / 2.0 - pad, (by - l.hdrH) / 2.0 - 3 * l.k);   // arriba y abajo, poco aire: esfera mayor
+                double o = std::min(areaW / 2.0 - pad, (by - l.hdrH) / 2.0 - 4 * l.k);
+                const double lx = l.dialX0 + pad + Fb::textWidth(*l.S, "Az") + 2 * l.k, ly = by - l.S->height;   // esquina de la etiqueta
+                const double dx = cxA - lx, dy = std::max(0.0, ly - cy);
+                if (dx > 0) o = std::min(o, std::hypot(dx, dy) - 3 * l.k);
+                return o;
             };
-            double cy0; const double o0 = fit(&FontV, cy0);
-            const LcdFont* const VF[] = { &FontV3, &FontVM, &FontV2, &FontV };
-            const LcdFont* best = &FontV; double bestO = o0, bestCy = cy0;
+            // Letra del valor: la mayor que deja casi la misma esfera (95 %) que la más pequeña
+            double cy0; const double o0 = fit(&FontV0, cy0);
+            const LcdFont* const VF[] = { &FontV3, &FontVM, &FontV2, &FontV, &FontV0 };
+            const LcdFont* best = &FontV0; double bestO = o0, bestCy = cy0;
             for (const LcdFont* f : VF) {
                 const int w = Fb::textWidth(*f, "359.99") + degW + 2;
                 if (l.dialX0 + 2 * pad + 2 * w > areaW) continue;                // AZ y EL tienen que caber uno al lado del otro
                 double cy; const double o = fit(f, cy);
-                if (o >= 0.90 * o0) { best = f; bestO = o; bestCy = cy; break; }
+                if (o >= 0.95 * o0) { best = f; bestO = o; bestCy = cy; break; }
             }
             l.V = best;
             l.cx = cxA;
@@ -652,7 +659,7 @@ namespace Lcd {
             // último dígito, dos decimales y el grado pequeño arriba. La letra es la mayor que cabe sin pisar la esfera.
             char t[40];
             const int pad = (int)(6 * L.k), degW = Fb::textWidth(S, "°");
-            const LcdFont* V = L.V ? L.V : &FontV;
+            const LcdFont* V = L.V ? L.V : &FontV0;
             auto corner = [&](bool right, const char* lab, double v) {
                 if (std::isnan(v)) snprintf(t, sizeof t, "--"); else snprintf(t, sizeof t, "%.2f", v);
                 const int tw = Fb::textWidth(*V, t), y = L.valBottom - V->height;

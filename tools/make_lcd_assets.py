@@ -38,6 +38,7 @@ FONTS = [
     ("FontL3", "DejaVuSans-Bold.ttf", 72, list(" 0123456789.-°AZEL")),
     # Valores de AZ / EL en las esquinas de la esfera (condensada para que quepan dos decimales); lcd_ui.h elige la mayor
     # que cabe sin pisar la esfera
+    ("FontV0", "DejaVuSansCondensed-Bold.ttf", 30, list(" 0123456789.-")),
     ("FontV", "DejaVuSansCondensed-Bold.ttf", 36, list(" 0123456789.-")),
     ("FontV2", "DejaVuSansCondensed-Bold.ttf", 44, list(" 0123456789.-")),
     ("FontVM", "DejaVuSansCondensed-Bold.ttf", 58, list(" 0123456789.-")),
