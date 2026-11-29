@@ -137,6 +137,10 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <button data-m="ccw"><b>◀</b>CCW</button><button class="stop" onclick="cmd({c:'stop'})"><b>■</b>STOP</button><button data-m="cw"><b>▶</b>CW</button>
 <button data-m="down" class="elb"><b>▼</b>DOWN</button><button onclick="cmd({c:'park'})"><b>◉</b>PARK</button><button data-m="up" class="elb"><b>▲</b>UP</button></div>
 </div>
+<div class="c" id="pcat" style="display:none;margin-top:12px"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Radio (CAT) <span class="mut" id="pcrig"></span></h3><button onclick="show('cat')">Abrir</button></div>
+<div class="row"><span class="big" id="pcf">---.---.---</span><span class="mut">MHz</span><span id="pcm"></span><span id="pcp"></span></div>
+<div class="sm"><div class="smc"><div class="smb"><div class="smg" id="smA2" style="flex:9"></div><div class="smt"></div><div class="smg p" id="smB2" style="flex:6"></div></div></div><span class="smv" id="csm2">S—</span></div>
+<div class="row"><button onclick="catT(-1)">−</button><button onclick="catT(1)">+</button><span class="mut" id="pcstep"></span><span id="pcmodes" class="row" style="margin:0"></span></div></div>
 <div class="c" style="margin-top:12px"><div class="row"><input id="gaz" type="number" step="0.1" placeholder="AZ" style="width:90px"><input id="gel" type="number" step="0.1" placeholder="EL" style="width:90px" class="elb"><button onclick="go()">Ir</button><button onclick="cmd({c:'clear'})">Borrar fallo</button></div>
 <div class="row"><span class="mut">Seguir</span><button onclick="cmd({c:'track',t:'sun'})">☀ Sol</button><button onclick="cmd({c:'track',t:'moon'})">☾ Luna</button><button data-plat="pi" onclick="satPick()">🛰 SAT</button><button data-plat="pi" onclick="h1Toggle()">📡 H1</button><button onclick="cmd({c:'track',t:'off'})">Dejar de seguir</button></div>
 <div id="h1p" style="display:none;border-top:1px solid var(--bd);padding-top:8px;margin-top:8px">
@@ -673,16 +677,16 @@ async function satSel(i){const s=SATF[i];if(!s)return;satClose();await cmd({c:'t
 async function satUpdate(){$('satMeta').textContent='Actualizando TLE…';await cmd({c:'tle'});setTimeout(satLoad,5000)}
 // ---- CAT: emisora, bandas, memorias, barrido de señal e IBP
 const SMC=['#4FC3E0','#52D4C0','#5BDFA0','#72E688','#96EA74','#D4E650','#F2DE3E','#FFCF33','#FF9A2E','#FF5A3C','#FF4636','#FF3A33','#FF3030','#FF2A2A','#FF2424'];
-function smSet(v){const A=$('smA'),B=$('smB');if(!A.children.length){for(let i=0;i<15;i++){const e=document.createElement('i');e.style.background=SMC[i];(i<9?A:B).appendChild(e)}}
-const lit=v<0?0:Math.min(15,v);[...A.children,...B.children].forEach((e,i)=>e.style.opacity=i<lit?1:.15);const t=$('csm');t.textContent=v<0?'S—':(v<=9?'S'+v:'S9+'+(lit-9)*10);t.style.color=lit?SMC[lit-1]:'#4A5D70'}
+function smSet(v,sfx){sfx=sfx||'';const A=$('smA'+sfx),B=$('smB'+sfx);if(!A.children.length){for(let i=0;i<15;i++){const e=document.createElement('i');e.style.background=SMC[i];(i<9?A:B).appendChild(e)}}
+const lit=v<0?0:Math.min(15,v);[...A.children,...B.children].forEach((e,i)=>e.style.opacity=i<lit?1:.15);const t=$('csm'+sfx);t.textContent=v<0?'S—':(v<=9?'S'+v:'S9+'+(lit-9)*10);t.style.color=lit?SMC[lit-1]:'#4A5D70'}
 let cat=null,mems=null,swd=null;const MODES=[['LSB','LSB'],['USB','USB'],['CW','CW'],['FM','FM'],['AM','AM'],['DIG','PKTUSB']];const BWS=[500,1800,2400,2700,3000,6000,8000,10000,12500,15000,25000,50000,200000];
 const fq=f=>String(Math.round(f||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
-function catInit(){cat={};$('cmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');
+function catInit(){cat={};$('pcat').style.display='';$('pcmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');$('cmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');
 const p=$('cptt');p.addEventListener('pointerdown',()=>cmd({c:'catset',ptt:true}));p.addEventListener('pointerup',()=>cmd({c:'catset',ptt:false}));p.addEventListener('pointerleave',e=>{if(e.buttons)cmd({c:'catset',ptt:false})});
 catPoll();setInterval(catPoll,1000);memLoad();swPoll();setInterval(()=>{if(!swd||swd.run)swPoll()},2000)}
 async function catPoll(){try{const r=await api([{c:'cat'}]);if(r[0].e!='cat')return;cat=r[0];$('crig').textContent=cat.rig||'';$('cf').textContent=cat.l&&cat.f?fq(cat.f):'---.---.---';
 $('cm').textContent=' '+(cat.m||'')+(cat.v?' · VFO '+cat.v:'');$('cp').innerHTML=cat.ptt?' <b class="bad">TX</b>':' RX';$('cl').innerHTML=cat.l?'':' <span class="bad">sin enlace</span>';
-smSet(cat.sm);$('ctx').textContent=cat.tf?'↑ '+fq(cat.tf):'';$('ctn').textContent=cat.tn?(cat.tf?' · ':'')+'CTCSS '+cat.tn.toFixed(1)+' Hz':'';
+smSet(cat.sm);smSet(cat.sm,'2');$('pcrig').textContent=cat.rig||'';$('pcf').textContent=cat.l&&cat.f?fq(cat.f):'---.---.---';$('pcm').textContent=' '+(cat.m||'')+(cat.band?' · '+cat.band:'')+(cat.v?' · VFO '+cat.v:'');$('pcp').innerHTML=cat.ptt?' <b class="bad">TX</b>':(cat.l?' RX':' <span class="bad">sin enlace</span>');$('pcstep').textContent='paso '+($('cst').selectedOptions[0]||{}).text;$('ctx').textContent=cat.tf?'↑ '+fq(cat.tf):'';$('ctn').textContent=cat.tn?(cat.tf?' · ':'')+'CTCSS '+cat.tn.toFixed(1)+' Hz':'';
 const t=cat.tr||{};$('ctr').textContent=t.on&&t.en?' · siguiendo '+(t.n||'')+' (Doppler '+(t.dop/1000).toFixed(1)+' kHz)':'';$('ctrk').textContent=t.en?'Seguir satélite: sí':'Seguir satélite: no';
 $('cptt').disabled=!cat.pa;document.querySelectorAll('[data-cm]').forEach(b=>b.style.outline=b.dataset.cm==cat.m?'2px solid var(--sel)':'');catX()}catch(e){}}
 function catF(){const v=parseFloat($('cfi').value);if(v>0)cmd({c:'catset',f:Math.round(v*1e6)})}

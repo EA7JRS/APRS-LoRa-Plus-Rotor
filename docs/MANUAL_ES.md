@@ -192,7 +192,7 @@ En `http://aprs-rotor.local/` o la IP (placas) o en `http://IP:8080/` (Raspberry
 
 | Categoría | Qué hace |
 |---|---|
-| **Panel** | como la pantalla: esfera con **Az** y **El** en sus esquinas de abajo, tarjetas **GPS** y **Objetivo** a la derecha y el estado; botones **CCW · STOP · CW · DOWN · PARK · UP** (mover mientras se mantienen); **Ir** a un Az / El, **Borrar fallo** y seguir **Sol** / **Luna** (en la Raspberry, también **🛰 SAT** y **📡 H1**) |
+| **Panel** | como la pantalla: esfera con **Az** y **El** en sus esquinas de abajo, tarjetas **GPS** y **Objetivo** a la derecha y el estado; botones **CCW · STOP · CW · DOWN · PARK · UP** (mover mientras se mantienen); **Ir** a un Az / El, **Borrar fallo** y seguir **Sol** / **Luna** (en la Raspberry, también **🛰 SAT** y **📡 H1**); con emisora, una tarjeta **Radio (CAT)** con la frecuencia, el modo, la banda, el S-meter, − / + y los modos (*Abrir* lleva a la página entera) |
 | **Radio (CAT)** | (con emisora) frecuencia, paso, modos, A/B, PTT, Doppler, S-meter y bandas |
 | **Memorias** | memorias de la emisora, *split*, tono CTCSS y filtro |
 | **Antena** | barrido de señal 360°, auto-pico e IBP; en la Raspberry, perfil de la antena, calibración de ganancia, Inmarsat, modelo de apuntado y StallGuard |
