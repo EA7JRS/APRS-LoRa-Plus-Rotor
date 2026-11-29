@@ -26,15 +26,21 @@ Controlador de rotores de antena **compatible con Hamlib** para el ecosistema **
 
 ## La pantalla táctil
 
-En las placas con pantalla, la caja se maneja desde la propia pantalla: esfera y mando del rotor, CAT de la emisora con Doppler del satélite, e información con el «Acerca de».
+En las placas con pantalla, la caja se maneja desde la propia pantalla: esfera y mando del rotor con las tarjetas GPS y Objetivo, botón ◐ (auto / claro / oscuro) y menú ⚙ con **Ajustes**, **Información**, **Radio (CAT)**, **Memorias** y **Antena**.
 
 | Esfera y mando | Emisora (CAT) con seguimiento Doppler |
 |:---:|:---:|
 | ![Esfera y mando del rotor](docs/img/rotor_pantalla_esfera.png) | ![CAT de la emisora](docs/img/rotor_pantalla_cat.png) |
-| **Información y «Acerca de»** | **Disposición vertical (LCD 3,5")** |
-| ![Información del equipo](docs/img/rotor_pantalla_info.png) | <img src="docs/img/rotor_pantalla_vertical.png" alt="Disposición vertical" width="260"> |
+| **Menú ⚙** | **Ajustes** (brillo, paleta, atenuar, Bluetooth, reiniciar) |
+| ![Menú](docs/img/rotor_pantalla_menu.png) | ![Ajustes](docs/img/rotor_pantalla_ajustes.png) |
+| **Teclado y bandas** (tocar la frecuencia) | **Memorias**, split, CTCSS y filtro |
+| ![Teclado y bandas](docs/img/rotor_pantalla_teclado.png) | ![Memorias](docs/img/rotor_pantalla_memorias.png) |
+| **Antena**: barrido de señal polar, auto-pico, balizas IBP | **Información** (reloj, microSD) y «Acerca de» con el QR del donativo |
+| ![Antena](docs/img/rotor_pantalla_antena.png) | ![Información del equipo](docs/img/rotor_pantalla_info.png) |
+| **Disposición vertical (LCD 3,5")** | |
+| <img src="docs/img/rotor_pantalla_vertical.png" alt="Disposición vertical" width="260"> | |
 
-Capturas de la **versión 5.5.1** generadas en el PC con `firmware/test_host/lcd_preview` (LVGL real); aún sin probar en placa. La misma esfera aparece en la WebUI, la app Android, APRS LoRa+ Display y sat-aprs.
+Capturas de la **versión 5.5.1** generadas en el PC con `firmware/test_host/lcd_preview` (el dibujo real de la pantalla, datos de prueba); aún sin probar en placa. La misma esfera aparece en la WebUI, la app Android, APRS LoRa+ Display y sat-aprs.
 
 ## Qué hace cada placa
 
@@ -50,6 +56,8 @@ Capturas de la **versión 5.5.1** generadas en el PC con `firmware/test_host/lcd
 | LoRa APRS | con módulo SX127x / SX126x | con módulo SX127x / SX126x | — | — | — | HAT SX1262 | HAT SX1262 | por TNC KISS |
 | Pantalla táctil (mando local; «Acerca de» con el QR del donativo) | — | — | ✔ (vertical) | ✔ (apaisada) | ✔ (7", apaisada) | — | — | — |
 | USB como controlador de Hamlib | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | USB gadget (Zero 2 W) |
+| Bandas (cada una recuerda frecuencia y modo), 20 memorias, split, CTCSS, filtro (SDRconnect) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (`rigtools.py`) |
+| Barrido de señal con el S-meter (diagrama polar), auto-pico y balizas IBP del NCDXF | ✔ (sin CSV) | ✔ (sin CSV) | ✔ | ✔ | ✔ | ✔ (sin CSV) | ✔ (sin CSV) | ✔ |
 | CAT de emisora / SDR (CI-V, Yaesu, Kenwood, SDRconnect, rigctl) + rigctld 4532 | ✔ | ✔ | ✔ (UART compartida con la pasarela) | ✔ | ✔ (UART compartida con la pasarela) | ✔ | UART | ✔ (rigctld de Hamlib: todas las emisoras) |
 | Red local: viento, posición y rumbo (gpsd, NMEA, Signal K, UDP, OpenWeatherMap) | ✔ | ✔ | ✔ | ✔ | ✔ | — | — | ✔ (`lan.py`) |
 | Seguir el sol o la luna (ruido solar, EME), declinación del WMM, fuerza Beaufort | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
@@ -67,10 +75,16 @@ Capturas de la **versión 5.5.1** generadas en el PC con `firmware/test_host/lcd
 | **Radioastronomía** (línea H1): seguir un punto del cielo (RA/Dec o galácticas) y **barrido por deriva** ([docs/RADIOASTRONOMIA.md](docs/RADIOASTRONOMIA.md)) | — | — | — | — | — | — | — | ✔ |
 | Antena marina **Sea Tel** por RS422 (`seatel_rotctld`, [docs/SEATEL.md](docs/SEATEL.md)) | — | — | — | — | — | — | — | ✔ (driver hamlib model 2) |
 | GS-232 / EasyComm / Rot2Prog por RS485 semidúplex (`serial.rs485`, DE en `serial.de`) | ✔ | ✔ | ✔ | ✔ | ✔ (conector RS485) | ✔ (transceptor automático) | ✔ (transceptor automático) | ✔ (adaptador USB-RS485 + Hamlib) |
-| Registro de movimientos en la microSD (`log.sd`, descarga en `/sd`) | — | — | — | — | ✔ | — | — | — |
+| Registro de movimientos en la microSD (`log.sd`, descarga en `/sd`) | — | — | ✔ (bus de la pantalla, JP8-2 en ON) | ✔ (SDMMC) | ✔ | — | — | — |
+| Reloj de la placa (RTC PCF85063): hora al arrancar sin red | — | — | ✔ | ✔ | — | — | — | RV-3028 del HAT |
+| Inclinómetro (IMU QMI8658): compensar la base o leer la elevación | — | — | ✔ | ✔ | — | — | — | — |
+| Batería y temperatura / humedad de la caja | — | — | ✔ (AXP2101 + SHTC3) | ✔ (tensión) | — | — | — | — |
+| NMEA 2000 por CAN (rumbo, viento, posición y hora del barco; solo escucha) | — | — | — | — | ✔ | — | — | — |
 | GPS propio con PPS y reloj (Uputronics GPS/RTC HAT) | — | — | — | — | — | — | — | ✔ |
 | GPS u-blox propio por un conector (NMEA por UART), con filtro de equipo parado y static hold (m8 / m10 / x20) | ✔ | ✔ | ✔ | ✔ | ✔ | — | — | ✔ (Uputronics) |
 | Actualización por la WebUI | placas de 8 MB | ✔ | ✔ | ✔ | ✔ | ✔ | — | ✔ (botón «Actualizar software»; o `git pull` + `install.sh`) |
+
+> **Funciones nuevas** (cielo, satélites con transpondedores, modelo de apuntado): solo en la ESP32-C5 y las ESP32-S3 de 16 MB con pantalla, y en la Raspberry Pi. El ESP32 de 4 MB y la Pico 2 / 2 W se quedan con lo que tienen (poca memoria).
 
 > **Previsto (futuro):** control directo en la Raspberry Pi — relés / puente H por GPIO (`lgpio`) y realimentación de posición por **ADS1115** (I²C) o **MCP3008** (SPI), como el control directo del ESP32 pero desde el demonio Python (driver `direct`). Aún no implementado; hoy la Pi mueve con `stepper`, `hamlib`/rotctld o la antena Sea Tel.
 
