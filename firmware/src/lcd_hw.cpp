@@ -458,11 +458,11 @@ namespace LcdHw {
         }
         st.ver = ROTOR_VERSION; st.name = Cfg.name; st.call = Cfg.aprs.callsign;
         st.board = ROTOR_BOARD; st.chip = Board::chip(); st.drv = Drv::name();
-        st.ip = Net::up() ? Net::ip() : std::string();
+        st.ip = Net::up() ? Net::ip() + " · " + Net::host() + ".local" : std::string();
         const wifi_mode_t m = WiFi.getMode();
         if (Cfg.wifiMode == 0) st.wifi = "apagada";
-        else if (m == WIFI_AP || m == WIFI_AP_STA) st.wifi = std::string("AP ") + WiFi.softAPSSID().c_str();
         else if (WiFi.isConnected()) { char t[64]; snprintf(t, sizeof t, "%s (%d dBm)", WiFi.SSID().c_str(), (int)WiFi.RSSI()); st.wifi = t; }
+        else if (m == WIFI_AP || m == WIFI_AP_STA) st.wifi = std::string("AP ") + WiFi.softAPSSID().c_str();
         else st.wifi = "conectando...";
         st.rotctld = Cfg.rotctld ? Cfg.rotctldPort : 0;
         st.apiPort = Cfg.apiPort;
@@ -470,7 +470,7 @@ namespace LcdHw {
         st.bleConn = st.ble && Bt::connected();
         st.upS = millis() / 1000;
         st.bright = Cfg.lcdBright;
-        st.palette = Cfg.lcdTheme; st.dimS = Cfg.lcdDimS;
+        st.dimS = Cfg.lcdDimS;
         st.btMode = Cfg.btMode; st.btRun = Bt::running();
         st.hasBle = ROTOR_HAS_BLE; st.hasSpp = ROTOR_HAS_SPP;
         st.sd = SdLog::summary();
@@ -544,10 +544,6 @@ namespace LcdHw {
             case Lcd::Cmd::THEME:
                 Cfg.lcdMode = c.value;
                 brightSaveAt = millis() + 3000;          // se guarda cuando deja de tocar (como el brillo)
-                break;
-            case Lcd::Cmd::PALETTE:
-                Cfg.lcdTheme = c.value == Lcd::THEME_ROTOR ? Lcd::THEME_ROTOR : Lcd::THEME_APP;
-                brightSaveAt = millis() + 3000;
                 break;
             case Lcd::Cmd::DIM:
                 Cfg.lcdDimS = c.value < 0 ? 0 : c.value;
@@ -637,6 +633,20 @@ namespace LcdHw {
              touchOk ? (LCD_PANEL == 3 ? " + GT911" : " + FT6336") : "");
     }
 
+    // WebUI > Ajustes > Pantalla: se aplica al momento (enciende si estaba atenuada) y se guarda en un momento
+    bool webSet(int bright, int dimS, int mode) {
+        if (!ok) return false;
+        if (bright >= 10) Cfg.lcdBright = bright > 100 ? 100 : bright;
+        if (dimS >= 0) Cfg.lcdDimS = dimS;
+        if (mode >= 0 && mode <= 2) Cfg.lcdMode = mode;
+        lastActivity = millis();
+        dimmed = false;
+        if (!splashOn) applyBright();
+        lastDraw = 0;
+        brightSaveAt = millis() + 1000;
+        return true;
+    }
+
     void loop() {
         if (!ok) return;
         const uint32_t now = millis();
@@ -693,7 +703,7 @@ namespace LcdHw {
         if (lastDraw && now - lastDraw < 200) return;
         lastDraw = now ? now : 1;
         fillState();
-        ui.setTheme(isLight(now) ? Lcd::THEME_LIGHT : Cfg.lcdTheme);   // cambia en caliente: se manda lo que cambia
+        ui.setTheme(isLight(now) ? Lcd::THEME_LIGHT : Lcd::THEME_APP);   // cambia en caliente: se manda lo que cambia
         ui.setFrameTime(now);
         ui.draw(fb, st);
         nextBand = 0;

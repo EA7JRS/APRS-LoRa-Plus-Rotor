@@ -22,7 +22,7 @@
 
 namespace Lcd {
 
-    // Paletas: la de la app Android (Theme.kt, de serie; la misma que APRS LoRa+ Display) y la de antes (cabecera roja)
+    // Paletas: la de la app Android (Theme.kt; la misma que APRS LoRa+ Display) para el modo oscuro y la clara de la WebUI
     struct Pal {
         uint32_t bg, card, cardB, fg, mut, acc, red, green, yel, line;
         uint32_t hdr, hdrLine, title, sub, linkOn, linkOff;              // cabecera
@@ -42,7 +42,7 @@ namespace Lcd {
         auto ch = [&](int sh) { const int b = (bg >> sh) & 255, f = (c >> sh) & 255; return (uint32_t)(b + (f - b) * a + 0.5) << sh; };
         return ch(16) | ch(8) | ch(0);
     }
-    enum Theme { THEME_APP = 0, THEME_ROTOR = 1, THEME_LIGHT = 2 };
+    enum Theme { THEME_APP = 0, THEME_LIGHT = 2 };          // oscuro: la paleta de la app; claro: la de la WebUI
     enum Mode { MODE_AUTO = 0, MODE_LIGHT = 1, MODE_DARK = 2 };   // lcd.mode: claro / oscuro / auto (orto y ocaso), como la WebUI
     static const Pal PAL_APP = {    // fondo gris azulado, verde y cian del logo; ámbar para lo elegido
         0x131A22, 0x18222D, 0x263443, 0xE8EEF3, 0x9FB0BF, 0x28B5E1, 0xFF6B6B, 0x3CE68A, 0xFFB347, 0x263443,
@@ -50,12 +50,6 @@ namespace Lcd {
         0x1E2A36, 0x2E3E4F, 0xE8EEF3, 0x28B5E1, 0x131A22, 0xFFB347, 0x131A22,
         0xD64545, 0xFF6B6B, 0x4A5868, 0x3A1E24, 0x15303D, 0x1E3A4A, 0x1C4030, 0xFFB347,
         0x6F8293, 0x4A5D70 };
-    static const Pal PAL_ROTOR = {  // la de la WebUI: fondo oscuro, azul, cabecera roja
-        0x10151c, 0x19212b, 0x19212b, 0xe6edf3, 0x8b98a5, 0x4aa3ff, 0xff5d5d, 0x3fb950, 0xffd23f, 0x33475c,
-        0xb21d1d, 0x7a1414, 0xffffff, 0xf0d0d0, 0xffffff, 0xd88a8a,
-        0x263241, 0x263241, 0xffffff, 0x4aa3ff, 0xffffff, 0x2f6fb0, 0xffffff,
-        0xd63a3a, 0xff8080, 0x4a5868, 0x4a1a1a, 0x14324a, 0x26445f, 0x1f4d2b, 0xd29922,
-        0x66727f, 0x45505c };
     static const Pal PAL_LIGHT = {  // tema claro: el de la WebUI (fondo #f6f7f9, tarjetas blancas); la cabecera sigue oscura como allí
         0xf6f7f9, 0xffffff, 0xd8dde3, 0x1b1f24, 0x5b6670, 0x0b6bcb, 0xcf222e, 0x1a7f37, 0xb26a00, 0xd8dde3,
         0x131A22, 0x263443, 0xE8EEF3, 0x28B5E1, 0x3CE68A, 0xFFB347,
@@ -92,7 +86,6 @@ namespace Lcd {
         uint32_t    upS = 0;
         int         bright = 80;
         // Ajustes (menú ⚙ > Ajustes)
-        int         palette = THEME_APP;            // lcd.theme: paleta del modo oscuro
         int         dimS = 300;                     // lcd.dimS: segundos sin tocar hasta atenuar (0 = nunca)
         int         btMode = 0, btRun = 0;          // bt.mode guardado y el arrancado (distintos = falta reiniciar)
         bool        hasBle = false, hasSpp = false; // la placa tiene BLE / Bluetooth clásico
@@ -131,9 +124,9 @@ namespace Lcd {
         std::string ibpOnAir;                       // con la emisora en una frecuencia IBP: quién emite ahora
     };
 
-    // THEME: value = lcd.mode nuevo; PALETTE = lcd.theme; DIM = lcd.dimS; BT = bt.mode; REBOOT: guardar y reiniciar
+    // THEME: value = lcd.mode nuevo; DIM = lcd.dimS; BT = bt.mode; REBOOT: guardar y reiniciar
     // SWEEP / PEAK: value 1 arranca, 0 para; IBP: value 0 apagado, 1 camino corto, 2 largo
-    enum class Cmd { NONE, MOVE, STOP, PARK, GOTO, CLEAR_FAULT, BRIGHT, CAT, THEME, PALETTE, DIM, BT, REBOOT, SWEEP, PEAK, IBP };
+    enum class Cmd { NONE, MOVE, STOP, PARK, GOTO, CLEAR_FAULT, BRIGHT, CAT, THEME, DIM, BT, REBOOT, SWEEP, PEAK, IBP };
 
     // Órdenes a la emisora desde la pantalla
     // FREQ: f (Hz); BAND: text; MEM_GO / MEM_DEL: value = índice; MEM_SAVE; SPLIT: value 0/1; TONE: décimas de Hz; BW: Hz
@@ -246,32 +239,35 @@ namespace Lcd {
         static void fitDial(Layout& l) {
             const int pad = (int)(6 * l.k), degW = Fb::textWidth(*l.S, "°");
             const int cxA = (l.dialX0 + l.dialX1) / 2, areaW = l.dialX1 - l.dialX0;
-            // Centrada entre la línea de la cabecera y la fila de AZ / EL, y lo más grande que cabe ahí. La letra del valor: la
-            // mayor que deja una esfera de al menos el 90 % de la que deja la más pequeña.
-            // Centrada entre la línea de la cabecera y los dígitos de AZ / EL: las etiquetas «Az» / «El» van en las esquinas y la
-            // esfera puede bajar entre ellas (se comprueba que no las pise).
-            auto fit = [&](const LcdFont* f, double& cy) {
-                const double by = l.valBottom - f->height;                        // arriba de los dígitos
-                cy = (l.hdrH + by) / 2.0;
-                double o = std::min(areaW / 2.0 - pad, (by - l.hdrH) / 2.0 - 4 * l.k);
-                const double lx = l.dialX0 + pad + Fb::textWidth(*l.S, "Az") + 2 * l.k, ly = by - l.S->height;   // esquina de la etiqueta
-                const double dx = cxA - lx, dy = std::max(0.0, ly - cy);
-                if (dx > 0) o = std::min(o, std::hypot(dx, dy) - 3 * l.k);
-                return o;
+            // Centrada a lo alto entre la línea de la cabecera y los botones de abajo (en la vertical, la línea de estado) y
+            // lo más grande que cabe sin pisar AZ y EL, que van en las esquinas de abajo de la zona.
+            const int bottom = l.land ? l.btn[0].y : l.status.y;
+            const double cy = (l.hdrH + bottom) / 2.0;
+            const double rMax = std::min(areaW / 2.0 - pad, (bottom - l.hdrH) / 2.0 - 3 * l.k);
+            auto dist = [](double px, double py, double x0, double y0, double x1, double y1) {   // punto - rectángulo
+                const double dx = px < x0 ? x0 - px : (px > x1 ? px - x1 : 0), dy = py < y0 ? y0 - py : (py > y1 ? py - y1 : 0);
+                return std::hypot(dx, dy);
+            };
+            auto fit = [&](const LcdFont* f) {
+                const int w = Fb::textWidth(*f, "359.99") + degW + 2;
+                const double y0 = l.valBottom - f->height - l.S->height, y1 = l.valBottom;
+                const double xl0 = l.dialX0 + pad, xl1 = xl0 + w, xr1 = l.dialX1 - pad, xr0 = xr1 - w;
+                const double d = std::min(dist(cxA, cy, xl0, y0, xl1, y1), dist(cxA, cy, xr0, y0, xr1, y1));
+                return std::min(rMax, d - 3 * l.k);
             };
             // Letra del valor: la mayor que deja casi la misma esfera (95 %) que la más pequeña
-            double cy0; const double o0 = fit(&FontV0, cy0);
+            const double o0 = fit(&FontV0);
             const LcdFont* const VF[] = { &FontV3, &FontVM, &FontV2, &FontV, &FontV0 };
-            const LcdFont* best = &FontV0; double bestO = o0, bestCy = cy0;
+            const LcdFont* best = &FontV0; double bestO = o0;
             for (const LcdFont* f : VF) {
                 const int w = Fb::textWidth(*f, "359.99") + degW + 2;
-                if (l.dialX0 + 2 * pad + 2 * w > areaW) continue;                // AZ y EL tienen que caber uno al lado del otro
-                double cy; const double o = fit(f, cy);
-                if (o >= 0.95 * o0) { best = f; bestO = o; bestCy = cy; break; }
+                if (2 * pad + 2 * w > areaW) continue;                           // AZ y EL tienen que caber uno al lado del otro
+                const double o = fit(f);
+                if (o >= 0.95 * o0) { best = f; bestO = o; break; }
             }
             l.V = best;
             l.cx = cxA;
-            l.cy = (int)std::lround(bestCy);
+            l.cy = (int)std::lround(cy);
             l.r = (int)bestO - 2;
             l.tickLabelR = l.r + 6;
         }
@@ -319,10 +315,10 @@ namespace Lcd {
         const uint16_t WHITE = hex(0xffffff);
         uint32_t bg888 = 0, fg888 = 0, faint888 = 0, off888 = 0;
         void setTheme(int t) {
-            if (t != THEME_ROTOR && t != THEME_LIGHT) t = THEME_APP;
+            if (t != THEME_LIGHT) t = THEME_APP;
             if (t == theme) return;
             theme = t;
-            const Pal& p = t == THEME_ROTOR ? PAL_ROTOR : t == THEME_LIGHT ? PAL_LIGHT : PAL_APP;
+            const Pal& p = t == THEME_LIGHT ? PAL_LIGHT : PAL_APP;
             bg888 = p.bg; fg888 = p.fg; faint888 = p.faint; off888 = p.off;
             BG = hex(p.bg); CARD = hex(p.card); CARDB = hex(p.cardB); FG = hex(p.fg); MUT = hex(p.mut); ACC = hex(p.acc);
             RED = hex(p.red); GREEN = hex(p.green); YEL = hex(p.yel); LINE = hex(p.line);
@@ -551,15 +547,15 @@ namespace Lcd {
 
         void header(Fb& fb, const UiState& s) {
             fb.fillRect(0, 0, L.W, L.hdrH, HDR);
-            // línea de abajo con el degradado de la WebUI: verde #3ce68a a cian #28b5e1 (en la paleta del rotor, su línea)
+            // línea de abajo con el degradado de la WebUI: verde #3ce68a a cian #28b5e1
             const int lw = std::max(2, (int)std::lround(2 * L.k));
             for (int x = 0; x < L.W; x++) {
                 const double f = L.W > 1 ? (double)x / (L.W - 1) : 0;
-                const uint16_t c = theme == THEME_ROTOR ? HDRL : hex(mix(0x3ce68a, 0x28b5e1, f));
+                const uint16_t c = hex(mix(0x3ce68a, 0x28b5e1, f));
                 fb.fillRect(x, L.hdrH - lw, 1, lw, c);
             }
             {   // logo a escala (el de 40 px, por muestreo)
-                const uint16_t* lg = theme == THEME_ROTOR ? LCD_LOGO : LCD_LOGO_APP;
+                const uint16_t* lg = LCD_LOGO_APP;
                 for (int y = 0; y < L.logoH; y++)
                     for (int x = 0; x < L.logoH; x++)
                         fb.set(L.logoX + x, L.logoY + y, lg[(y * LCD_LOGO_H / L.logoH) * LCD_LOGO_W + x * LCD_LOGO_W / L.logoH]);
@@ -918,12 +914,12 @@ namespace Lcd {
             return c;
         }
 
-        void catButton(Fb& fb, const Rect& b, int id, const char* label, bool on, bool dis, uint16_t onColor) {
+        void catButton(Fb& fb, const Rect& b, int id, const char* label, bool on, bool dis, uint16_t onColor, bool small = false) {
             const bool pr = held_ == id && pressed_ && !dis && !on;
             const uint16_t bg = on ? onColor : (pr ? BTN_ON : BTN);
             const uint16_t tc = dis ? DIS : (on ? (onColor == SEL ? SELT : WHITE) : (pr ? BTN_ONT : BTNT));
             box(fb, b.x, b.y, b.w, b.h, (int)(10 * L.k), bg, on || pr ? bg : BTNB);
-            const bool big = b.h >= 50 && Fb::textWidth(*L.M, label) <= b.w - 8;
+            const bool big = !small && b.h >= 50 && Fb::textWidth(*L.M, label) <= b.w - 8;
             const LcdFont& f = big ? *L.M : *L.S;
             std::vector<std::string> ls = wrap(f, label, b.w - 8);
             const int lh = f.height, ty = b.y + (b.h - lh * (int)ls.size()) / 2;
@@ -931,7 +927,7 @@ namespace Lcd {
         }
 
         // ------------------------------------------------------------------------------------------------- menú ⚙
-        // Como el menú ⚙ de la WebUI: cada entrada es una tarjeta con su título y una línea de lo que hay dentro.
+        // Lista compacta como la barra de categorías de la WebUI: una fila por entrada con su nombre, lo que hay dentro y ›.
         enum MenuItem { MI_SET, MI_INFO, MI_CAT, MI_MEM, MI_ANT };
         int menuItems(const UiState& s, int* ids) const {
             int n = 0;
@@ -939,35 +935,33 @@ namespace Lcd {
             if (s.catOn) { ids[n++] = MI_CAT; ids[n++] = MI_MEM; ids[n++] = MI_ANT; }
             return n;
         }
+        // Alto de una fila de lista (menú y ajustes): la letra pequeña con aire, al menos 36 dp
+        int listRowH() const { return std::max(L.S->height + (int)(16 * L.k), (int)(36 * L.k)); }
         Rect menuRect(int i, int n) const {
-            const int pad = (int)(8 * L.k), cols = L.land ? 2 : 1, top = L.hdrH + pad;
-            const int w = (L.W - pad * (cols + 1)) / cols;
-            const int rows = (n + cols - 1) / cols;
-            int h = L.M->height + (L.land ? 3 : 2) * L.S->height + 2 * pad;
-            const int fitH = (L.H - top - pad - (rows - 1) * pad) / std::max(1, rows);
-            if (h > fitH) h = fitH;
-            return { pad + (i % cols) * (w + pad), top + (i / cols) * (h + pad), w, h };
+            (void)n;
+            const int pad = (int)(6 * L.k), gap = (int)(4 * L.k), top = L.hdrH + pad, h = listRowH();
+            return { pad, top + i * (h + gap), L.W - 2 * pad, h };
         }
         void menuPage(Fb& fb, const UiState& s) {
             int ids[8];
             const int n = menuItems(s, ids);
+            static const char* const TT[5] = { "Ajustes", "Información", "Radio (CAT)", "Memorias", "Antena" };
+            static const char* const DD[5] = { "Brillo, atenuación, Bluetooth, reiniciar", "Equipo, red, Acerca de",
+                                               "Emisora, sintonía, modos, Doppler", "Memorias, split, CTCSS, filtro",
+                                               "Barrido, auto-pico, balizas IBP" };
+            int tw = 0;
+            for (int i = 0; i < n; i++) tw = std::max(tw, Fb::textWidth(*L.S, TT[ids[i]]));
             for (int i = 0; i < n; i++) {
                 const Rect r = menuRect(i, n);
                 const bool pr = held_ == 400 + i && pressed_;
-                box(fb, r.x, r.y, r.w, r.h, (int)(10 * L.k), pr ? BTN_ON : CARD, pr ? BTN_ON : CARDB);
-                static const char* const TT[5] = { "Ajustes", "Información", "Radio (CAT)", "Memorias", "Antena" };
-                static const char* const DD[5] = { "Brillo, paleta, atenuación, Bluetooth, reiniciar", "Equipo, red, Acerca de y donativo",
-                                                   "Emisora, sintonía, modos y Doppler", "Memorias, split, CTCSS y filtro",
-                                                   "Barrido de señal, auto-pico y balizas IBP" };
-                const char* t = TT[ids[i]];
-                const char* d = DD[ids[i]];
-                const int pad = (int)(8 * L.k), aw = r.w - 2 * pad - (int)(24 * L.k);
-                fb.text(r.x + 2 * pad, r.y + pad, t, *L.M, pr ? BTN_ONT : FG);
-                int y = r.y + pad + L.M->height;
-                for (const std::string& l : wrap(*L.S, d, aw - pad)) { if (y + L.S->height > r.y + r.h - 2) break; fb.text(r.x + 2 * pad, y, l.c_str(), *L.S, pr ? BTN_ONT : MUT); y += L.S->height; }
-                const double cx = r.x + r.w - 2 * pad - 4 * L.k, cy = r.y + r.h / 2.0, a = 7 * L.k;   // ›
-                fb.line(cx - a / 2, cy - a, cx + a / 2, cy, 2.5 * L.k, MUT);
-                fb.line(cx + a / 2, cy, cx - a / 2, cy + a, 2.5 * L.k, MUT);
+                box(fb, r.x, r.y, r.w, r.h, (int)(8 * L.k), pr ? BTN_ON : CARD, pr ? BTN_ON : CARDB);
+                const int pad = (int)(10 * L.k), ty = r.y + (r.h - L.S->height) / 2;
+                fb.text(r.x + pad, ty, TT[ids[i]], *L.S, pr ? BTN_ONT : FG);
+                const int dx = r.x + pad + tw + (int)(16 * L.k), dw = r.x + r.w - dx - (int)(30 * L.k);
+                if (dw > 40) fb.text(dx, ty, fit(*L.S, DD[ids[i]], dw).c_str(), *L.S, pr ? BTN_ONT : MUT);
+                const double cx = r.x + r.w - pad - 3 * L.k, cy = r.y + r.h / 2.0, a = 5 * L.k;   // ›
+                fb.line(cx - a / 2, cy - a, cx + a / 2, cy, 2 * L.k, MUT);
+                fb.line(cx + a / 2, cy, cx - a / 2, cy + a, 2 * L.k, MUT);
             }
         }
         UiCmd menuTouch(int x, int y, const UiState& s) {
@@ -976,7 +970,6 @@ namespace Lcd {
             const int n = menuItems(s, ids);
             for (int i = 0; i < n; i++) {
                 if (!menuRect(i, n).in(x, y)) continue;
-                held_ = 400 + i;
                 static const Page PG[5] = { SET, INFO, CAT, MEM, ANT };
                 page = PG[ids[i]];
                 held_ = -1;
@@ -986,8 +979,8 @@ namespace Lcd {
         }
 
         // ------------------------------------------------------------------------------------------------- ajustes
-        // Filas con su nombre y botones de elegir (como la WebUI ⚙ > Pantalla y Estación). Se guardan al momento.
-        static constexpr int SET_ROWS = 5, SET_REBOOT = 350;   // el tema (auto / claro / oscuro) va en su botón de la cabecera
+        // Filas compactas con su nombre y botones de elegir (como WebUI > Ajustes). Se guardan al momento.
+        static constexpr int SET_ROWS = 4, SET_REBOOT = 350;   // el tema (auto / claro / oscuro) va en su botón de la cabecera
         static constexpr uint32_t REBOOT_HOLD_MS = 1500;
         static constexpr int DIM_N = 4;
         int dimS(int j) const { static const int v[DIM_N] = { 0, 60, 300, 900 }; return v[j]; }
@@ -999,30 +992,30 @@ namespace Lcd {
             if (s.hasSpp) v[n++] = 2;
             return n;
         }
+        int setBtnH() const { return std::max(L.S->height + (int)(10 * L.k), (int)(32 * L.k)); }
         Rect setRow(int i) const {
-            const int pad = (int)(6 * L.k), top = L.hdrH + pad;
-            const int h = (L.H - top - pad - (SET_ROWS - 1) * pad) / SET_ROWS;
-            return { pad, top + i * (h + pad), L.W - 2 * pad, h };
+            const int pad = (int)(6 * L.k), gap = (int)(4 * L.k), g = (int)(5 * L.k), top = L.hdrH + pad;
+            const int h = L.land ? setBtnH() + 2 * g : L.S->height + setBtnH() + 3 * g;
+            return { pad, top + i * (h + gap), L.W - 2 * pad, h };
         }
         Rect setOpt(int i, int j, int n) const {
             const Rect r = setRow(i);
             const int g = (int)(5 * L.k);
-            int x0, y0, w, h;
-            if (L.land) { x0 = r.x + r.w * 36 / 100; w = r.x + r.w - g - x0; y0 = r.y + g; h = r.h - 2 * g; }
-            else        { x0 = r.x + g; w = r.w - 2 * g; y0 = r.y + L.S->height + 2 * g; h = r.y + r.h - g - y0; }
+            int x0, y0, w;
+            if (L.land) { x0 = r.x + r.w * 30 / 100; w = r.x + r.w - g - x0; y0 = r.y + g; }
+            else        { x0 = r.x + g; w = r.w - 2 * g; y0 = r.y + L.S->height + 2 * g; }
             const int bw = (w - (n - 1) * g) / n;
-            return { x0 + j * (bw + g), y0, bw, h };
+            return { x0 + j * (bw + g), y0, bw, setBtnH() };
         }
         void setLabel(Fb& fb, int i, const char* t, const char* sub, uint16_t subC) {
             const Rect r = setRow(i);
             const LcdFont& S = *L.S;
             const int g = (int)(5 * L.k);
             if (L.land) {
-                const int lines = sub && *sub ? 2 : 1, y = r.y + (r.h - lines * S.height) / 2;
-                fb.text(r.x + 2 * g, y, t, S, FG);
-                if (lines == 2) fb.text(r.x + 2 * g, y + S.height, fit(S, sub, r.w * 36 / 100 - 3 * g).c_str(), S, subC);
+                const int x = fb.text(r.x + 2 * g, r.y + (r.h - S.height) / 2, t, S, FG);
+                if (sub && *sub) fb.text(x + g, r.y + (r.h - S.height) / 2, fit(S, sub, r.x + r.w * 30 / 100 - x - 2 * g).c_str(), S, subC);
             } else {
-                const int x = fb.text(r.x + 2 * g, r.y + g, t, S, MUT);
+                const int x = fb.text(r.x + 2 * g, r.y + g, t, S, FG);
                 if (sub && *sub) fb.text(x + 8, r.y + g, fit(S, sub, r.x + r.w - 2 * g - x - 8).c_str(), S, subC);
             }
         }
@@ -1031,43 +1024,38 @@ namespace Lcd {
             for (int i = 0; i < SET_ROWS; i++) card(fb, setRow(i), CARD);
             // Brillo
             setLabel(fb, 0, "Brillo", nullptr, MUT);
-            catButton(fb, setOpt(0, 0, 3), 300, "−", false, s.bright <= 10, BTN);
-            catButton(fb, setOpt(0, 2, 3), 302, "+", false, s.bright >= 100, BTN);
-            { const Rect m = setOpt(0, 1, 3); snprintf(t, sizeof t, "%d %%", s.bright); fb.text(m.x + m.w / 2, m.y + (m.h - L.M->height) / 2, t, *L.M, FG, CENTER); }
-            // Paleta del modo oscuro
-            setLabel(fb, 1, "Paleta", L.land ? "del modo oscuro" : nullptr, MUT);
-            catButton(fb, setOpt(1, 0, 2), 320, "App", s.palette != THEME_ROTOR, false, SEL);
-            catButton(fb, setOpt(1, 1, 2), 321, "Rotor", s.palette == THEME_ROTOR, false, SEL);
+            catButton(fb, setOpt(0, 0, 3), 300, "−", false, s.bright <= 10, BTN, true);
+            catButton(fb, setOpt(0, 2, 3), 302, "+", false, s.bright >= 100, BTN, true);
+            { const Rect m = setOpt(0, 1, 3); snprintf(t, sizeof t, "%d %%", s.bright); fb.text(m.x + m.w / 2, m.y + (m.h - L.S->height) / 2, t, *L.S, FG, CENTER); }
             // Atenuar sin tocar
-            setLabel(fb, 2, "Atenuar", L.land ? "sin tocar" : nullptr, MUT);
+            setLabel(fb, 1, "Atenuar", nullptr, MUT);
             static const char* const DM[DIM_N] = { "Nunca", "1 min", "5 min", "15 min" };
-            for (int j = 0; j < DIM_N; j++) catButton(fb, setOpt(2, j, DIM_N), 330 + j, DM[j], s.dimS == dimS(j), false, SEL);
+            for (int j = 0; j < DIM_N; j++) catButton(fb, setOpt(1, j, DIM_N), 330 + j, DM[j], s.dimS == dimS(j), false, SEL, true);
             // Bluetooth
             int bv[3];
             const int bn = btOpts(s, bv);
             const bool pend = s.btMode != s.btRun;
-            setLabel(fb, 3, "Bluetooth", pend ? "al reiniciar" : (L.land ? (s.hasBle ? "BLE = app" : "") : nullptr), pend ? YEL : MUT);
+            setLabel(fb, 2, "Bluetooth", pend ? "al reiniciar" : nullptr, YEL);
             if (bn == 1) {
-                const Rect r = setOpt(3, 0, 1);
+                const Rect r = setOpt(2, 0, 1);
                 fb.text(r.x + r.w / 2, r.y + (r.h - L.S->height) / 2, "Esta placa no tiene", *L.S, MUT, CENTER);
             } else {
                 static const char* const BT[3] = { "Apagado", "BLE", "SPP" };
-                for (int j = 0; j < bn; j++) catButton(fb, setOpt(3, j, bn), 340 + j, BT[bv[j]], s.btMode == bv[j], false, SEL);
+                for (int j = 0; j < bn; j++) catButton(fb, setOpt(2, j, bn), 340 + j, BT[bv[j]], s.btMode == bv[j], false, SEL, true);
             }
             // Reiniciar (mantener pulsado)
-            setLabel(fb, 4, "Reiniciar", L.land ? "mantener" : "mantener pulsado", MUT);
-            catButton(fb, setOpt(4, 0, 1), SET_REBOOT, pend ? "Reiniciar y aplicar" : "Reiniciar", pend, false, STOPC);
+            setLabel(fb, 3, "Reiniciar", L.land ? nullptr : "mantener pulsado", MUT);
+            catButton(fb, setOpt(3, 0, 1), SET_REBOOT, pend ? "Reiniciar y aplicar (mantener)" : "Mantener para reiniciar", pend, false, STOPC, true);
         }
         UiCmd setTouch(int x, int y, const UiState& s) {
             UiCmd c;
             if (setOpt(0, 0, 3).in(x, y)) { held_ = 300; c.cmd = Cmd::BRIGHT; c.value = s.bright - 10 < 10 ? 10 : s.bright - 10; return c; }
             if (setOpt(0, 2, 3).in(x, y)) { held_ = 302; c.cmd = Cmd::BRIGHT; c.value = s.bright + 10 > 100 ? 100 : s.bright + 10; return c; }
-            for (int j = 0; j < 2; j++) if (setOpt(1, j, 2).in(x, y)) { held_ = 320 + j; c.cmd = Cmd::PALETTE; c.value = j ? THEME_ROTOR : THEME_APP; return c; }
-            for (int j = 0; j < DIM_N; j++) if (setOpt(2, j, DIM_N).in(x, y)) { held_ = 330 + j; c.cmd = Cmd::DIM; c.value = dimS(j); return c; }
+            for (int j = 0; j < DIM_N; j++) if (setOpt(1, j, DIM_N).in(x, y)) { held_ = 330 + j; c.cmd = Cmd::DIM; c.value = dimS(j); return c; }
             int bv[3];
             const int bn = btOpts(s, bv);
-            if (bn > 1) for (int j = 0; j < bn; j++) if (setOpt(3, j, bn).in(x, y)) { held_ = 340 + j; c.cmd = Cmd::BT; c.value = bv[j]; return c; }
-            if (setOpt(4, 0, 1).in(x, y)) held_ = SET_REBOOT;     // la orden sale al cumplir REBOOT_HOLD_MS
+            if (bn > 1) for (int j = 0; j < bn; j++) if (setOpt(2, j, bn).in(x, y)) { held_ = 340 + j; c.cmd = Cmd::BT; c.value = bv[j]; return c; }
+            if (setOpt(3, 0, 1).in(x, y)) held_ = SET_REBOOT;     // la orden sale al cumplir REBOOT_HOLD_MS
             return c;
         }
 

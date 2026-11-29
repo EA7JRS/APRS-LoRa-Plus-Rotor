@@ -36,7 +36,7 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     Lcd::Ui ui(W, H, theme);
     const Lcd::Layout& L = ui.L;
     char pre[16];
-    snprintf(pre, sizeof pre, "%s%dx%d_", theme == Lcd::THEME_ROTOR ? "rotor_" : theme == Lcd::THEME_LIGHT ? "light_" : "", W, H);
+    snprintf(pre, sizeof pre, "%s%dx%d_", theme == Lcd::THEME_LIGHT ? "light_" : "", W, H);
     const std::string p = out + "/" + pre;
 
     Lcd::UiState s;
@@ -164,29 +164,27 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     center(ui.menuRectPublic(0, 2), x, y);
     ui.touch(true, x, y, 7970, s); ui.touch(false, 0, 0, 7980, s);
     CHECK(ui.page == Lcd::Ui::SET);
-    s.hasBle = true; s.hasSpp = W == 320; s.btMode = 1; s.btRun = 1; s.palette = Lcd::THEME_APP; s.dimS = 300; s.themeMode = Lcd::MODE_AUTO;
+    s.hasBle = true; s.hasSpp = W == 320; s.btMode = 1; s.btRun = 1; s.dimS = 300; s.themeMode = Lcd::MODE_AUTO;
     ui.draw(fb, s);
     writePpm(fb, p + "settings.ppm");
-    for (int i = 0; i < 5; i++) { const Lcd::Rect r = ui.setRowPublic(i); CHECK(r.y > L.hdrH && r.y + r.h <= H && r.h >= 40); }
+    for (int i = 0; i < 4; i++) { const Lcd::Rect r = ui.setRowPublic(i); CHECK(r.y > L.hdrH && r.y + r.h <= H && r.h >= 40 && r.h <= H / 4); }
+    for (int i = 0; i < 5; i++) { const Lcd::Rect r = ui.menuRectPublic(i, 5); CHECK(r.h >= 36 && r.h <= H / 7); }   // listas compactas
     {
         int sx, sy;
         center(ui.setOptPublic(0, 2, 3), sx, sy);
         Lcd::UiCmd sc = ui.touch(true, sx, sy, 7990, s); ui.touch(false, 0, 0, 7995, s);
         CHECK(sc.cmd == Lcd::Cmd::BRIGHT && sc.value == 90);
-        center(ui.setOptPublic(1, 1, 2), sx, sy);
-        sc = ui.touch(true, sx, sy, 8003, s); ui.touch(false, 0, 0, 8004, s);
-        CHECK(sc.cmd == Lcd::Cmd::PALETTE && sc.value == Lcd::THEME_ROTOR);
-        center(ui.setOptPublic(2, 3, 4), sx, sy);
+        center(ui.setOptPublic(1, 3, 4), sx, sy);
         sc = ui.touch(true, sx, sy, 8005, s); ui.touch(false, 0, 0, 8006, s);
         CHECK(sc.cmd == Lcd::Cmd::DIM && sc.value == 900);
         const int bn = s.hasSpp ? 3 : 2;
-        center(ui.setOptPublic(3, 0, bn), sx, sy);
+        center(ui.setOptPublic(2, 0, bn), sx, sy);
         sc = ui.touch(true, sx, sy, 8007, s); ui.touch(false, 0, 0, 8008, s);
         CHECK(sc.cmd == Lcd::Cmd::BT && sc.value == 0);
         s.btMode = 0;                                         // pendiente de reiniciar
         ui.draw(fb, s);
         writePpm(fb, p + "settings_bt.ppm");
-        center(ui.setOptPublic(4, 0, 1), sx, sy);             // reiniciar: solo manteniendo pulsado
+        center(ui.setOptPublic(3, 0, 1), sx, sy);             // reiniciar: solo manteniendo pulsado
         sc = ui.touch(true, sx, sy, 8010, s);
         CHECK(sc.cmd == Lcd::Cmd::NONE);
         sc = ui.touch(true, sx, sy, 8500, s);
@@ -198,7 +196,7 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
         ui.touch(false, 0, 0, 9800, s);
         sc = ui.touch(true, sx, sy, 9900, s); ui.touch(false, 0, 0, 9950, s);   // toque corto: nada
         CHECK(sc.cmd == Lcd::Cmd::NONE);
-        s.btMode = 1; s.palette = Lcd::THEME_APP;
+        s.btMode = 1;
     }
     ui.touch(true, L.infoX, L.infoY, 7999, s);                // × vuelve al menú
     ui.touch(false, 0, 0, 7999, s);
@@ -393,8 +391,11 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
 
     // ---- todo dentro de la pantalla
     for (int i = 0; i < 6; i++) CHECK(L.btn[i].x >= 0 && L.btn[i].x + L.btn[i].w <= W && L.btn[i].y + L.btn[i].h <= H);
-    CHECK(L.cy + L.tickLabelR + L.S->height / 2 <= L.btn[0].y);
-    if (L.cy + L.tickLabelR + L.S->height / 2 > L.btn[0].y) printf("%dx%d: brujula %d > botones %d\n", W, H, L.cy + L.tickLabelR + L.S->height / 2, L.btn[0].y);
+    CHECK(L.cy + L.r + 3 <= (L.land ? L.btn[0].y : L.status.y));          // la esfera (radio dibujado r + 2) no pisa lo de abajo
+    if (L.land) {   // esfera centrada a lo alto entre la línea de la cabecera y los botones
+        CHECK(std::abs(2 * L.cy - (L.hdrH + L.btn[0].y)) <= 2);
+        CHECK(L.cy - L.r >= L.hdrH && L.cy + L.r <= L.btn[0].y);
+    }
     CHECK(Lcd::Fb::textWidth(FontV, "359.99") + 20 < W / 2);    // AZ / EL en las esquinas de la esfera
 }
 
@@ -404,16 +405,11 @@ int main(int argc, char** argv) {
     run(600, 450, out);
     run(1024, 600, out);
     run(800, 480, out);                              // ESP32-S3-Touch-LCD-7 (sin B)
-    run(320, 480, out, Lcd::THEME_ROTOR);
-    run(600, 450, out, Lcd::THEME_ROTOR);
-    run(1024, 600, out, Lcd::THEME_ROTOR);
     run(320, 480, out, Lcd::THEME_LIGHT);            // tema claro (lcd.mode 1, o auto de día)
     run(800, 480, out, Lcd::THEME_LIGHT);
     {   // paletas: la de la app de serie; cambio en caliente
         Lcd::Ui u(320, 480);
         CHECK(u.theme == Lcd::THEME_APP && u.BG == Lcd::hex(0x131A22) && u.HDR == Lcd::hex(0x131A22) && u.SEL == Lcd::hex(0xFFB347));
-        u.setTheme(Lcd::THEME_ROTOR);
-        CHECK(u.HDR == Lcd::hex(0xb21d1d) && u.BG == Lcd::hex(0x10151c));
         u.setTheme(Lcd::THEME_LIGHT);
         CHECK(u.BG == Lcd::hex(0xf6f7f9) && u.CARD == Lcd::hex(0xffffff) && u.HDR == Lcd::hex(0x131A22));
         u.setTheme(7);

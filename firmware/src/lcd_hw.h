@@ -12,7 +12,9 @@ namespace LcdHw {
 #if ROTOR_HAS_LCD
     void begin();
     void loop();
+    bool webSet(int bright, int dimS, int mode);   // WebUI: brillo, atenuar, tema (-1 = no cambiar); false = sin pantalla
 #else
+    inline bool webSet(int, int, int) { return false; }
     inline void begin() {}
     inline void loop() {}
 #endif

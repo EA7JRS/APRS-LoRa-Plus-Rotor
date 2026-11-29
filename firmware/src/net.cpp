@@ -13,6 +13,8 @@ namespace Net {
     void loop() {}
     std::string ip() { return ""; }
     bool up() { return false; }
+    std::string host() { return ""; }
+    void info(JsonObject) {}
 }
 
 #else
@@ -48,16 +50,53 @@ namespace Net {
     static RC::RigctlSession rigSess[RIG_CLIENTS];
     static WiFiClient       apiCli[API_CLIENTS];
     static ApiClient        apiSess[API_CLIENTS];
-    static bool             started = false, apMode = false, mdnsOk = false;
+    static bool             started = false, apMode = false, mdnsOk = false, rescue = false;
     static uint32_t         staSince = 0;
+    [[maybe_unused]] static uint32_t staRetry = 0;
     static std::string      webPass;
 
     bool up() { return apMode || WiFi.status() == WL_CONNECTED; }
 
     std::string ip() {
+        if (WiFi.status() == WL_CONNECTED) return WiFi.localIP().toString().c_str();   // la red de casa manda
         if (apMode) return WiFi.softAPIP().toString().c_str();
-        if (WiFi.status() == WL_CONNECTED) return WiFi.localIP().toString().c_str();
         return "";
+    }
+
+    // Nombre en la red (DHCP y mDNS, «aprs-rotor.local»): el de la configuración en minúsculas, sin espacios ni signos
+    std::string host() {
+        std::string h;
+        for (char c : Cfg.name) {
+            if (isalnum((unsigned char)c)) h += (char)tolower((unsigned char)c);
+            else if (!h.empty() && h.back() != '-') h += '-';
+        }
+        while (!h.empty() && h.back() == '-') h.pop_back();
+        return h.empty() ? std::string("aprs-rotor") : h;
+    }
+
+    // Para la WebUI (Conectividad) y la app: cómo está la WiFi
+    void info(JsonObject o) {
+        JsonObject w = o["wifi"].to<JsonObject>();
+        w["host"] = host() + ".local";
+        if (Cfg.wifiMode == 0) { w["mode"] = "off"; return; }
+        const bool sta = WiFi.status() == WL_CONNECTED;
+        w["mode"] = sta && apMode ? "sta+ap" : sta ? "sta" : apMode ? "ap" : "connecting";
+        if (sta) { w["ssid"] = WiFi.SSID().c_str(); w["rssi"] = (int)WiFi.RSSI(); w["ip"] = WiFi.localIP().toString().c_str(); }
+        if (apMode) { w["ap"] = WiFi.softAPSSID().c_str(); w["apIp"] = WiFi.softAPIP().toString().c_str(); }
+        if (rescue) w["rescue"] = true;
+    }
+
+    static void mdnsStart() {
+    #if ROTOR_ESP32
+        if (mdnsOk) MDNS.end();
+    #endif
+        mdnsOk = MDNS.begin(host().c_str());
+        if (mdnsOk) {
+            MDNS.addService("http", "tcp", 80);
+            if (Cfg.rotctld) MDNS.addService("rotctld", "tcp", Cfg.rotctldPort);
+            if (Cat::engine() && Cfg.rigctld) MDNS.addService("rigctld", "tcp", Cfg.rigctldPort);
+            MDNS.addService("aprsrotor", "tcp", Cfg.apiPort);
+        }
     }
 
     static bool authOk() {
@@ -108,6 +147,23 @@ namespace Net {
             web.send(200, "text/html", h);
         });
     #endif
+    #if ROTOR_ESP32
+        // Redes WiFi a la vista (WebUI > Conectividad > Buscar redes)
+        web.on("/scan", HTTP_GET, []() {
+            if (!authOk()) return;
+            const int n = WiFi.scanNetworks();
+            JsonDocument d;
+            JsonArray a = d.to<JsonArray>();
+            for (int i = 0; i < n && i < 30; i++) {
+                JsonObject e = a.add<JsonObject>();
+                e["ssid"] = WiFi.SSID(i).c_str(); e["rssi"] = (int)WiFi.RSSI(i); e["open"] = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+            }
+            WiFi.scanDelete();
+            std::string out;
+            serializeJson(d, out);
+            web.send(200, "application/json", out.c_str());
+        });
+    #endif
         web.onNotFound([]() { web.send(404, "text/plain", "not found"); });
         updater.setup(&web, "/update", Cfg.webUser.c_str(), webPass.c_str());
         web.begin();
@@ -116,13 +172,7 @@ namespace Net {
         apiSrv = new WiFiServer(Cfg.apiPort);
         apiSrv->begin();
         apiSrv->setNoDelay(true);
-        mdnsOk = MDNS.begin(Cfg.name.c_str());
-        if (mdnsOk) {
-            MDNS.addService("http", "tcp", 80);
-            if (Cfg.rotctld) MDNS.addService("rotctld", "tcp", Cfg.rotctldPort);
-            if (rigSrv) MDNS.addService("rigctld", "tcp", Cfg.rigctldPort);
-            MDNS.addService("aprsrotor", "tcp", Cfg.apiPort);
-        }
+        mdnsStart();
         Board::startNtp(Cfg.ntp.c_str());
         logf("red lista: %s\n", ip().c_str());
     }
@@ -135,11 +185,29 @@ namespace Net {
         startServices();
     }
 
+    // Sin la red de casa a los 30 s: punto de acceso de rescate, pero se sigue buscando la red de casa (AP + STA). Cuando
+    // vuelve (el router arranca más tarde que la caja tras un corte de luz), la caja entra en ella y se apaga el punto de acceso.
+    static void startRescue() {
+    #if ROTOR_ESP32
+        WiFi.mode(WIFI_AP_STA);
+        WiFi.softAP(Cfg.name.c_str(), Cfg.apPass.c_str());
+        apMode = true; rescue = true; staRetry = millis();
+        logf("sin la red %s: punto de acceso de rescate %s (%s); se sigue buscando la red\n", Cfg.ssid.c_str(), Cfg.name.c_str(),
+             WiFi.softAPIP().toString().c_str());
+        startServices();
+    #else
+        startAp();
+    #endif
+    }
+
     void begin() {
         if (Cfg.wifiMode == 0) { WiFi.mode(WIFI_OFF); return; }
         if (Cfg.wifiMode == 2 || Cfg.ssid.empty()) { startAp(); return; }
-        WiFi.setHostname(Cfg.name.c_str());     // antes de WiFi.mode() en arduino-esp32 3.x
+        WiFi.setHostname(host().c_str());       // nombre en el router (DHCP); antes de WiFi.mode() en arduino-esp32 3.x
         WiFi.mode(WIFI_STA);
+    #if ROTOR_ESP32
+        WiFi.setAutoReconnect(true);
+    #endif
         WiFi.begin(Cfg.ssid.c_str(), Cfg.pass.c_str());
         staSince = millis();
     }
@@ -165,8 +233,25 @@ namespace Net {
         if (Cfg.wifiMode == 0) return;
         if (!apMode) {
             if (WiFi.status() == WL_CONNECTED) startServices();
-            else if (!started && millis() - staSince > 30000) startAp();   // sin red: punto de acceso de rescate
+            else if (!started && millis() - staSince > 30000) startRescue();   // sin red: punto de acceso de rescate
         }
+    #if ROTOR_ESP32
+        else if (rescue) {
+            if (WiFi.status() == WL_CONNECTED) {
+                if (WiFi.softAPgetStationNum() == 0) {           // en la red de casa y nadie en el AP: se apaga el AP
+                    WiFi.softAPdisconnect(true);
+                    WiFi.mode(WIFI_STA);
+                    apMode = false; rescue = false;
+                    logf("en la red %s: %s (%s.local)\n", Cfg.ssid.c_str(), WiFi.localIP().toString().c_str(), host().c_str());
+                    mdnsStart();
+                    Board::startNtp(Cfg.ntp.c_str());
+                }
+            } else if (WiFi.softAPgetStationNum() == 0 && millis() - staRetry > 120000) {
+                staRetry = millis();                             // otro intento (sin nadie en el AP: buscar cambia el canal)
+                WiFi.begin(Cfg.ssid.c_str(), Cfg.pass.c_str());
+            }
+        }
+    #endif
         if (!started) return;
         web.handleClient();
     #if ROTOR_RP2

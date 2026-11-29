@@ -28,7 +28,9 @@ def load_page() -> bytes:
             continue
         a, b = s.find('R"HTML('), s.rfind(')HTML"')
         if a >= 0 and b > a:
-            html = s[a + 7:b].replace('<a href="/update"><button>Actualizar firmware</button></a>', "")
+            html = s[a + 7:b]
+            # sin OTA del firmware en la Raspberry (se actualiza con git: «Actualizar software»)
+            html = html.replace('<a id="fwUpd" href="/update" style="display:none"><button type="button">Actualizar firmware</button></a>', "")
             return html.encode()
     return b"<h1>APRS LoRa+ Rotor</h1><p>web_page.h no encontrado</p>"
 

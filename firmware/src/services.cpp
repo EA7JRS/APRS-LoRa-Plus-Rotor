@@ -13,6 +13,7 @@
 #include "bt.h"
 #include "cat.h"
 #include "lan.h"
+#include "lcd_hw.h"
 #include "sdlog.h"
 #include "box.h"
 #if ROTOR_ESP32
@@ -108,8 +109,15 @@ void RotorApiHost::info(JsonObject o) {
     caps["att"] = true;                                 // compensacion de actitud (orden "att"; escora / cabeceo / giro del mastil)
     caps["sd"] = ROTOR_HAS_SD != 0;
     caps["imu"] = Box::imuOk();                         // inclinómetro de la placa (direct.el.sensor 3, imu.use)
-    caps["can"] = Cfg.canOn;                     // microSD con el registro de movimientos (src/sdlog.cpp)
+    caps["can"] = Cfg.canOn;                            // CAN NMEA 2000 escuchando (src/can.cpp)
+#if defined(ROTOR_HAS_IMU) && ROTOR_HAS_IMU
+    caps["imuHw"] = true;                               // la placa lleva IMU (WebUI > Sensores)
+#endif
+#if defined(ROTOR_HAS_CAN) && ROTOR_HAS_CAN
+    caps["canHw"] = true;                               // la placa lleva CAN (WebUI > Sensores)
+#endif
     o["ip"] = Net::ip();
+    Net::info(o);
     o["rotctld"] = Cfg.rotctld ? Cfg.rotctldPort : 0;
     o["rigctld"] = (Cat::engine() && Cfg.rigctld) ? Cfg.rigctldPort : 0;
     o["heap"] = Board::freeHeap();
@@ -165,6 +173,7 @@ bool RotorApiHost::skyStart(int target, std::string& err) { return Drv::skyStart
 RC::IbpTarget* RotorApiHost::ibp() { return &Drv::ibp(); }
 RC::RigMemory* RotorApiHost::rigMemory() { return Cat::engine() ? &Cfg.rigMem : nullptr; }
 void RotorApiHost::saveRigMemory() { Cfg.rigMem.dirty = false; Config::save(); }
+bool RotorApiHost::lcdSet(int bright, int dimS, int mode) { return LcdHw::webSet(bright, dimS, mode); }
 RC::SignalSweep* RotorApiHost::sweeper() { return Cat::engine() ? &Drv::sweep() : nullptr; }
 bool RotorApiHost::catPttAllowed() { return Cfg.catPtt && Cat::engine() && !Cat::engine()->receiver(); }
 

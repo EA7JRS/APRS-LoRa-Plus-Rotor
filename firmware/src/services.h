@@ -53,6 +53,7 @@ public:
     RC::IbpTarget*  ibp() override;
     RC::RigMemory*  rigMemory() override;
     void            saveRigMemory() override;
+    bool            lcdSet(int bright, int dimS, int mode) override;
     RC::SignalSweep* sweeper() override;
 };
 extern RotorApiHost ApiHost;

@@ -66,6 +66,9 @@ namespace RC {
         virtual IbpTarget*  ibp() { return nullptr; }                       // objetivo «ibp» (balizas del NCDXF con la frecuencia del CAT)
         virtual RigMemory*  rigMemory() { return nullptr; }                 // bandas y memorias de la emisora
         virtual void        saveRigMemory() {}                              // guarda bandas y memorias en la configuración
+        // Pantalla de la placa (WebUI > Ajustes): brillo %, segundos hasta atenuar, tema 0 auto / 1 claro / 2 oscuro;
+        // -1 = no cambiar. Se aplica al momento y se guarda sin reiniciar. false = no hay pantalla.
+        virtual bool        lcdSet(int bright, int dimS, int mode) { (void)bright; (void)dimS; (void)mode; return false; }
         virtual SignalSweep* sweeper() { return nullptr; }                  // barrido de señal / auto-pico con el S-meter
     };
 
@@ -282,6 +285,12 @@ namespace RC {
                 return;
             }
             if (c == "reboot") { ok(out, c); h.reboot(); return; }
+            if (c == "lcd") {                                   // {"c":"lcd","bright":60,"dimS":300,"mode":0}: pantalla, sin reiniciar
+                const int b = in["bright"] | -1, d = in["dimS"] | -1, m = in["mode"] | -1;
+                if ((b != -1 && (b < 10 || b > 100)) || d < -1 || d > 86400 || m < -1 || m > 2) { err(out, c, "bright 10-100 / dimS / mode 0-2"); return; }
+                if (h.lcdSet(b, d, m)) ok(out, c); else err(out, c, "no lcd");
+                return;
+            }
             err(out, c, "unknown");
         }
 

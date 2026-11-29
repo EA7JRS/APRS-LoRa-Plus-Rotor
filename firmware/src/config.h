@@ -185,8 +185,7 @@ struct RotorConfig {
 
     // Pantalla tactil (placas con LCD)
     int         lcdBright = 80;             // brillo 10-100 %
-    int         lcdTheme = 0;               // paleta de la pantalla: 0 = la de la app Android, 1 = la de la WebUI (cabecera roja)
-    int         lcdMode = 0;                // 0 auto (claro de orto a ocaso), 1 claro, 2 oscuro (la paleta de lcdTheme)
+    int         lcdMode = 0;                // 0 auto (claro de orto a ocaso), 1 claro, 2 oscuro (la paleta de la app)
     int         lcdDimS = 300;              // segundos sin tocar hasta bajar el brillo al 10 % (0 = nunca)
 
     // Registro de movimientos en la microSD (placas con ROTOR_HAS_SD)

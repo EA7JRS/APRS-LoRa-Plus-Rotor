@@ -4,350 +4,508 @@
  */
 
 #pragma once
-// WebUI: una sola pagina. Habla con el mismo protocolo JSON que la app (POST /api, una orden por linea)
+// WebUI: una sola pagina para las placas y la Raspberry Pi (raspberrypi/aprs_lora_plus_rotor/web.py la saca de aqui).
+// Como la del tracker APRS LoRa+: categorias a la izquierda y un solo boton Guardar arriba (lee la configuracion, le pone los
+// cambios y reinicia). Las categorias de mando son las del menu ⚙ de la pantalla. Habla el protocolo JSON de la app (POST /api).
 
 static const char WEB_PAGE[] = R"HTML(<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>APRS LoRa+ Rotor</title>
 <style>
-.sm{display:flex;align-items:center;gap:8px;margin:6px 0}.smc{flex:1}.smb,.sml{display:flex}.smb{align-items:flex-end}.smg{display:flex;gap:2px;align-items:flex-end}.smg i{flex:1;height:10px;border-radius:2px}.smg.p i{height:13px}.smt{width:2px;height:16px;margin:0 3px;border-radius:1px;background:var(--fg);opacity:.8}.sml{font:500 10px/1.2 "Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;color:#6F8293;padding-top:1px}.sml span{text-align:left}.sml .r span{text-align:right}.smv{font:18px "Share Tech Mono",ui-monospace,monospace;color:#4A5D70}
-/* Aspecto claro / oscuro / automatico (el del sistema), como las demas WebUI de EA7JRS; se guarda en el navegador */
-:root{--bg:#f6f7f9;--card:#ffffff;--fg:#1b1f24;--mut:#5b6670;--acc:#0b6bcb;--red:#cf222e;--ok:#1a7f37;--btn:#eef1f4;--bd:#d8dde3;--inp:#ffffff}
-:root[data-tema="oscuro"]{--bg:#10151c;--card:#19212b;--fg:#e6edf3;--mut:#8b98a5;--acc:#4aa3ff;--red:#ff5d5d;--ok:#3fb950;--btn:#263241;--bd:#33475c;--inp:#0d1218}
-@media(prefers-color-scheme:dark){:root:not([data-tema="claro"]){--bg:#10151c;--card:#19212b;--fg:#e6edf3;--mut:#8b98a5;--acc:#4aa3ff;--red:#ff5d5d;--ok:#3fb950;--btn:#263241;--bd:#33475c;--inp:#0d1218}}
+/* Aspecto claro / oscuro / automatico, como las demas WebUI de EA7JRS; se guarda en el navegador */
+:root{--bg:#f6f7f9;--card:#ffffff;--fg:#1b1f24;--mut:#5b6670;--acc:#0b6bcb;--red:#cf222e;--ok:#1a7f37;--btn:#eef1f4;--bd:#d8dde3;--inp:#ffffff;--sel:#b26a00}
+:root[data-tema="oscuro"]{--bg:#131A22;--card:#18222D;--fg:#E8EEF3;--mut:#9FB0BF;--acc:#28B5E1;--red:#FF6B6B;--ok:#3CE68A;--btn:#1E2A36;--bd:#263443;--inp:#0f151c;--sel:#FFB347}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-/* Cabecera como la del tracker APRS LoRa+: logo, "APRS LoRa+" y debajo "Rotor" con la version */
-header{background:#131a22;border-bottom:2px solid transparent;border-image:linear-gradient(90deg,#3ce68a,#28b5e1) 1;height:56px;display:flex;align-items:center;gap:10px;padding:0 16px;position:sticky;top:0;z-index:10}
-header .logo{height:40px;width:40px;flex-shrink:0;border-radius:8px}
-header .brand{font-weight:600;color:#fff;font-size:1.1rem;display:flex;flex-direction:column;line-height:1.1}
-header .brand-sub{font-weight:400;font-size:.68rem;opacity:.95;letter-spacing:.02em;color:#28b5e1}
-header .right{margin-left:auto;display:flex;align-items:center;gap:10px;color:#fff;font-size:12px;text-align:right}
-header .right #hdr{opacity:.85}
+/* Cabecera como la del tracker APRS LoRa+ y la pantalla: logo, "APRS LoRa+" y debajo "Rotor" con la version; Guardar a la derecha */
+header{background:#131a22;border-bottom:2px solid transparent;border-image:linear-gradient(90deg,#3ce68a,#28b5e1) 1;height:56px;display:flex;align-items:center;gap:10px;padding:0 14px;position:sticky;top:0;z-index:10}
+header .logo{height:38px;width:38px;flex-shrink:0;border-radius:8px}
+header .brand{font-weight:600;color:#fff;font-size:1.05rem;display:flex;flex-direction:column;line-height:1.1}
+header .brand-sub{font-weight:400;font-size:.68rem;color:#28b5e1}
+header .right{margin-left:auto;display:flex;align-items:center;gap:8px;color:#fff;font-size:12px}
+header #hdr{opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30vw}
 .thm{position:relative}
-.thm>button{background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer}
-.thm .menu{display:none;position:absolute;right:0;top:calc(100% + 6px);min-width:12rem;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:20}
+.hb{background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer}
+.thm .menu{display:none;position:absolute;right:0;top:calc(100% + 6px);min-width:11rem;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:20}
 .thm .menu.open{display:block}
 .thm .menu button{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:7px;color:var(--fg);padding:8px 10px;font-size:14px;cursor:pointer}
-.thm .menu button:hover{background:var(--btn)}
-.thm .menu button.on{box-shadow:inset 3px 0 0 var(--acc)}
-.thm .menu small{color:var(--mut);margin-left:6px}
-main{max-width:980px;margin:auto;padding:12px;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
-.c{background:var(--card);border-radius:10px;padding:14px}h3{margin:0 0 10px;font-size:15px;color:var(--mut);font-weight:600}
-.big{font-size:34px;font-variant-numeric:tabular-nums}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
-button{background:var(--btn);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:10px 14px;font-size:15px;cursor:pointer}
-button:active{background:var(--acc);color:#fff}button.stop{background:var(--red);border-color:var(--red);color:#fff;font-weight:700;flex:1}
-input,select,textarea{background:var(--inp);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:8px;font-size:15px}
-input{width:90px}textarea{width:100%;height:320px;font-family:monospace;font-size:12px}
-canvas{display:block;margin:auto;max-width:100%}.mut{color:var(--mut);font-size:13px}.f{font-weight:700}
-.okc{color:var(--ok)}.bad{color:var(--red)}
-a{color:var(--acc)}.btn-donate{display:inline-flex;align-items:center;gap:8px;background:#0070e0;color:#fff!important;border-radius:999px;padding:8px 18px;font-weight:600;text-decoration:none;font-size:14px}.btn-donate:hover{background:#003087;color:#fff}#about p{margin:6px 0;font-size:13px}
+.thm .menu button:hover{background:var(--btn)}.thm .menu button.on{box-shadow:inset 3px 0 0 var(--acc)}
+.save{background:#3ce68a;color:#0b1a12;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:14px;cursor:pointer;opacity:.5}
+.save.hot{opacity:1;box-shadow:0 0 0 3px rgba(60,230,138,.3)}
+/* Categorias a la izquierda (como el tracker); en el movil, una fila arriba */
+.shell{display:flex;max-width:1280px;margin:auto}
+.side{width:196px;flex-shrink:0;padding:10px 8px;position:sticky;top:58px;align-self:flex-start;max-height:calc(100vh - 58px);overflow:auto}
+.side .grp{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:12px 10px 4px}
+.nav{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:8px;padding:8px 10px;font-size:14px;color:var(--fg);cursor:pointer}
+.nav:hover{background:var(--btn)}.nav.on{background:var(--btn);box-shadow:inset 3px 0 0 var(--acc);font-weight:600}
+.content{flex:1;min-width:0;padding:12px}
+.pg{display:none}.pg.on{display:block}
+h2{font-size:18px;margin:2px 0 12px;font-weight:600}
+@media(max-width:760px){.shell{flex-direction:column}.shell>*{min-width:0}.side{max-width:100vw;top:56px;z-index:5;width:auto;max-height:none;display:flex;gap:4px;overflow-x:auto;background:var(--bg);border-bottom:1px solid var(--bd);padding:6px}.side .grp{display:none}.nav{white-space:nowrap;width:auto}header #hdr{display:none}}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
+h3{margin:0 0 10px;font-size:14px;color:var(--mut);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+button{background:var(--btn);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:9px 13px;font-size:14px;cursor:pointer}
+button:active{background:var(--acc);color:#fff}button:disabled{opacity:.45}
+button.stop{background:#D64545;border-color:#D64545;color:#fff;font-weight:700}
+input,select,textarea{background:var(--inp);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:7px 8px;font-size:14px}
+textarea{width:100%;height:340px;font-family:monospace;font-size:12px}
+.mut{color:var(--mut);font-size:13px}.bold{font-weight:700}.okc{color:var(--ok)}.bad{color:var(--red)}
+a{color:var(--acc)}
+/* Formularios de ajustes: campos en rejilla, los cambiados con el borde de acento */
+.fs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 14px}
+.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}.f input,.f select{width:100%}
+.ck{flex-direction:row;align-items:center;gap:8px;color:var(--fg);font-size:14px}.ck input{width:auto}
+.chg{border-color:var(--acc)!important;box-shadow:0 0 0 2px rgba(40,181,225,.25)}
+p.mut{margin:8px 0 0}
+/* Panel: como la pantalla de la placa. Esfera con Az / El en sus esquinas de abajo, GPS y Objetivo a la derecha, 6 botones */
+.dash{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px}
+.dialc{position:relative;margin:0;padding:8px 8px 60px;display:flex;justify-content:center}
+.val{position:absolute;bottom:10px}.val.l{left:14px}.val.r{right:14px;text-align:right}
+.val .lab{font-size:13px;color:var(--mut)}.vv{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;position:relative;display:inline-block}
+.vv sup{position:absolute;left:100%;top:.2em;font-size:.4em;color:var(--mut);font-weight:400}
+.rcol{display:flex;flex-direction:column;gap:12px}.rcol .c{margin:0}
+.b6{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.b6 button{padding:12px 4px;font-size:14px;display:flex;flex-direction:column;align-items:center;gap:4px}.b6 button b{font-size:18px;line-height:1}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;font-size:14px}.kv .k{color:var(--mut)}
+@media(max-width:760px){.dash{grid-template-columns:1fr}.b6{grid-template-columns:repeat(3,1fr)}.vv{font-size:26px}}
+.sm{display:flex;align-items:center;gap:8px;margin:6px 0}.smc{flex:1}.smb,.sml{display:flex}.smb{align-items:flex-end}.smg{display:flex;gap:2px;align-items:flex-end}.smg i{flex:1;height:10px;border-radius:2px}.smg.p i{height:13px}.smt{width:2px;height:16px;margin:0 3px;border-radius:1px;background:var(--fg);opacity:.8}.sml{font:500 10px/1.2 "Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;color:#6F8293;padding-top:1px}.sml .r span{text-align:right}.smv{font:18px "Share Tech Mono",ui-monospace,monospace;color:#4A5D70}
+.big{font-size:32px;font-variant-numeric:tabular-nums}
+.btn-donate{display:inline-flex;align-items:center;gap:8px;background:#0070e0;color:#fff!important;border-radius:999px;padding:8px 18px;font-weight:600;text-decoration:none;font-size:14px}.btn-donate:hover{background:#003087}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;align-items:center;justify-content:center;padding:16px}
+#modal>div{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:20px;max-width:380px;width:100%;text-align:center}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#263443;color:#fff;border-radius:8px;padding:9px 16px;font-size:14px;display:none;z-index:70}
 </style><script>
-/* Aspecto: se aplica antes de pintar para que no haya parpadeo. Automático = día / noche por el orto y el ocaso
-   en la posición de la estación (como sat-aprs); sin posición todavía, claro de 7 a 19 h local. */
+/* Aspecto: se aplica antes de pintar. Automatico = dia / noche por el orto y el ocaso en la posicion de la estacion
+   (como sat-aprs y la pantalla); sin posicion todavia, claro de 7 a 19 h local. */
 (function(){var M=['sistema','claro','oscuro'];var P=null;
 function md(){var m=null;try{m=localStorage.getItem('rotor-tema')}catch(e){}return M.indexOf(m)>=0?m:'sistema'}
 function sunUp(lat,lon,now){var r=Math.PI/180,y=now.getUTCFullYear(),n=(Date.UTC(y,now.getUTCMonth(),now.getUTCDate())-Date.UTC(y,0,0))/864e5,dec=23.44*Math.sin(r*(360/365)*(n+284)),h=now.getUTCHours()+now.getUTCMinutes()/60,H=15*((h+lon/15)-12);return Math.asin(Math.sin(r*lat)*Math.sin(r*dec)+Math.cos(r*lat)*Math.cos(r*dec)*Math.cos(r*H))/r>-0.833}
 function autoTheme(){if(P)return sunUp(P[0],P[1],new Date())?'claro':'oscuro';var h=new Date().getHours();return (h>=7&&h<19)?'claro':'oscuro'}
-function ef(m){m=m||md();return m==='sistema'?autoTheme():m}
-function ap(){var t=ef();document.documentElement.setAttribute('data-tema',t);return t}
-window.TEMA={M:M,modo:md,poner:function(m){try{localStorage.setItem('rotor-tema',m)}catch(e){}return ap()},aplicar:ap,pos:function(la,lo){if(la!=null&&lo!=null){P=[la,lo];if(md()==='sistema')ap()}}};
-try{ap()}catch(e){}
-setInterval(function(){if(md()==='sistema')ap()},60000);
+function ap(){var m=md(),t=m==='sistema'?autoTheme():m;document.documentElement.setAttribute('data-tema',t);return t}
+window.TEMA={modo:md,poner:function(m){try{localStorage.setItem('rotor-tema',m)}catch(e){}return ap()},pos:function(la,lo){if(la!=null&&lo!=null){P=[la,lo];if(md()==='sistema')ap()}}};
+try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 })();
 </script></head><body>
-<header><img class="logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAwFBMVEVap5tHstYqZmdh2qc2pZlg1eGK37cjbJJHkXc6nnWg6tAcJS4ZKU8gLTc92KYiQz5JfG4/sNgcJS4dMzocJS4dN0YcRUMgOUMiR0gkV1EmZVkbR2pr6akviLFS6KNy9LQcVk432JUcVXgrdJMkaIoxeGY2hmxL5JwgND2U+MQcZVZWp4lK25qG9rseZIgcJS42lbtP2ahv2qis+NE1mcU6pMwcJS5Pt40XQj1NyJEcJS4cJS5HlnpoxpswyZBSyes+MFLPAAAAQHRSTlP//////////////17////////+/wH//////////////////////////////////83///////8x////bLr/////1JGC+AAABxVJREFUeNq9mol2okgUhovNJd2dmSmGpQirCmhQowSDJmre/63mrwLtdJ+Ogt3MPTkGSPw/7lK3gIL8+9FeXt+e6G/Z09vryw+S5MP262+KnyGvvwT8KfmfEGfAG/2j9vYT4IX+cXv5COhA/0QgnenXBAGgHdkJ8NYV4K0CfKGd2RcBeOoO8MQBHTrAXSBdOsBdIC+0U3shr90CXkmzGtV/aU0qlTw10jVMYXZt1V4T0hNppF9pC9Xt1jzvGQ0IpJF8pc2c+O8B7G/HCc2tOLq9iiBX9bnQ1nQI6d3dPdd21yPEMbc/BKot4KwPeQbx5+dZr+fW1lvMnp97NcO4iLgC4EGPyd1s4Squu5jNxPnPsIt97CoJR9wEOOnrDnmeuakbLGZ3PYVUpnCHFvzoLI95CC8QyKX4mLqdzRZ+6s5mPTKIH79bPEDUAE6DBXH0kxNtAVs9zoM08hc9kjiPDrdKnm+Fj3HWEwh3sL1AIJ/qG/o2C/xoHriZEwptOU5IlmVkn8SP/EjoZL2FP/eD0tTN9gDdPgTzyA8gz5wwjDNEflZbT8kSTgXCdaMoOLBPCeRz/VzBV/M4ZCx09gpKJ6iLFAUVAJLFHCEfQFByprcF2Gsf+iQMWcj2+SLwUz9AKXEDyecV1OPOsXDvwtE1awn4a+4fo2BvQj/JUZG8UFGmGa/S7JD3ZgFn5AkIZgJCOv+E8BlgB30/0W2TlQt3jmrMEfWqgPhnkuW9IIVTJQNBdqOjv7PbePDX/D4KhH6VaWUvKomF3ES9OsnB9aM0yOUQBL92oXmI7F0wNJjJeKb9XMiHTB7wMs32scMYYImC2ChubLJt7O5YyyRvHbQABycZ+SXkGYsRlUXAbbHIy4Tx2s14fl2Z/6fdPMnf+zRToO/uTZRKfIC4j1KqLAgOon6r/OJcDGPadhygUwyUY+Qm0Gd7V6QU5vIPP00Vt3TgROwjvyVmOKv1QIOxne8OTGY7O96SAveQDeI4TvZlHoj8xryC/HQuG5/qfwqY2pjo9e1guGW27IpMD+TQNHndmxjZuYg+vDOTkum2NW3Vi4Cw0FsM3uhRqS5veSWE2dlCp3TTKPVlMV2fAqS3bNdTS1yn7NLjHJk2GSFiH/UTxw7ym0bR3BGXMVZbQE0whF6J+CemGWuapIsDIXl+zh5DPrp2js3Pv45Qa4BlW8w2zHie4ONO00gNOCwW5NExY3/ATBs/JwduAOhEYwYU+IZUecDYIwAHdCWMZsRNMS7pX5z0p5Zha9r7mEdeV88A5/HAxxnvF/b4/V1zDMu47apiatFY20ga4R6MNekdADPLlRyTTuAqShkS7X2j7Q2M40+vvC6HiBJts5EkBIGO3zcCsFPqboEMm9q7JGkl/twWMNWBmBoWLbViIxFdAAps1ID1Gh9pqRMOUEzhgN7+0hHfU6SikMaUA6QVJ9lOMhzOo2g3TBJHh1sbKa8idMOlo2FY602x+gDABhpFqB6PwxB9Q5ffN8XGZbd6wGd+dbWSJhXA+2eFDV6nqqoOUUI2AEWhrm8HwAPV8yoPJhtv42EDBLO8Xw9F7cKt1Wpt3wQQMdI5QOjSSdEvBAAEB/HnDYKqkuepAFg3AlBFAKwka8oB4xUAUxjOGJXJD642AOyMmz2waKL0ESOZWlT2Jp7HK174YPPf1JJWnqdk1LoRMLV0tvaqGAGwXHrFaoUfbt5qrPO8eP11TK1bbqHqgbBT4cLGpgCM+svJZMxtMllOCri18fp9b32pUVzxQMRo3B97HvbH/eXJ+iOuT70CLJLpIkJW65vAKSYRCyPBg0oxptQA57tNKALEvVk73FG0lttuY1GJ90uEpIDgN+uDIWab8WS8VEs4cFuI6ixgMCP0y8Kz6Lfpt2/nv40LcCdjPowN/XYAXIjXiPoEFTQRYa4YsrfCwUlfGVLjogP02rMKfFtVRzjXEYbBWOaxsWwZm+KYOjev6F/zwEK7sNdQ6/dHo2W/znB/Mhr1cUTGGPhNQDWc70eQrwxj4bz9oA7rDN8IqG9nLf2oPozOqg/f9REg64oDDQA4SdsH4eFHGz3IvlPPxjcD6knBos79z/qwdUKvnv81gBjP6M00Of4sb5QqvX7+VwHchyn3QVWNH/XVnW5czXADQJ1oA4n+SDASkeAGjx6vAkRXhZYdJcaDUdmDIadMNNHp1UebjQCcoLMo/loDoO/QJvFpBDiXEovkivDVnsv00gVvW4DFnUApORH7Wuk3KtDGgNMNlVERvtq7hNYXi/qfAQBRDQgagyD0Gz+7bgioxgPyIEfx8aTf7IstAHACmT7GrfRbAYSsTps/2xeA5isseu1HC3X+eL/FIlrbxYlqgaLzJZbOF4k6X+bqfqGu86XG7hdLO1/u7X7Buvsl985fGuj+tYfuX9z4H1496f7lmY5e//kPJSDz296URR4AAAAASUVORK5CYII=" alt="APRS LoRa+" width="40" height="40"><span class="brand"><span class="brand-name">APRS LoRa+</span><small class="brand-sub">Rotor <span class="ver" id="ver"></span></small></span><div class="right"><span id="hdr"></span><div class="thm"><button id="themeBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Aspecto">◐</button><div class="menu" id="themeMenu" role="menu"><button type="button" role="menuitemradio" data-t="sistema">Automático<small>día / noche</small></button><button type="button" role="menuitemradio" data-t="claro">Claro</button><button type="button" role="menuitemradio" data-t="oscuro">Oscuro</button></div></div><div class="thm"><button id="cfgBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Configuración" aria-label="Configuración"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" style="vertical-align:middle"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button><div class="menu" id="cfgMenu" role="menu"><button type="button" data-adv="catEstacion">Estación</button><button type="button" data-adv="catConn">Conectividad</button><button type="button" data-adv="catRotor">Rotor</button><button type="button" data-adv="catAntena">Antena</button><button type="button" data-adv="calCard">Calibración</button><button type="button" data-adv="catGps">GPS</button><div style="border-top:1px solid var(--bd);margin:4px 0"></div><button type="button" data-adv="cfgCard">Configuración avanzada</button><button type="button" data-adv="about">Acerca de</button></div></div></div></header>
-<script>
-// S-meter como el de la app Android (Widgets.kt SMeterBar): colores IARU, apagados al 15 %
-const SMC=['#4FC3E0','#52D4C0','#5BDFA0','#72E688','#96EA74','#D4E650','#F2DE3E','#FFCF33','#FF9A2E','#FF5A3C','#FF4636','#FF3A33','#FF3030','#FF2A2A','#FF2424'];
-function smSet(v){const A=document.getElementById('smA'),B=document.getElementById('smB');if(!A)return;
-if(!A.children.length){for(let i=0;i<15;i++){const e=document.createElement('i');e.style.background=SMC[i];(i<9?A:B).appendChild(e);}}
-const lit=v<0?0:Math.min(15,v),seg=[...A.children,...B.children];seg.forEach((e,i)=>e.style.opacity=i<lit?1:.15);
-const t=document.getElementById('csm');t.textContent=v<0?'S—':(v<=9?'S'+v:'S9+'+(lit-9)*10);t.style.color=lit?SMC[lit-1]:'#4A5D70';}
-(function(){var l=document.createElement("link");l.rel="icon";l.href=document.querySelector("header .logo").src;document.head.appendChild(l)})()</script>
-<main>
-<div class="c"><h3>Posición</h3>
-<canvas id="cmp" width="260" height="260"></canvas>
-<div class="row" style="justify-content:space-around"><div style="text-align:center"><div class="mut">Az</div><div class="big" style="position:relative;display:inline-block"><span id="az">--</span><span style="position:absolute;left:100%;top:.16em;font-size:.4em;line-height:1;color:var(--mut)">°</span></div></div><div style="text-align:center" id="elbox"><div class="mut">El</div><div class="big" style="position:relative;display:inline-block"><span id="el">--</span><span style="position:absolute;left:100%;top:.16em;font-size:.4em;line-height:1;color:var(--mut)">°</span></div></div></div>
-<div class="row mut" style="justify-content:space-around"><span id="tgt"></span><span id="st"></span></div>
-<div class="row mut" id="aprs"></div>
-<div class="row mut" id="hdgInfo" style="display:none"></div>
-<div class="row mut" id="attInfo" style="display:none"></div></div>
+<header><img class="logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAwFBMVEVap5tHstYqZmdh2qc2pZlg1eGK37cjbJJHkXc6nnWg6tAcJS4ZKU8gLTc92KYiQz5JfG4/sNgcJS4dMzocJS4dN0YcRUMgOUMiR0gkV1EmZVkbR2pr6akviLFS6KNy9LQcVk432JUcVXgrdJMkaIoxeGY2hmxL5JwgND2U+MQcZVZWp4lK25qG9rseZIgcJS42lbtP2ahv2qis+NE1mcU6pMwcJS5Pt40XQj1NyJEcJS4cJS5HlnpoxpswyZBSyes+MFLPAAAAQHRSTlP//////////////17////////+/wH//////////////////////////////////83///////8x////bLr/////1JGC+AAABxVJREFUeNq9mol2okgUhovNJd2dmSmGpQirCmhQowSDJmre/63mrwLtdJ+Ogt3MPTkGSPw/7lK3gIL8+9FeXt+e6G/Z09vryw+S5MP262+KnyGvvwT8KfmfEGfAG/2j9vYT4IX+cXv5COhA/0QgnenXBAGgHdkJ8NYV4K0CfKGd2RcBeOoO8MQBHTrAXSBdOsBdIC+0U3shr90CXkmzGtV/aU0qlTw10jVMYXZt1V4T0hNppF9pC9Xt1jzvGQ0IpJF8pc2c+O8B7G/HCc2tOLq9iiBX9bnQ1nQI6d3dPdd21yPEMbc/BKot4KwPeQbx5+dZr+fW1lvMnp97NcO4iLgC4EGPyd1s4Squu5jNxPnPsIt97CoJR9wEOOnrDnmeuakbLGZ3PYVUpnCHFvzoLI95CC8QyKX4mLqdzRZ+6s5mPTKIH79bPEDUAE6DBXH0kxNtAVs9zoM08hc9kjiPDrdKnm+Fj3HWEwh3sL1AIJ/qG/o2C/xoHriZEwptOU5IlmVkn8SP/EjoZL2FP/eD0tTN9gDdPgTzyA8gz5wwjDNEflZbT8kSTgXCdaMoOLBPCeRz/VzBV/M4ZCx09gpKJ6iLFAUVAJLFHCEfQFByprcF2Gsf+iQMWcj2+SLwUz9AKXEDyecV1OPOsXDvwtE1awn4a+4fo2BvQj/JUZG8UFGmGa/S7JD3ZgFn5AkIZgJCOv+E8BlgB30/0W2TlQt3jmrMEfWqgPhnkuW9IIVTJQNBdqOjv7PbePDX/D4KhH6VaWUvKomF3ES9OsnB9aM0yOUQBL92oXmI7F0wNJjJeKb9XMiHTB7wMs32scMYYImC2ChubLJt7O5YyyRvHbQABycZ+SXkGYsRlUXAbbHIy4Tx2s14fl2Z/6fdPMnf+zRToO/uTZRKfIC4j1KqLAgOon6r/OJcDGPadhygUwyUY+Qm0Gd7V6QU5vIPP00Vt3TgROwjvyVmOKv1QIOxne8OTGY7O96SAveQDeI4TvZlHoj8xryC/HQuG5/qfwqY2pjo9e1guGW27IpMD+TQNHndmxjZuYg+vDOTkum2NW3Vi4Cw0FsM3uhRqS5veSWE2dlCp3TTKPVlMV2fAqS3bNdTS1yn7NLjHJk2GSFiH/UTxw7ym0bR3BGXMVZbQE0whF6J+CemGWuapIsDIXl+zh5DPrp2js3Pv45Qa4BlW8w2zHie4ONO00gNOCwW5NExY3/ATBs/JwduAOhEYwYU+IZUecDYIwAHdCWMZsRNMS7pX5z0p5Zha9r7mEdeV88A5/HAxxnvF/b4/V1zDMu47apiatFY20ga4R6MNekdADPLlRyTTuAqShkS7X2j7Q2M40+vvC6HiBJts5EkBIGO3zcCsFPqboEMm9q7JGkl/twWMNWBmBoWLbViIxFdAAps1ID1Gh9pqRMOUEzhgN7+0hHfU6SikMaUA6QVJ9lOMhzOo2g3TBJHh1sbKa8idMOlo2FY602x+gDABhpFqB6PwxB9Q5ffN8XGZbd6wGd+dbWSJhXA+2eFDV6nqqoOUUI2AEWhrm8HwAPV8yoPJhtv42EDBLO8Xw9F7cKt1Wpt3wQQMdI5QOjSSdEvBAAEB/HnDYKqkuepAFg3AlBFAKwka8oB4xUAUxjOGJXJD642AOyMmz2waKL0ESOZWlT2Jp7HK174YPPf1JJWnqdk1LoRMLV0tvaqGAGwXHrFaoUfbt5qrPO8eP11TK1bbqHqgbBT4cLGpgCM+svJZMxtMllOCri18fp9b32pUVzxQMRo3B97HvbH/eXJ+iOuT70CLJLpIkJW65vAKSYRCyPBg0oxptQA57tNKALEvVk73FG0lttuY1GJ90uEpIDgN+uDIWab8WS8VEs4cFuI6ixgMCP0y8Kz6Lfpt2/nv40LcCdjPowN/XYAXIjXiPoEFTQRYa4YsrfCwUlfGVLjogP02rMKfFtVRzjXEYbBWOaxsWwZm+KYOjev6F/zwEK7sNdQ6/dHo2W/znB/Mhr1cUTGGPhNQDWc70eQrwxj4bz9oA7rDN8IqG9nLf2oPozOqg/f9REg64oDDQA4SdsH4eFHGz3IvlPPxjcD6knBos79z/qwdUKvnv81gBjP6M00Of4sb5QqvX7+VwHchyn3QVWNH/XVnW5czXADQJ1oA4n+SDASkeAGjx6vAkRXhZYdJcaDUdmDIadMNNHp1UebjQCcoLMo/loDoO/QJvFpBDiXEovkivDVnsv00gVvW4DFnUApORH7Wuk3KtDGgNMNlVERvtq7hNYXi/qfAQBRDQgagyD0Gz+7bgioxgPyIEfx8aTf7IstAHACmT7GrfRbAYSsTps/2xeA5isseu1HC3X+eL/FIlrbxYlqgaLzJZbOF4k6X+bqfqGu86XG7hdLO1/u7X7Buvsl985fGuj+tYfuX9z4H1496f7lmY5e//kPJSDz296URR4AAAAASUVORK5CYII=" alt="APRS LoRa+" width="38" height="38"><span class="brand"><span>APRS LoRa+</span><small class="brand-sub">Rotor <span id="ver"></span></small></span>
+<div class="right"><span id="hdr"></span>
+<div class="thm"><button class="hb" id="themeBtn" type="button" title="Aspecto">◐</button><div class="menu" id="themeMenu"><button type="button" data-t="sistema">Automático</button><button type="button" data-t="claro">Claro</button><button type="button" data-t="oscuro">Oscuro</button></div></div>
+<button class="save" id="saveBtn" type="button" onclick="saveAll()" title="Guardar los ajustes cambiados y reiniciar">Guardar</button></div></header>
+<div class="shell">
+<aside class="side" id="side">
+<div class="grp">Mando</div>
+<button class="nav" data-pg="main">Panel</button>
+<button class="nav" data-pg="cat" data-need="cat">Radio (CAT)</button>
+<button class="nav" data-pg="mem" data-need="cat">Memorias</button>
+<button class="nav" data-pg="ant" data-need="ant">Antena</button>
+<div class="grp">Ajustes</div>
+<button class="nav" data-pg="set">Ajustes</button>
+<button class="nav" data-pg="sta">Estación</button>
+<button class="nav" data-pg="con">Conectividad</button>
+<button class="nav" data-pg="rot">Rotor</button>
+<button class="nav" data-pg="dir" data-plat="esp">Control directo</button>
+<button class="nav" data-pg="cal" data-need="cal">Calibración</button>
+<button class="nav" data-pg="rig">Emisora (CAT)</button>
+<button class="nav" data-pg="aprsp">APRS / LoRa</button>
+<button class="nav" data-pg="gps">GPS</button>
+<button class="nav" data-pg="lan">Red local</button>
+<button class="nav" data-pg="wind">Viento</button>
+<button class="nav" data-pg="sens">Sensores</button>
+<button class="nav" data-pg="sd" data-need="sd">microSD</button>
+<button class="nav" data-pg="adv">Avanzado</button>
+<div class="grp">Información</div>
+<button class="nav" data-pg="info">Información</button>
+<button class="nav" data-pg="about">Acerca de</button>
+</aside>
+<main class="content">
 
-<div class="c"><h3>Mando</h3>
-<div class="row"><input id="gaz" type="number" step="0.1" placeholder="AZ"><input id="gel" type="number" step="0.1" placeholder="EL"><button onclick="go()">Ir</button></div>
-<div class="row"><button data-m="ccw">⟲ CCW</button><button data-m="cw">CW ⟳</button><button data-m="up">▲ UP</button><button data-m="down">▼ DOWN</button></div>
-<div class="row"><button class="stop" onclick="cmd({c:'stop'})">STOP</button></div>
-<div class="row"><button onclick="cmd({c:'park'})">Park</button><button onclick="cmd({c:'clear'})">Borrar fallo</button></div>
-<div class="row"><button onclick="cmd({c:'track',t:'sun'})">☀ Sol</button><button onclick="cmd({c:'track',t:'moon'})">☾ Luna</button><button id="satBtn" onclick="satPick()">🛰 SAT</button><button onclick="h1Toggle()">📡 H1</button><button onclick="cmd({c:'track',t:'off'})">Dejar de seguir</button></div>
-<div id="h1p" style="display:none;border:1px solid var(--bd);border-radius:8px;padding:8px;margin-top:6px">
-<div class="row"><label class="mut">Fuente <select id="h1pre" onchange="h1Pre()"><option value="">— elige o escribe —</option><option value="g0,0">Centro galáctico (l0 b0)</option><option value="g90,0">Cygnus, plano galáctico (l90 b0)</option><option value="g140,0">Perseo, plano (l140 b0)</option><option value="g180,0">Anticentro (l180 b0)</option><option value="r350.85,58.815">Casiopea A</option><option value="r299.868,40.734">Cygnus A</option></select></label></div>
-<div class="row"><label class="mut">RA ° <input id="h1ra" type="number" step="0.01" style="width:90px"></label><label class="mut">Dec ° <input id="h1dec" type="number" step="0.01" style="width:90px"></label></div>
-<div class="row"><label class="mut">gal l ° <input id="h1l" type="number" step="0.1" style="width:80px"></label><label class="mut">gal b ° <input id="h1b" type="number" step="0.1" style="width:80px"></label></div>
-<div class="row"><button onclick="h1Track()">Seguir (sidéreo)</button><button onclick="cmd({c:'track',t:'off'})">Dejar</button></div>
-<div class="row"><button onclick="drRun(true)">Barrido por deriva</button><button onclick="drRun(false)">Parar</button><span class="mut" id="drOut" style="margin-left:6px"></span></div>
-<p class="mut">Apunta y sigue un punto fijo del cielo con el giro sidéreo de la Tierra (línea de hidrógeno 1420 MHz, solo recepción). Escribe RA/Dec (J2000) o coordenadas galácticas l/b, o elige una fuente. El <b>barrido por deriva</b> recorre declinaciones en el meridiano (ajustes <code>drift</code>): en cada una se queda fija mientras el cielo cruza el haz y registra el apuntado en un CSV.</p></div>
-<p class="mut">Mantén pulsado CW / CCW / UP / DOWN para mover a mano.</p></div>
-
-<div id="rightcol" style="display:flex;flex-direction:column;gap:12px">
-<div class="c" id="gpsc" style="display:none">
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">GPS</h3><span id="gstat" class="mut"></span></div>
-<div id="gpos" style="font-size:22px;font-variant-numeric:tabular-nums">—</div>
-<div class="mut" id="gmeta" style="margin-top:4px"></div></div>
-
-<div class="c" id="trkc" style="display:none">
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><h3 style="margin:0">Objetivo</h3><span id="trkName" style="font-size:18px">—</span></div>
-<div class="row" style="justify-content:space-around;margin:4px 0"><div style="text-align:center"><div class="mut">Az</div><div style="position:relative;display:inline-block;font-size:24px;color:var(--fg);font-variant-numeric:tabular-nums"><span id="trkAz">--</span><span style="position:absolute;left:100%;top:.14em;font-size:.4em;line-height:1;color:var(--mut)">°</span></div></div><div style="text-align:center"><div class="mut">El</div><div style="position:relative;display:inline-block;font-size:24px;color:var(--fg);font-variant-numeric:tabular-nums"><span id="trkEl">--</span><span style="position:absolute;left:100%;top:.14em;font-size:.4em;line-height:1;color:var(--mut)">°</span></div></div></div>
-<div class="mut" id="trkInfo" style="font-size:13px"></div></div>
+<section class="pg" id="pg-main">
+<div class="dash">
+<div class="c dialc" id="dialc"><canvas id="cmp" width="300" height="300"></canvas>
+<div class="val l"><div class="lab">Az</div><div class="vv"><span id="az">--</span><sup>°</sup></div></div>
+<div class="val r" id="elbox"><div class="lab">El</div><div class="vv"><span id="el">--</span><sup>°</sup></div></div></div>
+<div class="rcol">
+<div class="c" id="gpsc" style="display:none"><div class="row" style="justify-content:space-between;margin:0 0 6px"><h3 style="margin:0">GPS</h3><span id="gstat" class="mut"></span></div>
+<div id="gpos" style="font-size:19px;font-variant-numeric:tabular-nums">—</div><div class="mut" id="gmeta" style="margin-top:4px"></div></div>
+<div class="c"><div class="row" style="justify-content:space-between;margin:0 0 6px"><h3 style="margin:0">Objetivo</h3><span id="trkName" style="color:var(--acc)">--</span></div>
+<div class="row" style="justify-content:space-around;margin:4px 0"><div style="text-align:center"><div class="mut">Az</div><div style="font-size:22px;font-variant-numeric:tabular-nums"><span id="trkAz">--</span>°</div></div><div style="text-align:center"><div class="mut">El</div><div style="font-size:22px;font-variant-numeric:tabular-nums"><span id="trkEl">--</span>°</div></div></div>
+<div class="mut" id="trkInfo"></div></div>
+<div class="c"><div id="st" style="color:var(--acc)">—</div><div class="mut" id="aprs"></div><div class="mut" id="hdgInfo"></div><div class="mut" id="attInfo"></div></div>
 </div>
+<div class="b6">
+<button data-m="ccw"><b>◀</b>CCW</button><button class="stop" onclick="cmd({c:'stop'})"><b>■</b>STOP</button><button data-m="cw"><b>▶</b>CW</button>
+<button data-m="down" class="elb"><b>▼</b>DOWN</button><button onclick="cmd({c:'park'})"><b>◉</b>PARK</button><button data-m="up" class="elb"><b>▲</b>UP</button></div>
+</div>
+<div class="c" style="margin-top:12px"><div class="row"><input id="gaz" type="number" step="0.1" placeholder="AZ" style="width:90px"><input id="gel" type="number" step="0.1" placeholder="EL" style="width:90px" class="elb"><button onclick="go()">Ir</button><button onclick="cmd({c:'clear'})">Borrar fallo</button></div>
+<div class="row"><span class="mut">Seguir</span><button onclick="cmd({c:'track',t:'sun'})">☀ Sol</button><button onclick="cmd({c:'track',t:'moon'})">☾ Luna</button><button data-plat="pi" onclick="satPick()">🛰 SAT</button><button data-plat="pi" onclick="h1Toggle()">📡 H1</button><button onclick="cmd({c:'track',t:'off'})">Dejar de seguir</button></div>
+<div id="h1p" style="display:none;border-top:1px solid var(--bd);padding-top:8px;margin-top:8px">
+<div class="row"><label class="mut">Fuente <select id="h1pre" onchange="h1Pre()"><option value="">— elige o escribe —</option><option value="g0,0">Centro galáctico (l0 b0)</option><option value="g90,0">Cygnus, plano galáctico (l90 b0)</option><option value="g140,0">Perseo, plano (l140 b0)</option><option value="g180,0">Anticentro (l180 b0)</option><option value="r350.85,58.815">Casiopea A</option><option value="r299.868,40.734">Cygnus A</option></select></label></div>
+<div class="row"><label class="mut">RA ° <input id="h1ra" type="number" step="0.01" style="width:90px"></label><label class="mut">Dec ° <input id="h1dec" type="number" step="0.01" style="width:90px"></label><label class="mut">gal l ° <input id="h1l" type="number" step="0.1" style="width:80px"></label><label class="mut">gal b ° <input id="h1b" type="number" step="0.1" style="width:80px"></label></div>
+<div class="row"><button onclick="h1Track()">Seguir (sidéreo)</button><button onclick="drRun(true)">Barrido por deriva</button><button onclick="drRun(false)">Parar</button><span class="mut" id="drOut"></span></div>
+<p class="mut">Línea de hidrógeno (1420 MHz, solo recepción): sigue un punto fijo del cielo (RA/Dec J2000 o galácticas l/b) con el giro sidéreo. El barrido por deriva recorre declinaciones en el meridiano (ajustes <code>drift</code>) y lo registra en un CSV.</p></div>
+<p class="mut">Mantén pulsado CCW / CW / UP / DOWN para mover a mano.</p></div>
+</section>
 
-<div class="c" id="catc" style="display:none"><h3>CAT · emisora <span class="mut" id="crig"></span></h3>
-<div class="row"><span class="big" id="cf">---.---.---</span><span class="mut">MHz</span><span id="cm"></span><span id="cp"></span><span id="cl"></span></div>
+<section class="pg" id="pg-cat"><h2>Radio (CAT) <span class="mut" id="crig"></span></h2>
+<div class="c"><div class="row"><span class="big" id="cf">---.---.---</span><span class="mut">MHz</span><span id="cm"></span><span id="cp"></span><span id="cl"></span></div>
 <div class="sm"><div class="smc"><div class="smb"><div class="smg" id="smA" style="flex:9"></div><div class="smt"></div><div class="smg p" id="smB" style="flex:6"></div></div>
 <div class="sml"><div style="flex:9;display:flex"><span style="flex:2">1</span><span style="flex:2">3</span><span style="flex:2">5</span><span style="flex:2">7</span><span style="flex:1;color:#FF9A2E">9</span></div><div style="width:8px"></div><div class="r" style="flex:6;display:flex"><span style="flex:1">+20</span><span style="flex:1">+40</span><span style="flex:1">+60</span></div></div></div>
 <span class="smv" id="csm">S—</span></div>
 <div class="row mut"><span id="ctx"></span><span id="ctn"></span><span id="ctr"></span></div>
-<div class="row"><input id="cfi" type="number" step="0.000001" placeholder="MHz"><button onclick="catF()">Sintonizar</button></div>
-<div class="row"><input id="ctone" type="number" step="0.1" min="0" max="254.1" placeholder="CTCSS Hz (0 = no)"><button onclick="cmd({c:'catset',tone:+$('ctone').value||0})">Tono</button></div>
-<div class="row"><button onclick="catT(-1)">−</button><select id="cst"><option value="10">10 Hz</option><option value="100">100 Hz</option><option value="1000" selected>1 kHz</option><option value="5000">5 kHz</option><option value="12500">12,5 kHz</option><option value="25000">25 kHz</option><option value="100000">100 kHz</option></select><button onclick="catT(1)">+</button></div>
+<div class="row"><input id="cfi" type="number" step="0.000001" placeholder="MHz" style="width:140px"><button onclick="catF()">Sintonizar</button><button onclick="catT(-1)">−</button><select id="cst"><option value="10">10 Hz</option><option value="100">100 Hz</option><option value="1000" selected>1 kHz</option><option value="5000">5 kHz</option><option value="12500">12,5 kHz</option><option value="25000">25 kHz</option><option value="100000">100 kHz</option></select><button onclick="catT(1)">+</button></div>
 <div class="row" id="cmodes"></div>
-<div class="row"><button id="cvfo" onclick="cmd({c:'catset',vfo:'swap'})">A / B</button><button id="csplit" onclick="cmd({c:'catset',split:!(cat&&cat.sp)})">Split</button><button id="ctrk" onclick="catTrk()">Seguir satélite</button><button id="cptt" class="stop">PTT</button></div>
-<div class="row" id="cbands"></div>
-<div class="row" id="cbwr" style="display:none"><span class="mut">Filtro</span><select id="cbw" onchange="cmd({c:'catset',bw:+this.value})"></select></div>
-<h3 style="margin-top:10px">Memorias</h3>
-<div id="cmem" class="mut">—</div>
-<div class="row"><input id="cmn" maxlength="16" placeholder="Nombre"><button onclick="memOp({op:'save',n:$('cmn').value})">Guardar lo actual</button></div>
-<h3 style="margin-top:10px">Antena</h3>
-<div class="row"><canvas id="swc" width="260" height="260" style="max-width:260px;background:#0d1219;border-radius:10px"></canvas>
-<div style="flex:1;min-width:180px"><div class="mut" id="swst">Barrido: el S-meter en cada punto del giro</div>
-<div class="row"><input id="swf" type="number" value="0" style="width:64px" title="desde °"><input id="swt" type="number" value="355" style="width:64px" title="hasta °"><input id="sws" type="number" value="5" style="width:52px" title="paso °"></div>
-<div class="row"><button onclick="swRun(1)">Barrido</button><button onclick="cmd({c:'peak',on:true,span:10,step:2})">Auto-pico ±10°</button><button class="stop" onclick="swRun(0)">Parar</button></div>
+<div class="row"><button id="cvfo" onclick="cmd({c:'catset',vfo:'swap'})">A / B</button><button id="ctrk" onclick="catTrk()">Seguir satélite</button><button id="cptt" class="stop">PTT</button></div></div>
+<div class="c"><h3>Bandas</h3><div class="row" id="cbands"></div><p class="mut">Cada banda recuerda su última frecuencia y modo.</p></div>
+<p class="mut">El PTT solo emite mientras se mantiene pulsado y si está permitido (<code>cat.ptt</code>). El Doppler lo da la app o el tracker (<code>cattrack</code>); GPredict puede usar rigctld.</p>
+</section>
+
+<section class="pg" id="pg-mem"><h2>Memorias</h2>
+<div class="c"><div id="cmem" class="mut">—</div>
+<div class="row"><input id="cmn" maxlength="16" placeholder="Nombre"><button onclick="memOp({op:'save',n:$('cmn').value})">Guardar lo actual</button></div></div>
+<div class="c"><h3>Split, tono y filtro</h3>
+<div class="row"><button id="csplit" onclick="cmd({c:'catset',split:!(cat&&cat.sp)})">Split</button><input id="ctone" type="number" step="0.1" min="0" max="254.1" placeholder="CTCSS Hz (0 = no)" style="width:150px"><button onclick="cmd({c:'catset',tone:+$('ctone').value||0})">Tono</button>
+<span id="cbwr" style="display:none"><span class="mut">Filtro </span><select id="cbw" onchange="cmd({c:'catset',bw:+this.value})"></select></span></div></div>
+</section>
+
+<section class="pg" id="pg-ant"><h2>Antena</h2>
+<div class="c" data-need="cat"><div class="row" style="align-items:flex-start"><canvas id="swc" width="260" height="260" style="max-width:260px;background:#0d1219;border-radius:10px"></canvas>
+<div style="flex:1;min-width:200px"><div class="mut" id="swst">Barrido: el S-meter en cada punto del giro</div>
+<div class="row"><label class="mut">Desde ° <input id="swf" type="number" value="0" style="width:64px"></label><label class="mut">Hasta ° <input id="swt" type="number" value="355" style="width:64px"></label><label class="mut">Paso ° <input id="sws" type="number" value="5" style="width:52px"></label></div>
+<div class="row"><button onclick="swRun(1)">Barrido 360°</button><button onclick="cmd({c:'peak',on:true,span:10,step:2})">Auto-pico ±10°</button><button class="stop" onclick="swRun(0)">Parar</button></div>
 <div class="row"><button id="swgo" onclick="swGo()" disabled>Apuntar al máximo</button><a id="swcsv" class="mut" href="/sd" style="display:none">CSV en la microSD</a></div>
-<div class="mut" id="ibpst"></div>
-<div class="row"><button onclick="cmd({c:'track',t:'ibp'})">IBP corto</button><button onclick="cmd({c:'track',t:'ibp',lp:true})">IBP largo</button><button onclick="cmd({c:'track',t:'off'})">IBP parar</button></div></div></div>
-<p class="mut">El PTT solo emite mientras se mantiene pulsado y si está permitido en la configuración (<code>cat.ptt</code>). El seguimiento con Doppler lo alimenta la app o el tracker (<code>cattrack</code>); GPredict puede usar directamente rigctld. Cada banda recuerda su última frecuencia y modo. El barrido gira la antena y lee el S-meter en cada punto (diagrama polar; con microSD, CSV); el auto-pico afina ±10° alrededor de donde apunta. IBP: con la emisora en 14.100, 18.110, 21.150, 24.930 o 28.200, el rotor apunta a la baliza del NCDXF que está emitiendo.</p></div>
-
-
-</main>
-<div id="advOvl" onclick="if(event.target===this)advClose()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;align-items:flex-start;justify-content:center;padding:20px 12px;overflow:auto"><div style="width:100%;max-width:820px"><div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button onclick="advClose()" style="padding:6px 12px">× Cerrar</button></div>
-<div class="c adv" style="display:none" id="catAntena"><h3>Antena</h3>
-<div class="row"><select id="selAnt" style="min-width:220px" onchange="antApply(this.value)"></select></div>
-<p class="mut">Perfil mecánico de la antena (ejes, reducciones, topes): FB250+ o cualquier otro archivo. Solo con motores paso a paso en la Raspberry. Cambiar reinicia el equipo.</p>
-<div class="row mut" id="hatInfo" style="display:none;border-top:1px solid var(--bd);padding-top:8px"></div>
-<div style="border-top:1px solid var(--bd);margin:10px 0 6px"></div><b class="mut">Calibrar ganancia (dos puntos)</b>
+<h3 style="margin-top:14px">Balizas IBP</h3><div class="mut" id="ibpst"></div>
+<div class="row"><button onclick="cmd({c:'track',t:'ibp'})">IBP corto</button><button onclick="cmd({c:'track',t:'ibp',lp:true})">IBP largo</button><button onclick="cmd({c:'track',t:'off'})">Parar</button></div></div></div>
+<p class="mut">El barrido gira la antena y lee el S-meter en cada punto; el auto-pico afina ±10° alrededor de donde apunta. IBP: con la emisora en 14.100, 18.110, 21.150, 24.930 o 28.200, el rotor apunta a la baliza del NCDXF que está emitiendo.</p></div>
+<div data-plat="pi">
+<div class="c"><h3>Perfil de antena</h3><div class="row"><select id="selAnt" style="min-width:220px" onchange="antApply(this.value)"></select></div>
+<p class="mut">Perfil mecánico (ejes, reducciones, topes): FB250+ u otro archivo. Solo con motores paso a paso. Cambiar reinicia el equipo.</p><div class="mut" id="hatInfo" style="display:none;margin-top:8px"></div></div>
+<div class="c"><h3>Calibrar ganancia (dos puntos)</h3>
 <div class="row"><select id="calAx"><option value="az">Acimut</option><option value="el">Elevación</option><option value="x">Inclinación</option></select><button onclick="calMark()">Marcar punto A</button><input id="calDeg" type="number" step="0.1" placeholder="grados A→B" style="width:120px"><button onclick="calGain(false)">Calcular</button></div>
-<div class="row mut" id="calOut"></div>
-<p class="mut">Lleva el eje a una referencia y pulsa «Marcar punto A». Muévelo a mano (flechas) a otra referencia conocida, escribe los grados reales que ha girado y pulsa «Calcular»: propone la reducción <code>gear</code> real. «Aplicar» la guarda en el perfil y reinicia.</p>
-<div style="border-top:1px solid var(--bd);margin:10px 0 6px"></div><b class="mut">Calibrar con Inmarsat</b>
-<div class="row"><label class="mut">Longitud sat. <input id="inmLon" type="number" step="0.1" style="width:90px"></label><button onclick="inmPoint(false)">Apuntar</button><button onclick="inmPoint(true)">Fijar aquí</button></div>
-<div class="row mut" id="inmOut"></div>
-<p class="mut">Apunta al satélite Inmarsat geoestacionario con la posición del GPS. Afina a mano hasta el máximo de señal de su baliza y pulsa «Fijar aquí»: el cero de acimut y elevación se corrige a los grados calculados. Longitud del satélite en grados (E +, O −); 25 = I-4 F2 (EMEA). Necesita posición GPS.</p>
-<div style="border-top:1px solid var(--bd);margin:10px 0 6px"></div><div class="row"><button onclick="sgRead()">Leer StallGuard (TMC2209)</button><span class="mut" id="sgOut" style="margin-left:8px"></span></div>
-<p class="mut">Lectura de StallGuard de los ejes con driver TMC2209, para afinar el umbral <code>sgthrs</code> del homing sensorless (busca el final de carrera por el bloqueo del motor, sin interruptor). Ver RASPBERRY_HATS.md.</p>
-<div style="border-top:1px solid var(--bd);margin:10px 0 6px"></div><b class="mut">Modelo de apuntado</b>
-<div class="row"><select id="ptRef"><option value="sun">Sol</option><option value="moon">Luna</option><option value="inmarsat">Inmarsat</option></select><button onclick="ptAdd()">Añadir referencia</button><button onclick="ptFit()">Ajustar</button></div>
-<div class="row"><label class="mut"><input type="checkbox" id="ptOn" onchange="ptEnable(this.checked)" style="width:auto"> Aplicar el modelo</label><button onclick="ptClear()">Borrar referencias</button><button onclick="pkRun(true)">Auto-pico (SDR)</button><button onclick="pkRun(false)">Parar</button></div>
-<div class="row mut" id="ptOut"></div>
-<p class="mut">Apunta a una referencia conocida (Sol, Luna, Inmarsat), afina a mano hasta centrarla y pulsa «Añadir referencia»; repite con 3 o más y pulsa «Ajustar» para corregir el desalineado mecánico del montaje. Con una sonda de potencia del SDR configurada (<code>peak</code>), «Auto-pico» afina solo barriendo una rejilla.</p></div>
-
-<div class="c adv" style="display:none" id="catRotor"><h3>Rotor</h3>
-<div id="rotPi" style="display:none">
-<label class="mut" style="display:block;margin:6px 0">Rotor / antena (Hamlib)<select id="selHl" style="display:block;width:260px;margin-top:4px" onchange="hlSel(this.value)">
-<option value="1">Dummy (pruebas)</option><option value="seatel">Antena Sea Tel (rotctld local 4543)</option><option value="2">rotctld en red (NET rotctl)</option>
-<option value="601">Yaesu GS-232A</option><option value="603">Yaesu GS-232B</option><option value="602">Yaesu / Kenpro GS-232</option>
-<option value="202">EasyComm II</option><option value="204">EasyComm III</option><option value="201">EasyComm I</option>
-<option value="901">SPID Rot2Prog</option><option value="902">SPID Rot1Prog</option><option value="405">Green Heron RT-21</option>
-<option value="403">Hy-Gain DCU-1</option><option value="401">Idiom Press Rotor-EZ</option><option value="">Otro (número)…</option></select></label>
-<div class="row"><label class="mut">Modelo nº <input id="hlModel" type="number" style="width:90px"></label><label class="mut">Puerto <input id="hlDev" style="width:140px"></label><label class="mut">Baudios <input id="hlSpeed" type="number" style="width:80px"></label></div></div>
-<div id="rotEsp" style="display:none">
-<label class="mut" style="display:block;margin:6px 0">Control<select id="selDrv" style="display:block;width:260px;margin-top:4px" onchange="rotDrv()">
-<option value="0">Control directo (relés / puente H)</option><option value="1">Pasarela serie a un controlador</option><option value="2">rotctld de otra caja (red)</option></select></label>
-<div id="rotProto" class="row"><label class="mut">Controlador <select id="selProto" style="width:180px"><option value="0">Yaesu GS-232A</option><option value="1">Yaesu GS-232B</option><option value="2">EasyComm II</option><option value="3">SPID Rot2Prog</option><option value="4">Bus RS485 propio</option></select></label></div>
-<div id="rotRemote" class="row"><label class="mut">IP <input id="rmHost" style="width:140px"></label><label class="mut">Puerto <input id="rmPort" type="number" style="width:80px"></label></div></div>
-<div class="row"><button onclick="rotorSave()">Guardar y reiniciar</button></div>
-<p class="mut">El rotor o controlador que mueve la antena. En la Raspberry, cualquier modelo de Hamlib (lista completa con <code>rotctl -l</code>; elige uno o teclea el número). <b>Antena Sea Tel</b>: elige esa opción (usa el servicio <code>seatel_rotctld</code> local en el puerto 4543; instálalo con <code>install.sh --seatel</code>). En las placas ESP32: control directo, pasarela serie a un controlador (GS-232, EasyComm, SPID) o el rotctld de otra caja por la red.</p></div>
-
-<div class="c adv" style="display:none" id="catEstacion"><h3>Estación</h3>
-<div class="row"><label class="mut">Indicativo <input id="stCall" maxlength="9" style="width:120px;text-transform:uppercase"></label></div>
-<div class="row"><label class="mut">Latitud <input id="stLat" type="number" step="0.00001"></label><label class="mut">Longitud <input id="stLon" type="number" step="0.00001"></label></div>
-<div class="row"><button onclick="estSave()">Guardar y reiniciar</button></div>
-<p class="mut">Indicativo APRS y coordenadas fijas de la estación (para sol / luna / satélites y la baliza) cuando no hay GPS. Con GPS propio, manda el GPS. El Bluetooth, la WiFi y los puertos de red están en <b>Conectividad</b>.</p></div>
-<div class="c adv" style="display:none" id="catConn"><h3>Conectividad</h3>
-<div id="cnWifiFw" style="display:none">
-<div class="row"><label class="mut">WiFi modo <select id="cnMode"><option value="0">Punto de acceso</option><option value="1">Cliente</option><option value="2">Cliente + AP de reserva</option></select></label></div>
-<div class="row"><label class="mut">SSID <input id="cnSsid" maxlength="32"></label><label class="mut">Contraseña <input id="cnPass" type="password" placeholder="(sin cambios)"></label></div>
-<div class="row"><label class="mut">Contraseña del AP <input id="cnApPass" type="password" placeholder="(sin cambios)"></label><label class="mut">NTP <input id="cnNtp" maxlength="48"></label></div>
+<div class="row mut" id="calOut"></div><p class="mut">Marca A en una referencia, mueve a mano a otra conocida, escribe los grados girados y «Calcular»: propone la reducción <code>gear</code> real; «Aplicar» la guarda y reinicia.</p></div>
+<div class="c"><h3>Calibrar con Inmarsat</h3><div class="row"><label class="mut">Longitud sat. <input id="inmLon" type="number" step="0.1" style="width:90px"></label><button onclick="inmPoint(false)">Apuntar</button><button onclick="inmPoint(true)">Fijar aquí</button></div>
+<div class="row mut" id="inmOut"></div><p class="mut">Apunta al geoestacionario con la posición del GPS; afina al máximo de su baliza y «Fijar aquí» corrige el cero. 25 = I-4 F2 (EMEA).</p></div>
+<div class="c"><h3>Modelo de apuntado</h3><div class="row"><select id="ptRef"><option value="sun">Sol</option><option value="moon">Luna</option><option value="inmarsat">Inmarsat</option></select><button onclick="ptAdd()">Añadir referencia</button><button onclick="ptFit()">Ajustar</button><button onclick="ptClear()">Borrar referencias</button></div>
+<div class="row"><label class="mut ck f"><input type="checkbox" id="ptOn" onchange="ptEnable(this.checked)"> Aplicar el modelo</label><button onclick="pkRun(true)">Auto-pico (SDR)</button><button onclick="pkRun(false)">Parar</button></div>
+<div class="row mut" id="ptOut"></div><p class="mut">Centra a mano 3 o más referencias conocidas y «Ajustar» corrige el desalineado del montaje. Con una sonda del SDR (<code>peak</code>), «Auto-pico» afina solo.</p></div>
+<div class="c"><h3>StallGuard (TMC2209)</h3><div class="row"><button onclick="sgRead()">Leer</button><span class="mut" id="sgOut"></span></div><p class="mut">Para afinar el umbral <code>sgthrs</code> del homing sensorless.</p></div>
 </div>
-<p id="cnWifiPi" class="mut" style="display:none">La WiFi la gestiona el sistema operativo de la Raspberry Pi (<code>raspi-config</code> / NetworkManager). La hora va por NTPsec (<code>ntp.roa.es</code>).</p>
-<div class="row"><b>Bluetooth</b></div>
-<div id="cnBtPi" style="display:none">
-<div class="row"><label class="mut"><input type="checkbox" id="cnBle"> BLE para la app</label><label class="mut"><input type="checkbox" id="cnSpp"> SPP GS-232 (tracker)</label></div>
-<p class="mut">Apaga el BLE si en este equipo el Bluetooth lo usa otro programa (p. ej. Meshtastic): la app se conecta entonces por WiFi (TCP 4534) con la IP o el nombre <code>.local</code>.</p>
-</div>
-<div id="cnBtFw" style="display:none">
-<div class="row"><label class="mut">Bluetooth <select id="cnBtMode"><option value="0">Apagado</option><option value="1">BLE (app)</option><option value="2">BLE + SPP (GS-232)</option></select></label></div>
-</div>
-<div class="row"><b>Red</b></div>
-<div class="row"><label class="mut"><input type="checkbox" id="cnRot"> rotctld (Hamlib)</label><label class="mut">Puerto <input id="cnRotPort" type="number" style="width:90px"></label></div>
-<div class="row"><label class="mut">JSON (app) puerto <input id="cnApiPort" type="number" style="width:90px"></label><label class="mut" id="cnWebRow">WebUI puerto <input id="cnWebPort" type="number" style="width:90px"></label></div>
-<div class="row"><button onclick="connSave()">Guardar y reiniciar</button></div>
-<p class="mut">rotctld (Hamlib NET rotctl, modelo 2), el protocolo JSON de la app por TCP y la WebUI. Cambiar el puerto de la WebUI te obliga a volver a entrar por el nuevo.</p></div>
+</section>
 
-<div class="c adv" style="display:none" id="catGps"><h3>GPS</h3>
-<div id="gpsPi" style="display:none">
-<div class="row"><label class="mut"><input type="checkbox" id="gpOn" style="width:auto"> GPS propio (gpsd)</label></div>
-<div class="row"><label class="mut">Host <input id="gpHost" style="width:130px"></label><label class="mut">Puerto <input id="gpPort" type="number"></label></div>
-<div class="row"><label class="mut"><input type="checkbox" id="gpHold" style="width:auto"> Congelar posición parado (evita el baile del fix)</label></div>
-<div class="row"><label class="mut">Arranque m/s <input id="gpHS" type="number" step="0.01" style="width:70px"></label><label class="mut">Parada m/s <input id="gpHP" type="number" step="0.01" style="width:70px"></label><label class="mut">Salto m <input id="gpHM" type="number" step="1" style="width:60px"></label></div>
-<div class="row"><label class="mut">Static hold en el receptor u-blox <select id="gpUbx" style="width:170px"><option value="">no tocar</option><option value="m8">u-blox 8 (Uputronics)</option><option value="m10">u-blox M10 (MAX-M10S)</option><option value="x20">u-blox ZED-X20P</option></select></label></div>
-<div class="row"><label class="mut">Veloc. cm/s <input id="gpSC" type="number" style="width:70px"></label><label class="mut">Dist. m <input id="gpSD" type="number" style="width:60px"></label></div>
-<p class="mut">Cliente gpsd (Uputronics GPS/RTC HAT). Host 127.0.0.1 para el gpsd local; su posición manda sobre la fija de Estación. Con <i>Congelar posición parado</i> el baile del fix (unos metros) no mueve el apuntado; al moverse de verdad (coche / barco) sigue el fix en vivo. El <i>static hold</i> hace lo mismo dentro del receptor M10.</p></div>
-<div id="gpsEsp" style="display:none">
-<div class="row"><label class="mut"><input type="checkbox" id="gpEOn" style="width:auto"> Receptor u-blox en un conector (NMEA por UART)</label></div>
-<div class="row"><label class="mut">UART <select id="gpEUart" style="width:70px"><option value="1">1</option><option value="2">2</option></select></label><label class="mut">RX GPIO <input id="gpERx" type="number" style="width:70px"></label><label class="mut">TX GPIO <input id="gpETx" type="number" style="width:70px"></label><label class="mut">Baudios <input id="gpEBaud" type="number" style="width:80px"></label></div>
-<div class="row"><label class="mut"><input type="checkbox" id="gpEHold" style="width:auto"> Congelar posición parado (evita el baile del fix)</label></div>
-<div class="row"><label class="mut">Arranque m/s <input id="gpEHS" type="number" step="0.01" style="width:70px"></label><label class="mut">Parada m/s <input id="gpEHP" type="number" step="0.01" style="width:70px"></label><label class="mut">Salto m <input id="gpEHM" type="number" step="1" style="width:60px"></label></div>
-<div class="row"><label class="mut">Static hold en el receptor u-blox <select id="gpEUbx" style="width:170px"><option value="">no tocar</option><option value="m8">u-blox 8 (Uputronics)</option><option value="m10">u-blox M10 (MAX-M10S)</option><option value="x20">u-blox ZED-X20P</option></select></label></div>
-<div class="row"><label class="mut">Veloc. cm/s <input id="gpESC" type="number" style="width:70px"></label><label class="mut">Dist. m <input id="gpESD" type="number" style="width:60px"></label></div>
-<p class="mut">Módulo u-blox conectado al UART de un conector de la placa (TX solo hace falta para mandarle el <i>static hold</i>). El UART debe estar libre de la pasarela serie y del CAT. Su posición manda sobre la fija de Estación; <i>Congelar posición parado</i> y el <i>static hold</i> funcionan igual que con el GPS en red.</p></div>
-<div class="row"><button onclick="gpsSave()">Guardar y reiniciar</button></div>
-<div style="border-top:1px solid var(--bd);margin:10px 0"></div>
-<label class="mut" style="display:block;margin:6px 0">Formato de coordenadas<select id="selCoord" style="display:block;width:220px;margin-top:4px"><option value="dec">Decimal</option><option value="dms">GMS</option><option value="ddm">GM (náutico)</option></select></label>
-<label class="mut" style="display:block;margin:6px 0">Unidades<select id="selUnits" style="display:block;width:220px;margin-top:4px"><option value="metric">Métrico</option><option value="imperial">Imperial</option><option value="nautical">Náutico</option></select></label>
-<p class="mut">Cómo se muestran las coordenadas (tarjeta GPS) y las unidades (altura y distancias). Se guardan en el navegador.</p></div>
+<section class="pg" id="pg-set"><h2>Ajustes</h2>
+<div class="c" id="lcdc" style="display:none"><h3>Pantalla <span class="mut">· se aplica al momento</span></h3><div class="fs">
+<label class="f">Brillo <span class="row" style="margin:0"><input id="lcB" type="range" min="10" max="100" step="10" style="flex:1"><span id="lcBv" style="min-width:42px;color:var(--fg)"></span></span></label>
+<label class="f">Atenuar sin tocar <select id="lcD"><option value="0">Nunca</option><option value="60">1 min</option><option value="300">5 min</option><option value="900">15 min</option></select></label>
+<label class="f">Tema <select id="lcM"><option value="0">Automático (día / noche)</option><option value="1">Claro</option><option value="2">Oscuro</option></select></label></div></div>
+<div class="c"><h3>Bluetooth <span class="mut">· al reiniciar</span></h3><div class="fs">
+<label class="f" data-plat="esp">Bluetooth <select data-k="bt.mode" data-t="i" id="btSel"><option value="0">Apagado</option><option value="1">BLE (app)</option><option value="2">SPP (tracker con GS-232)</option></select></label>
+<label class="f ck" data-plat="pi"><input type="checkbox" data-k="bt.ble"> BLE para la app</label>
+<label class="f ck" data-plat="pi"><input type="checkbox" data-k="bt.spp"> SPP GS-232 (tracker)</label></div>
+<p class="mut">Apaga el BLE si el Bluetooth lo usa otro programa (Meshtastic…): la app entra entonces por WiFi (TCP 4534).</p></div>
+<div class="c"><h3>Reiniciar</h3><div class="row"><button class="stop" onclick="if(confirm('¿Reiniciar el equipo?')){cmd({c:'reboot'});modal('Reiniciando…');waitBack()}">Reiniciar el equipo</button></div></div>
+</section>
 
-<div class="c adv" style="display:none" id="calCard"><h3>Calibración (control directo)</h3>
-<div class="row mut">Lectura en bruto: AZ <b id="raz">-</b> · EL <b id="rel">-</b> <span id="ru"></span></div>
-<div class="row"><select id="cax"><option value="az">Acimut</option><option value="el">Elevación</option></select>
-<input id="cdeg" type="number" step="0.1" placeholder="grados"></div>
+<section class="pg" id="pg-sta"><h2>Estación</h2>
+<div class="c"><div class="fs">
+<label class="f">Nombre <input data-k="name" maxlength="24"></label>
+<label class="f">Indicativo <input data-k="aprs.call" data-t="u" maxlength="9" style="text-transform:uppercase"></label>
+<label class="f">Latitud <input data-k="aprs.lat" type="number" step="0.00001"></label>
+<label class="f">Longitud <input data-k="aprs.lon" type="number" step="0.00001"></label>
+<label class="f">PIN (app y WebUI) <input data-k="pin" type="password" data-t="pw" placeholder="(sin cambios)" autocomplete="new-password"></label>
+<label class="f">Comentario de la baliza <input data-k="aprs.comment" maxlength="40"></label>
+<label class="f" data-plat="esp">LED de estado (GPIO, -1 = no) <input data-k="led" type="number"></label></div>
+<p class="mut">Indicativo APRS y coordenadas fijas (para sol, luna, satélites y la baliza) cuando no hay GPS; con GPS manda el GPS. El PIN protege la app y la WebUI.</p></div>
+</section>
+
+<section class="pg" id="pg-con"><h2>Conectividad</h2>
+<div class="c"><h3>Estado</h3><div class="kv" id="netKv"></div></div>
+<div class="c" data-plat="esp"><h3>WiFi</h3><div class="fs">
+<label class="f">Modo <select data-k="wifi.mode" data-t="i"><option value="2">Punto de acceso</option><option value="1">Cliente (con AP de rescate)</option><option value="0">Apagada</option></select></label>
+<label class="f">SSID <input data-k="wifi.ssid" maxlength="32"></label>
+<label class="f">Contraseña <input data-k="wifi.pass" type="password" data-t="pw" placeholder="(sin cambios)" autocomplete="new-password"></label>
+<label class="f">Contraseña del AP <input data-k="wifi.apPass" type="password" data-t="pw" placeholder="(sin cambios)" autocomplete="new-password"></label>
+<label class="f">Servidor NTP <input data-k="wifi.ntp" maxlength="48"></label></div>
+<div class="row"><button onclick="scan()">Buscar redes</button><span class="mut" id="scanSt"></span></div><div id="scanL"></div>
+<p class="mut">En <b>Cliente</b> la caja entra en la red de casa y se la encuentra como <b id="hostL">aprs-rotor.local</b> (o por la IP que le dé el router); todo se maneja desde aquí. Si no encuentra la red en 30 s abre su punto de acceso de rescate y sigue buscándola: cuando vuelve, entra y apaga el punto de acceso.</p></div>
+<div class="c" data-plat="pi"><h3>WiFi</h3><p class="mut" style="margin:0">La WiFi la gestiona el sistema de la Raspberry Pi (<code>raspi-config</code> / NetworkManager). La hora va por NTPsec (<code>ntp.roa.es</code>).</p></div>
+<div class="c"><h3>Red</h3><div class="fs">
+<label class="f ck"><input type="checkbox" data-k="net.rotctld"> rotctld (Hamlib)</label>
+<label class="f">Puerto rotctld <input data-k="net.rotctldPort" type="number"></label>
+<label class="f">Puerto JSON (app) <input data-k="net.apiPort" type="number"></label>
+<label class="f">Puerto WebUI <input data-k="net.webPort" type="number"></label>
+<label class="f">Usuario WebUI <input data-k="net.webUser"></label>
+<label class="f">Contraseña WebUI <input data-k="net.webPass" type="password" data-t="pw" placeholder="(sin cambios; vacía = el PIN)" autocomplete="new-password"></label></div>
+<p class="mut">rotctld (Hamlib NET rotctl, modelo 2) y el protocolo JSON de la app por TCP. Bluetooth: en Ajustes.</p></div>
+<div class="c"><h3>Puertos serie del ordenador</h3><div class="fs">
+<label class="f" data-plat="esp">USB <select data-k="usb.proto" data-t="i"><option value="0">GS-232A</option><option value="1">GS-232B</option><option value="2">EasyComm II</option><option value="3">Rot2Prog</option><option value="4">rotctld (texto)</option><option value="5">Registro (log)</option></select></label>
+<label class="f">Bluetooth SPP <select data-k="bt.sppProto" data-t="i"><option value="0">GS-232A</option><option value="1">GS-232B</option><option value="2">EasyComm II</option><option value="3">Rot2Prog</option><option value="4">rotctld (texto)</option></select></label></div>
+<p class="mut">Protocolo que habla la caja por el USB y por el Bluetooth clásico (SPP) hacia un programa o el tracker.</p></div>
+</section>
+
+<section class="pg" id="pg-rot"><h2>Rotor</h2>
+<div class="c" data-plat="pi"><div class="fs">
+<label class="f">Rotor / antena (Hamlib) <select id="selHl" onchange="hlSel(this.value)"><option value="">Otro (número)…</option><option value="1">Dummy (pruebas)</option><option value="seatel">Antena Sea Tel (rotctld local 4543)</option><option value="2">rotctld en red (NET rotctl)</option>
+<option value="601">Yaesu GS-232A</option><option value="603">Yaesu GS-232B</option><option value="602">Yaesu / Kenpro GS-232</option><option value="202">EasyComm II</option><option value="204">EasyComm III</option><option value="201">EasyComm I</option>
+<option value="901">SPID Rot2Prog</option><option value="902">SPID Rot1Prog</option><option value="405">Green Heron RT-21</option><option value="403">Hy-Gain DCU-1</option><option value="401">Idiom Press Rotor-EZ</option></select></label>
+<label class="f">Modelo nº <input data-k="hamlib.model" type="number" id="hlModel"></label>
+<label class="f">Puerto <input data-k="hamlib.device" id="hlDev"></label>
+<label class="f">Baudios <input data-k="hamlib.speed" type="number" id="hlSpeed"></label></div>
+<p class="mut">Cualquier modelo de Hamlib (<code>rotctl -l</code>). Antena Sea Tel: servicio <code>seatel_rotctld</code> local (<code>install.sh --seatel</code>). Con motores paso a paso (<code>driver</code> stepper) esto no se usa.</p></div>
+<div class="c" data-plat="esp"><div class="fs">
+<label class="f">Control <select data-k="driver" data-t="i" id="selDrv" onchange="rotVis()"><option value="0">Control directo (relés / puente H)</option><option value="1">Pasarela serie a un controlador</option><option value="2">rotctld de otra caja (red)</option></select></label>
+<label class="f" id="rotProto">Controlador <select data-k="serial.proto" data-t="i"><option value="0">Yaesu GS-232A</option><option value="1">Yaesu GS-232B</option><option value="2">EasyComm II</option><option value="3">SPID Rot2Prog</option><option value="4">Bus RS485 propio</option></select></label>
+<label class="f" id="rotBaud">Baudios <input data-k="serial.baud" type="number"></label>
+<span id="rotSer" style="display:contents">
+<label class="f">RX GPIO <input data-k="serial.rx" type="number"></label><label class="f">TX GPIO <input data-k="serial.tx" type="number"></label>
+<label class="f">Consulta cada ms <input data-k="serial.pollMs" type="number"></label>
+<label class="f ck"><input type="checkbox" data-k="serial.hasEl"> Con elevación</label>
+<label class="f">AZ mín ° <input data-k="serial.minAz" type="number"></label><label class="f">AZ máx ° <input data-k="serial.maxAz" type="number"></label><label class="f">EL máx ° <input data-k="serial.maxEl" type="number"></label>
+<label class="f ck"><input type="checkbox" data-k="serial.rs485"> RS485 (una trama cada vez)</label><label class="f">DE / RE GPIO (-1 = automático) <input data-k="serial.de" type="number"></label>
+<label class="f">Bus: dirección placa <input data-k="serial.busId" type="number"></label><label class="f">Bus: AZ <input data-k="serial.azId" type="number"></label><label class="f">Bus: EL <input data-k="serial.elId" type="number"></label></span>
+<label class="f" id="rotHost">IP de la otra caja <input data-k="remote.host"></label>
+<label class="f" id="rotPort">Puerto <input data-k="remote.port" type="number"></label></div>
+<p class="mut">Control directo con relés y potenciómetro (pines en <b>Control directo</b>), pasarela serie a un controlador comercial (GS-232, EasyComm, SPID; por RS485 en la LCD-7 / 7B) o el rotctld de otra caja por la red (p. ej. la Raspberry Pi con el HAT).</p></div>
+<div class="c"><h3>Aparcar y seguir el cielo</h3><div class="fs">
+<label class="f">Aparcar AZ ° <input data-k="direct.parkAz" type="number" step="0.1"></label><label class="f">Aparcar EL ° <input data-k="direct.parkEl" type="number" step="0.1"></label>
+<label class="f">Aparcar AZ ° <input data-k="park.az" type="number" step="0.1"></label><label class="f">Aparcar EL ° <input data-k="park.el" type="number" step="0.1"></label>
+<label class="f ck"><input type="checkbox" data-k="direct.reportMech"> Informar el acimut mecánico (&gt; 360)</label>
+<label class="f">Sol / Luna: reapuntar cada ° <input data-k="sky.step" type="number" step="0.01"></label>
+<label class="f">Elevación mínima ° <input data-k="sky.minEl" type="number" step="0.5"></label>
+<label class="f ck"><input type="checkbox" data-k="sky.refraction"> Con la refracción</label></div></div>
+</section>
+
+<section class="pg" id="pg-cal"><h2>Calibración</h2>
+<div class="c"><div class="row mut">Lectura en bruto: AZ <b id="raz">-</b> · EL <b id="rel">-</b> <span id="ru"></span></div>
+<div class="row"><select id="cax"><option value="az">Acimut</option><option value="el">Elevación</option></select><input id="cdeg" type="number" step="0.1" placeholder="grados" style="width:100px"></div>
 <div class="row"><button onclick="cal('a')">Punto A aquí</button><button onclick="cal('b')">Punto B aquí</button><button onclick="here()">Corregir desfase</button></div>
-<p class="mut">Lleva el rotor a un tope (p. ej. 0°) y pulsa «Punto A»; luego al otro (p. ej. 450°) y «Punto B». «Corregir desfase» hace que la posición actual valga los grados escritos.</p></div>
+<p class="mut">Lleva el rotor a un tope (p. ej. 0°) y «Punto A»; luego al otro (p. ej. 450°) y «Punto B». «Corregir desfase» hace que la posición actual valga los grados escritos. Se guarda al momento.</p></div>
+</section>
 
-<div class="c adv" style="grid-column:1/-1;display:none" id="cfgCard"><h3>Configuración</h3>
-<div class="row"><button onclick="loadCfg()">Leer</button><button onclick="saveCfg()">Guardar y reiniciar</button><a href="/update"><button>Actualizar firmware</button></a></div>
+<section class="pg" id="pg-gps"><h2>GPS</h2>
+<div class="c" data-plat="pi"><div class="fs">
+<label class="f ck"><input type="checkbox" data-k="gps.on"> GPS propio (gpsd)</label>
+<label class="f">Host <input data-k="gps.host"></label><label class="f">Puerto <input data-k="gps.port" type="number"></label>
+<label class="f ck"><input type="checkbox" data-k="gps.hold"> Congelar posición parado</label>
+<label class="f">Arranque m/s <input data-k="gps.holdStart" type="number" step="0.01"></label><label class="f">Parada m/s <input data-k="gps.holdStop" type="number" step="0.01"></label><label class="f">Salto m <input data-k="gps.holdM" type="number"></label>
+<label class="f">Static hold u-blox <select data-k="gps.ublox"><option value="">no tocar</option><option value="m8">u-blox 8 (Uputronics)</option><option value="m10">u-blox M10 (MAX-M10S)</option><option value="x20">u-blox ZED-X20P</option></select></label>
+<label class="f">Velocidad cm/s <input data-k="gps.staticHoldCms" type="number"></label><label class="f">Distancia m <input data-k="gps.staticHoldDistM" type="number"></label></div>
+<p class="mut">Cliente gpsd (Uputronics GPS/RTC HAT; host 127.0.0.1). Su posición manda sobre la de Estación. «Congelar posición parado» evita que el baile del fix mueva el apuntado.</p></div>
+<div class="c" data-plat="esp"><div class="fs">
+<label class="f ck"><input type="checkbox" data-k="gps.on"> Receptor u-blox en un conector</label>
+<label class="f">UART <select data-k="gps.uart" data-t="i"><option value="1">1</option><option value="2">2</option></select></label>
+<label class="f">RX GPIO <input data-k="gps.rx" type="number"></label><label class="f">TX GPIO <input data-k="gps.tx" type="number"></label><label class="f">Baudios <input data-k="gps.baud" type="number"></label>
+<label class="f">Static hold u-blox <select data-k="gps.ublox"><option value="">no tocar</option><option value="m8">u-blox 8</option><option value="m10">u-blox M10</option><option value="x20">u-blox ZED-X20P</option></select></label>
+<label class="f">Velocidad cm/s <input data-k="gps.holdCms" type="number"></label><label class="f">Distancia m <input data-k="gps.holdM" type="number"></label>
+<label class="f ck"><input type="checkbox" data-k="lan.hold"> Congelar posición parado</label>
+<label class="f">Arranque m/s <input data-k="lan.holdStart" type="number" step="0.01"></label><label class="f">Parada m/s <input data-k="lan.holdStop" type="number" step="0.01"></label><label class="f">Salto m <input data-k="lan.holdM" type="number"></label></div>
+<p class="mut">Módulo u-blox en el UART de un conector (TX solo para mandarle el static hold); el UART debe estar libre de la pasarela y del CAT. Su posición manda sobre la de Estación.</p></div>
+<div class="c"><h3>Vista <span class="mut">· en este navegador</span></h3><div class="fs">
+<label class="f">Coordenadas <select id="selCoord"><option value="dec">Decimal</option><option value="dms">GMS</option><option value="ddm">GM (náutico)</option></select></label>
+<label class="f">Unidades <select id="selUnits"><option value="metric">Métrico</option><option value="imperial">Imperial</option><option value="nautical">Náutico</option></select></label></div></div>
+</section>
+
+
+<section class="pg" id="pg-dir"><h2>Control directo</h2>
+<div class="c"><h3>Salidas y sensores</h3><div class="fs">
+<label class="f">Salidas <select data-k="direct.outMode" data-t="i"><option value="0">Relés (nivel)</option><option value="1">Puente H (IN1 / IN2 con PWM)</option></select></label>
+<label class="f ck"><input type="checkbox" data-k="direct.activeHigh"> Activo en alto</label>
+<label class="f">Freno GPIO (-1 = no) <input data-k="direct.brakePin" type="number"></label><label class="f">PWM Hz <input data-k="direct.pwmFreq" type="number"></label>
+<label class="f ck"><input type="checkbox" data-k="direct.elEnabled"> Eje de elevación</label>
+<label class="f">I2C SDA <input data-k="direct.i2cSda" type="number"></label><label class="f">I2C SCL <input data-k="direct.i2cScl" type="number"></label>
+<label class="f">ADS1115 dirección <input data-k="direct.adsAddr" type="number"></label>
+<label class="f">ADS1115 ganancia <select data-k="direct.adsGain" data-t="i"><option value="0">±6,144 V</option><option value="1">±4,096 V</option><option value="2">±2,048 V</option></select></label>
+<label class="f">Placa de relés PCF8574 (dirección) <input data-k="direct.pcfAddr" type="number"></label></div>
+<p class="mut">Pines: GPIO de la placa; 100-115 = expansor (C5), 120-127 = placa de relés PCF8574. Direcciones I2C en decimal (0x48 = 72, 0x20 = 32).</p></div>
+<div class="c" id="axAz"></div><div class="c" id="axEl"></div>
+</section>
+
+<section class="pg" id="pg-rig"><h2>Emisora (CAT)</h2>
+<div class="c" data-plat="esp"><div class="fs">
+<label class="f">Emisora <select data-k="cat.proto" data-t="i"><option value="0">Sin CAT</option><option value="1">Icom CI-V</option><option value="2">Yaesu (texto: FT-991, FT-710…)</option><option value="3">Yaesu 5 bytes (FT-817/857/897)</option><option value="4">Kenwood / Elecraft</option><option value="5">SDRconnect (SDRplay, red)</option><option value="6">rigctld (SDR++, gqrx, Hamlib; red)</option></select></label>
+<label class="f">Nombre <input data-k="cat.model" placeholder="IC-9700"></label>
+<label class="f">Baudios <input data-k="cat.baud" type="number"></label><label class="f">RX GPIO <input data-k="cat.rx" type="number"></label><label class="f">TX GPIO <input data-k="cat.tx" type="number"></label>
+<label class="f">Dirección CI-V (decimal; A2 = 162) <input data-k="cat.civ" type="number"></label>
+<label class="f">Equipo en red <input data-k="cat.host"></label><label class="f">Puerto (0 = el de siempre) <input data-k="cat.port" type="number"></label>
+<label class="f">Consulta cada ms <input data-k="cat.pollMs" type="number"></label></div></div>
+<div class="c" data-plat="pi"><div class="fs">
+<label class="f">Tipo <select data-k="cat.type"><option value="none">Sin CAT</option><option value="hamlib">Hamlib (rigctld local)</option><option value="rigctl">rigctld de la red (SDR++, gqrx)</option><option value="sdrconnect">SDRconnect (SDRplay)</option></select></label>
+<label class="f">Nombre <input data-k="cat.name"></label><label class="f">Modelo Hamlib (rigctl -l) <input data-k="cat.model" type="number"></label>
+<label class="f">Puerto <input data-k="cat.device"></label><label class="f">Baudios <input data-k="cat.speed" type="number"></label><label class="f">CI-V <input data-k="cat.civ"></label>
+<label class="f">Equipo en red <input data-k="cat.host"></label><label class="f">Puerto en red <input data-k="cat.port" type="number"></label><label class="f">Consulta cada ms <input data-k="cat.pollMs" type="number"></label></div></div>
+<div class="c"><h3>PTT, Doppler y rigctld</h3><div class="fs">
+<label class="f ck"><input type="checkbox" data-k="cat.ptt"> Permitir PTT (manteniendo pulsado)</label><label class="f">Límite de emisión s <input data-k="cat.pttMaxS" type="number"></label>
+<label class="f">Doppler: resintonizar cada Hz <input data-k="cat.trackStep" type="number"></label>
+<label class="f ck"><input type="checkbox" data-k="cat.rigctld"> Servidor rigctld</label><label class="f">Puerto rigctld <input data-k="cat.rigctldPort" type="number"></label>
+<label class="f ck"><input type="checkbox" data-k="cat.server"> Servidor rigctld</label><label class="f">Puerto rigctld <input data-k="cat.serverPort" type="number"></label></div>
+<p class="mut">La emisora se maneja en <b>Radio (CAT)</b>, <b>Memorias</b> y <b>Antena</b>. Ver docs/CAT.md.</p></div>
+</section>
+
+<section class="pg" id="pg-aprsp"><h2>APRS / LoRa</h2>
+<div class="c"><h3>Mando por APRS</h3><div class="fs">
+<label class="f ck" data-plat="pi"><input type="checkbox" data-k="aprs.enabled"> APRS por un TNC KISS</label><label class="f" data-plat="pi">KISS <input data-k="aprs.kiss"></label>
+<label class="f">Destino (tocall) <input data-k="aprs.tocall"></label><label class="f">Ruta <input data-k="aprs.path"></label>
+<label class="f">Indicativos permitidos <input data-k="aprs.allow" placeholder="vacío = el indicativo base"></label>
+<label class="f">Secreto TOTP (base32) <input data-k="aprs.totp" type="password" data-t="pw" placeholder="(sin cambios)" autocomplete="new-password"></label>
+<label class="f ck"><input type="checkbox" data-k="aprs.reply"> Contestar con la posición</label><label class="f">Baliza de estado cada min (0 = no) <input data-k="aprs.beaconMin" type="number"></label></div>
+<p class="mut">Mensajes «P az el» de los indicativos permitidos, con código TOTP opcional (docs/APRS_CONTROL.md). Indicativo y posición: en Estación.</p></div>
+<div class="c" data-plat="esp"><h3>Radio LoRa</h3><div class="fs">
+<label class="f">Chip <select data-k="lora.chip" data-t="i"><option value="0">Ninguno</option><option value="1">SX1262</option><option value="2">SX1268</option><option value="3">SX1276</option><option value="4">SX1278</option></select></label>
+<label class="f">Frecuencia MHz <input data-k="lora.freq" type="number" step="0.001"></label><label class="f">Ancho kHz <input data-k="lora.bw" type="number" step="0.1"></label>
+<label class="f">SF <input data-k="lora.sf" type="number"></label><label class="f">CR <input data-k="lora.cr" type="number"></label><label class="f">Potencia dBm <input data-k="lora.power" type="number"></label><label class="f">TCXO V <input data-k="lora.tcxo" type="number" step="0.1"></label>
+<label class="f">SCK <input data-k="lora.sck" type="number"></label><label class="f">MISO <input data-k="lora.miso" type="number"></label><label class="f">MOSI <input data-k="lora.mosi" type="number"></label><label class="f">CS <input data-k="lora.cs" type="number"></label>
+<label class="f">RST <input data-k="lora.rst" type="number"></label><label class="f">IRQ / DIO1 <input data-k="lora.irq" type="number"></label><label class="f">BUSY <input data-k="lora.busy" type="number"></label></div>
+<p class="mut">Módulo LoRa externo (433.775 MHz, SF12, CR5 = APRS LoRa europeo).</p></div>
+</section>
+
+<section class="pg" id="pg-lan"><h2>Red local</h2>
+<div class="c"><div class="fs">
+<label class="f">Servidor <select data-k="lan.kind" data-t="i"><option value="0">Ninguno</option><option value="1">NMEA 0183 (TCP)</option><option value="2">gpsd</option><option value="3">Signal K</option></select></label>
+<label class="f">Equipo (vacío = el que da la WiFi) <input data-k="lan.host"></label><label class="f">Puerto <input data-k="lan.port" type="number"></label>
+<label class="f">NMEA por UDP, puerto (0 = no) <input data-k="lan.udp" type="number"></label>
+<label class="f">Clave de OpenWeatherMap <input data-k="lan.owmKey" type="password" data-t="pw" placeholder="(sin cambios)" autocomplete="new-password"></label>
+<label class="f ck"><input type="checkbox" data-k="lan.wind"> Usar su viento</label><label class="f ck"><input type="checkbox" data-k="lan.pos"> Usar su posición</label>
+<label class="f ck"><input type="checkbox" data-k="lan.heading"> Acimut verdadero con el rumbo (barco / coche)</label><label class="f">Reapuntar cada ° de rumbo <input data-k="lan.headStep" type="number" step="0.5"></label>
+<label class="f ck"><input type="checkbox" data-k="lan.magAuto"> Declinación del WMM</label><label class="f">Declinación fija ° (E +) <input data-k="lan.magVar" type="number" step="0.1"></label></div>
+<p class="mut">Datos del barco o de la estación por la WiFi (NMEA 0183, gpsd, Signal K): viento para la protección, posición y rumbo. Ver el manual, apartado 19.</p></div>
+</section>
+
+<section class="pg" id="pg-wind"><h2>Viento</h2>
+<div class="c"><div class="fs">
+<label class="f ck"><input type="checkbox" data-k="wind.on"> Aparcar con viento fuerte</label>
+<label class="f">Aparcar con racha m/s <input data-k="wind.park" type="number" step="0.5"></label><label class="f">Volver por debajo de m/s <input data-k="wind.resume" type="number" step="0.5"></label>
+<label class="f">…y tras min <input data-k="wind.hold" type="number"></label>
+<label class="f">Anemómetro GPIO (-1 = no) <input data-k="wind.anemoPin" type="number"></label><label class="f">km/h por Hz <input data-k="wind.kmhPerHz" type="number" step="0.01"></label>
+<label class="f ck"><input type="checkbox" data-k="wind.pullup"> Resistencia interna</label></div>
+<p class="mut">Sin anemómetro, el viento llega de la app, de la red local u OpenWeatherMap. Anemómetro de cazoletas: ampolla reed a masa (Misol / Fine Offset 2,4 km/h por Hz; Davis 6410 3,62).</p></div>
+</section>
+
+<section class="pg" id="pg-sens"><h2>Sensores</h2>
+<div class="c" data-plat="esp" data-need="imuHw"><h3>IMU de la placa</h3><div class="fs">
+<label class="f">Uso <select data-k="imu.use" data-t="i"><option value="0">Solo ver</option><option value="1">Actitud de la base</option></select></label>
+<label class="f">Eje a lo largo del brazo <select data-k="imu.axis" data-t="i"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label>
+<label class="f">Sentido <select data-k="imu.sign" data-t="i"><option value="1">Normal</option><option value="-1">Invertido</option></select></label></div>
+<p class="mut">QMI8658 de la C5 y la AMOLED: inclinómetro (elevación con <code>direct.el.sensor</code> 3) o actitud de la base.</p></div>
+<div class="c" data-plat="esp" data-need="canHw"><h3>Bus CAN (NMEA 2000)</h3><div class="fs">
+<label class="f ck"><input type="checkbox" data-k="can.on"> Escuchar el CAN</label>
+<label class="f">Velocidad <select data-k="can.kbps" data-t="i"><option value="125">125 kbps</option><option value="250">250 kbps (NMEA 2000)</option><option value="500">500 kbps</option><option value="1000">1000 kbps</option></select></label></div>
+<p class="mut">LCD-7 / 7B: rumbo, viento, posición y hora del bus a la red local. Con el CAN encendido, el USB nativo deja de ir.</p></div>
+<div class="c"><h3>Compensación de actitud</h3><div class="fs">
+<label class="f ck"><input type="checkbox" data-k="att.on"> Compensar escora / cabeceo / giro</label><label class="f">Reapuntar cada ° <input data-k="att.step" type="number" step="0.1"></label><label class="f">Dato viejo tras s <input data-k="att.staleS" type="number" step="0.5"></label>
+<label class="f">Signo escora <select data-k="att.rollSign" data-t="i"><option value="1">+</option><option value="-1">−</option></select></label><label class="f">Signo cabeceo <select data-k="att.pitchSign" data-t="i"><option value="1">+</option><option value="-1">−</option></select></label><label class="f">Signo giro <select data-k="att.yawSign" data-t="i"><option value="1">+</option><option value="-1">−</option></select></label>
+<label class="f">Cero escora ° <input data-k="att.rollZero" type="number" step="0.1"></label><label class="f">Cero cabeceo ° <input data-k="att.pitchZero" type="number" step="0.1"></label><label class="f">Cero giro ° <input data-k="att.yawZero" type="number" step="0.1"></label></div>
+<div class="row"><button onclick="cmd({c:'att',zero:true})">Tara (cero aquí)</button></div><p class="mut">Ver docs/ATTITUDE.md.</p></div>
+</section>
+
+<section class="pg" id="pg-sd"><h2>microSD</h2>
+<div class="c"><div class="fs">
+<label class="f ck"><input type="checkbox" data-k="log.sd"> Registro de movimientos</label>
+<label class="f">Una línea cada s <input data-k="log.everyS" type="number"></label><label class="f">Guardar días (0 = todo) <input data-k="log.keepDays" type="number"></label>
+<label class="f">CS de relleno GPIO <input data-k="log.cs" type="number"></label></div>
+<p class="mut" id="sdInfo"></p><p class="mut"><a href="/sd" target="_blank">Ficheros de la microSD</a> (registro diario y barridos).</p></div>
+</section>
+
+<section class="pg" id="pg-adv"><h2>Avanzado</h2>
+<div class="c"><div class="row"><button onclick="loadCfg()">Leer</button><button onclick="saveCfg()">Guardar y reiniciar</button><a id="fwUpd" href="/update" style="display:none"><button type="button">Actualizar firmware</button></a><button id="updRow" style="display:none" onclick="doUpdate()">Actualizar software</button><span class="mut" id="updMsg"></span></div>
 <textarea id="cfg" spellcheck="false"></textarea>
-<p class="mut">Referencia de campos en docs/CONFIG.md del repositorio. Las contraseñas aparecen; no compartas esta página.</p>
-<div class="row mut" id="info"></div><div class="row mut" id="sdrow" style="display:none"></div></div>
-<div class="c adv" style="grid-column:1/-1;display:none" id="about"><h3>Acerca de</h3>
+<p class="mut">La configuración entera (referencia en docs/CONFIG.md). Las contraseñas aparecen: no compartas esta página.</p></div>
+</section>
+
+<section class="pg" id="pg-info"><h2>Información</h2><div class="c"><div class="kv" id="infoKv"></div></div></section>
+
+<section class="pg" id="pg-about"><h2>Acerca de</h2><div class="c">
 <p class="mut" id="buildInfo"></p>
-<p id="updRow" style="display:none"><button onclick="doUpdate()">Actualizar software</button> <span class="mut" id="updMsg" style="margin-left:8px"></span></p>
 <p>APRS LoRa+ Rotor &middot; &copy; 2026 Manuel - EA7JRS</p>
-<p><b>APRS LoRa+</b> &mdash; EA7JRS: <a href="https://ea7jrs.github.io/APRS-LoRa-Plus/" target="_blank" rel="noopener">ea7jrs.github.io/APRS-LoRa-Plus</a> (instalador y proyecto: tracker, app Android, rotor, gateway y display).</p>
+<p><b>APRS LoRa+</b>: <a href="https://ea7jrs.github.io/APRS-LoRa-Plus/" target="_blank" rel="noopener">ea7jrs.github.io/APRS-LoRa-Plus</a> (instalador y proyecto: tracker, app Android, rotor, gateway y display).</p>
 <p><a class="btn-donate" href="https://paypal.me/ea7jrs" target="_blank" rel="noopener" title="paypal.me/ea7jrs"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z"/></svg>Donate · PayPal.me</a></p>
-<p class="mut">Compatible con Hamlib (rotctld, rigctld), Yaesu GS-232A/B, SPID Rot2Prog y EasyComm II; CAT: Icom CI-V, Yaesu, Kenwood / Elecraft, SDRconnect (SDRplay) y rigctl. Librerías: NimBLE-Arduino, RadioLib, ArduinoJson; en la Raspberry Pi, rotctld de Hamlib. Licencia GPL-3.0-or-later.</p></div>
-</div></div>
+<p class="mut">Compatible con Hamlib (rotctld, rigctld), Yaesu GS-232A/B, SPID Rot2Prog y EasyComm II; CAT: Icom CI-V, Yaesu, Kenwood / Elecraft, SDRconnect (SDRplay) y rigctl. Librerías: NimBLE-Arduino, RadioLib, ArduinoJson; en la Raspberry Pi, rotctld de Hamlib. Licencia GPL-3.0-or-later.</p></div></section>
+</main></div>
+
 <div id="satModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;align-items:center;justify-content:center;padding:16px">
 <div style="background:var(--card);border:1px solid var(--bd);border-radius:12px;max-width:430px;width:100%;max-height:82vh;display:flex;flex-direction:column">
 <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--bd)"><b>Elegir satélite</b><button onclick="satClose()" style="padding:4px 10px">×</button></div>
 <div style="padding:10px 16px 6px"><input id="satSearch" placeholder="Buscar…" oninput="satRender()" style="width:100%"></div>
 <div style="padding:0 16px 8px"><div id="satChips" style="display:flex;gap:6px;flex-wrap:wrap"></div></div>
 <div id="satList" style="overflow:auto;padding:0 8px 6px"></div>
-<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--bd)"><span id="satMeta" class="mut" style="font-size:12px"></span><button onclick="satUpdate()" style="padding:6px 10px">Actualizar TLE</button></div>
-</div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--bd)"><span id="satMeta" class="mut" style="font-size:12px"></span><button onclick="satUpdate()" style="padding:6px 10px">Actualizar TLE</button></div></div></div>
+<div id="modal"><div><p id="modalT" style="margin:0 0 12px"></p><button id="modalB" onclick="$('modal').style.display='none'" style="display:none">Cerrar</button></div></div>
+<div id="toast"></div>
 <script>
-const $=id=>document.getElementById(id);let pos={},lim={maxAz:360};
-// Preferencias de vista (guardadas en el navegador, como el aspecto): formato de coordenadas y unidades.
+const $=id=>document.getElementById(id);let pos={},lim={minAz:0,maxAz:360},INFO=null,CFG=null,PI=false,DIRTY={};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function api(lines){const r=await fetch('/api',{method:'POST',body:lines.map(o=>JSON.stringify(o)).join('\n')+'\n'});if(!r.ok)throw r.status;return r.json()}
+async function cmd(o){try{const r=await api([o]);const e=r.find(x=>x.e=='err');if(e)toast(e.c+': '+e.m);return r}catch(e){toast('Sin conexión')}}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3000)}
+function modal(t,close){$('modalT').textContent=t;$('modalB').style.display=close?'':'none';$('modal').style.display='flex'}
+function sEsc(s){return (s+'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+// ---- Vista: formato de coordenadas y unidades (en el navegador)
 function gP(k,d){try{var v=localStorage.getItem(k);if(v)return v}catch(e){}return d}
-function coordPref(){return gP('rotor-coord','dec')}
-function unitPref(){return gP('rotor-units','metric')}
+const coordPref=()=>gP('rotor-coord','dec'),unitPref=()=>gP('rotor-units','metric');
 function z2(n){n=''+n;return n.length<2?'0'+n:n}
 function dms(v,P,N,dw){var h=v<0?N:P;v=Math.abs(v);var d=Math.floor(v),m=(v-d)*60,s=(m-Math.floor(m))*60;m=Math.floor(m);s=Math.round(s*100)/100;if(s>=60){s-=60;m++}if(m==60){m=0;d++}d=''+d;while(d.length<dw)d='0'+d;var ss=s.toFixed(2);if(s<10)ss='0'+ss;return d+'°'+z2(m)+"'"+ss+'"'+h}
-function ddm(v,P,N,dw){var h=v<0?N:P;v=Math.abs(v);var d=Math.floor(v),m=(v-d)*60;d=''+d;while(d.length<dw)d='0'+d;return d+'°'+(m<10?'0':'')+m.toFixed(4)+"'"+h}
-function fmtLL(la,lo){var f=coordPref();if(f=='dms')return dms(la,'N','S',2)+' '+dms(lo,'E','W',3);if(f=='ddm')return ddm(la,'N','S',2)+' '+ddm(lo,'E','W',3);return la.toFixed(6)+', '+lo.toFixed(6)}
+function ddm(v,P,N,dw){var h=v<0?N:P;v=Math.abs(v);var d=Math.floor(v),m=(v-d)*60;d=''+d;while(d.length<dw)d='0'+d;return d+'°'+(m<10?'0':'')+m.toFixed(3)+"'"+h}
+function fmtLL(la,lo){var f=coordPref();if(f=='dms')return dms(la,'N','S',2)+'<br>'+dms(lo,'E','W',3);if(f=='ddm')return ddm(la,'N','S',2)+'<br>'+ddm(lo,'E','W',3);return la.toFixed(6)+', '+lo.toFixed(6)}
 function fmtAlt(m){return unitPref()=='metric'?Math.round(m)+' m':Math.round(m*3.28084)+' ft'}
 function fmtDist(km){var u=unitPref();if(u=='imperial')return (km*0.621371).toFixed(km<16?2:1)+' mi';if(u=='nautical')return (km*0.539957).toFixed(km<16?2:1)+' NM';return km<1?Math.round(km*1000)+' m':km.toFixed(km<16?2:1)+' km'}
-// Locator Maidenhead de 8 caracteres (subcuadrícula extendida), calculado de lat/lon.
-function loc8(la,lo){lo+=180;la+=90;var A=65,a=97,s='';s+=String.fromCharCode(A+Math.floor(lo/20));s+=String.fromCharCode(A+Math.floor(la/10));s+=''+Math.floor((lo%20)/2);s+=''+Math.floor(la%10);s+=String.fromCharCode(a+Math.floor((lo%2)*12));s+=String.fromCharCode(a+Math.floor((la%1)*24));s+=''+Math.floor((lo%2)*12%1*10);s+=''+Math.floor((la%1)*24%1*10);return s}
-async function api(lines){const r=await fetch('/api',{method:'POST',body:lines.map(o=>JSON.stringify(o)).join('\n')+'\n'});if(!r.ok)throw r.status;return r.json()}
-async function cmd(o){try{const r=await api([o]);const e=r.find(x=>x.e=='err');if(e)alert(e.c+': '+e.m)}catch(e){}}
-// La columna derecha (GPS + Objetivo) se apila y se oculta si no hay ninguno, para alinearse con Posición y Mando.
-function rcSync(){var g=$('gpsc'),t=$('trkc'),r=$('rightcol');if(r)r.style.display=((g&&g.style.display!=='none')||(t&&t.style.display!=='none'))?'flex':'none'}
-// Ventana de ajustes por categorias (GPS, Antena, Estacion, Vista, Configuracion, Calibracion, Acerca de).
-// El panel principal se queda con las 4 tarjetas; cada categoria se abre aqui.
-function advOpen(id){document.querySelectorAll('#advOvl .adv').forEach(function(x){x.style.display=x.id===id?'':'none'});$('advOvl').style.display='flex';
-if(id==='cfgCard')loadCfg();else if(id==='catAntena')antLoad();else if(id==='catEstacion')estLoad();else if(id==='catConn')connLoad();else if(id==='catGps')gpsLoad();else if(id==='catRotor')rotorLoad()}
-function advClose(){$('advOvl').style.display='none'}
-document.addEventListener('keydown',function(e){if(e.key==='Escape'){advClose();satClose()}});
-async function cfgGet(){const r=await api([{c:'cfgget'}]);return JSON.parse(r.map(x=>x.d).join(''))}
-async function cfgPut(o){const t=JSON.stringify(o),n=Math.ceil(t.length/180),L=[];for(let i=0;i<n;i++)L.push({c:'cfgset',i,n,d:t.substr(i*180,180)});const r=await api(L);const e=r.find(x=>x.e=='err');alert(e?('Error: '+e.m):'Guardado. Reiniciando…')}
-async function antLoad(){try{const r=await api([{c:'antennas'}]);const L=(r[0]&&r[0].list)||[];const s=$('selAnt');s.innerHTML=L.length?L.map(function(a){return '<option value="'+sEsc(a.name)+'">'+sEsc(a.title||a.name)+'</option>'}).join(''):'<option value="">(sin antenas / no es paso a paso)</option>'}catch(e){}try{const c=await cfgGet();if(c.inmarsat&&c.inmarsat.lon!=null&&$('inmLon').value==='')$('inmLon').value=c.inmarsat.lon}catch(e){}ptInfo()}
-function antApply(v){if(v&&confirm('¿Cargar la antena «'+v+'» y reiniciar el equipo?'))cmd({c:'antenna',name:v})}
-// Ayuda de configuracion del Waveshare Stepper Motor HAT (DIP de microstepping, alimentacion y corriente); solo con motores paso a paso.
-// Modelo de apuntado: anadir referencias (Sol/Luna/Inmarsat), ajustar, activar; y auto-pico con el SDR.
-async function ptAdd(){var r=await api([{c:'pointadd',target:$('ptRef').value}]);var o=r[0]||{};$('ptOut').textContent=(o.e!='err')?('referencias: '+o.n):('Error: '+({'no position':'sin posición GPS'}[o.m]||o.m||'?'));ptInfo()}
-async function ptFit(){var r=await api([{c:'pointfit'}]);var o=r[0]||{};$('ptOut').textContent=(o.e!='err')?('ajustado · '+o.n+' ref · RMS '+o.rms+'°'):('Error: '+({'no points':'no hay referencias'}[o.m]||o.m||'?'));ptInfo()}
-function ptClear(){cmd({c:'pointclear'});setTimeout(ptInfo,200)}
-function ptEnable(on){cmd({c:'pointset',on:on})}
-async function ptInfo(){try{var r=await api([{c:'pointinfo'}]);var o=r[0]||{};$('ptOn').checked=!!o.on}catch(e){}}
-async function pkRun(on){var r=await api([{c:'peak',on:on}]);var o=r[0]||{};$('ptOut').textContent=(o.e=='err')?('Error: '+({'no probe (configura peak.host)':'configura la sonda del SDR (peak.host)'}[o.m]||o.m)):(on?'auto-pico en marcha…':'parado')}
-// StallGuard del TMC2209: lee SG_RESULT de los ejes para afinar el umbral de homing sensorless.
-async function sgRead(){var r=await api([{c:'sg'}]);var o=r[0]||{};var ks=Object.keys(o).filter(function(k){return k!='e'&&k!='c'});$('sgOut').textContent=ks.length?ks.map(function(k){return k.toUpperCase()+': '+o[k]}).join(' · '):'sin TMC2209';}
-// Radioastronomia H1: seguir un punto fijo del cielo (RA/Dec J2000 o coordenadas galacticas l/b) con el giro sidereo.
-function h1Toggle(){var p=$('h1p');p.style.display=(p.style.display==='none'||!p.style.display)?'':'none'}
-function h1Pre(){var v=$('h1pre').value;if(!v)return;var k=v.charAt(0),xy=v.slice(1).split(',');if(k=='g'){$('h1l').value=xy[0];$('h1b').value=xy[1];$('h1ra').value='';$('h1dec').value=''}else{$('h1ra').value=xy[0];$('h1dec').value=xy[1];$('h1l').value='';$('h1b').value=''}}
-function h1Track(){var o={c:'track',t:'radec'},ra=parseFloat($('h1ra').value),dec=parseFloat($('h1dec').value),l=parseFloat($('h1l').value),b=parseFloat($('h1b').value);if(!isNaN(l)&&!isNaN(b)){o.l=l;o.b=b;o.name='l'+l+' b'+b}else if(!isNaN(ra)&&!isNaN(dec)){o.ra=ra;o.dec=dec;o.name='RA'+ra.toFixed(1)}else return alert('Escribe RA/Dec o coordenadas galácticas l/b');cmd(o);poll()}
-async function drRun(on){var r=await api([{c:'drift',on:on}]);var o=r[0]||{};$('drOut').textContent=(o.e=='err')?('Error: '+({'no position':'sin posición GPS','nothing above horizon':'nada sobre el horizonte'}[o.m]||o.m)):(on?'barrido en marcha…':'parado')}
-// Calibracion con Inmarsat: apunta al satelite geoestacionario (GPS) y, tras afinar al maximo de la baliza, fija el cero.
-async function inmPoint(fix){var o2={c:'inmarsat',fix:!!fix};var lon=parseFloat($('inmLon').value);if(!isNaN(lon))o2.lon=lon;var r=await api([o2]);var o=r[0]||{};if(o.az!=null&&o.e!='err'){$('inmOut').innerHTML='AZ '+o.az+'° · EL '+o.el+'° · '+o.km+' km'+(fix?' · <span class="okc">cero fijado</span>':' · apuntando');}else{var M={'no position':'sin posición GPS','below horizon':'el satélite está bajo el horizonte','only direct drive':'solo con motores paso a paso'};$('inmOut').textContent='Error: '+(M[o.m]||o.m||'?')+(o.az!=null?' (AZ '+o.az+'° EL '+o.el+'°)':'');}}
-// Calibracion de ganancia de los motores paso a paso: marca el punto A, se mueve a mano al B y calcula la reduccion real.
-async function calMark(){var r=await api([{c:'calstep',axis:$('calAx').value,mark:true}]);var o=r[0]||{};$('calOut').textContent=(o.e=='ok')?'Punto A marcado. Mueve el eje a mano y escribe los grados girados.':('Error: '+(o.m||'?'))}
-async function calGain(apply){var deg=parseFloat($('calDeg').value);if(isNaN(deg)||!deg)return alert('grados A→B');var r=await api([{c:'calstep',axis:$('calAx').value,deg:deg,apply:!!apply}]);var o=r[0]||{};if(o.e=='ok'){$('calOut').innerHTML='gear real ≈ <b>'+o.gear+'</b> ('+o.spd+' pasos/°, '+o.steps+' pasos)'+(apply?' · aplicado, reiniciando…':' <button onclick="calGain(true)">Aplicar</button>')}else{$('calOut').textContent='Error: '+(o.m=='mark first'?'marca antes el punto A':(o.m||'?'))}}
-function hatMicro(m){return m==1?'paso completo':'1/'+m}
-function hatRender(h){var e=$('hatInfo');if(!e)return;if(!h){e.style.display='none';return}var s='<b>Waveshare Stepper Motor HAT.</b> ';
-if(h.dips&&h.dips.software){s+='Microstepping por software (modePins): suelda las 6 resistencias 0 Ω del reverso y pon los 6 DIP a ON.';}
-else if(h.dips){var P=[];['az','el'].forEach(function(ax){var a=h.dips[ax];if(!a)return;var d=a.dip,ks=Object.keys(d).sort();var t=ks.map(function(k){return k+(d[k]?' ON':' OFF')}).join(' · ');P.push('motor '+(ax=='az'?'acimut':'elevación')+' ('+t+', '+hatMicro(a.micro)+')');});s+='DIP de microstepping: '+P.join(' — ')+'.';}
-s+='<br>Alimentación: '+sEsc(h.supply)+'.<br>Corriente: '+sEsc(h.current)+'.';
-e.innerHTML=s;e.style.display='';}
-async function estLoad(){try{const c=await cfgGet();$('stCall').value=(c.aprs&&c.aprs.call)||'';$('stLat').value=(c.aprs&&c.aprs.lat)||0;$('stLon').value=(c.aprs&&c.aprs.lon)||0}catch(e){}}
-async function estSave(){const c=await cfgGet();c.aprs=c.aprs||{};c.aprs.call=($('stCall').value||'').trim().toUpperCase();c.aprs.lat=parseFloat($('stLat').value)||0;c.aprs.lon=parseFloat($('stLon').value)||0;cfgPut(c)}
-// Conectividad: WiFi (placas), Bluetooth (BLE/SPP en la Pi; modo en las placas) y puertos de red. Pi se detecta por c.hamlib.
-async function connLoad(){try{const c=await cfgGet();const pi=!!c.hamlib,w=c.wifi||{},n=c.net||{},bt=c.bt||{};
-$('cnWifiFw').style.display=w.ssid!==undefined?'':'none';$('cnWifiPi').style.display=pi?'':'none';
-if(w.ssid!==undefined){$('cnMode').value=''+(w.mode||0);$('cnSsid').value=w.ssid||'';$('cnPass').value='';$('cnApPass').value='';$('cnNtp').value=w.ntp||''}
-$('cnBtPi').style.display=(bt.ble!==undefined)?'':'none';$('cnBtFw').style.display=(bt.mode!==undefined)?'':'none';
-if(bt.ble!==undefined){$('cnBle').checked=bt.ble!==false;$('cnSpp').checked=!!bt.spp}
-if(bt.mode!==undefined)$('cnBtMode').value=''+(bt.mode||0);
-$('cnRot').checked=n.rotctld!==false;$('cnRotPort').value=n.rotctldPort||4533;$('cnApiPort').value=n.apiPort||4534;
-$('cnWebRow').style.display=(n.webPort!==undefined)?'':'none';if(n.webPort!==undefined)$('cnWebPort').value=n.webPort}catch(e){}}
-async function connSave(){const c=await cfgGet();c.net=c.net||{};c.bt=c.bt||{};
-if(c.wifi&&c.wifi.ssid!==undefined){c.wifi.mode=parseInt($('cnMode').value)||0;c.wifi.ssid=$('cnSsid').value;if($('cnPass').value)c.wifi.pass=$('cnPass').value;if($('cnApPass').value)c.wifi.apPass=$('cnApPass').value;c.wifi.ntp=$('cnNtp').value}
-if(c.bt.ble!==undefined){c.bt.ble=$('cnBle').checked;c.bt.spp=$('cnSpp').checked}
-if(c.bt.mode!==undefined)c.bt.mode=parseInt($('cnBtMode').value)||0;
-c.net.rotctld=$('cnRot').checked;c.net.rotctldPort=parseInt($('cnRotPort').value)||4533;c.net.apiPort=parseInt($('cnApiPort').value)||4534;
-if(c.net.webPort!==undefined)c.net.webPort=parseInt($('cnWebPort').value)||c.net.webPort;cfgPut(c)}
-async function gpsLoad(){try{const c=await cfgGet(),g=c.gps||{};if(c.hamlib){$('gpsPi').style.display='';$('gpsEsp').style.display='none';$('gpOn').checked=!!g.on;$('gpHost').value=g.host||'127.0.0.1';$('gpPort').value=g.port||2947;$('gpHold').checked=g.hold!==false;$('gpHS').value=g.holdStart!=null?g.holdStart:0.97;$('gpHP').value=g.holdStop!=null?g.holdStop:0.5;$('gpHM').value=g.holdM!=null?g.holdM:15;$('gpUbx').value=g.ublox||'';$('gpSC').value=g.staticHoldCms!=null?g.staticHoldCms:20;$('gpSD').value=g.staticHoldDistM!=null?g.staticHoldDistM:2}else{$('gpsEsp').style.display='';$('gpsPi').style.display='none';var ln=c.lan||{};$('gpEOn').checked=!!g.on;$('gpEUart').value=''+(g.uart||1);$('gpERx').value=g.rx!=null?g.rx:'';$('gpETx').value=g.tx!=null?g.tx:-1;$('gpEBaud').value=g.baud||9600;$('gpEUbx').value=g.ublox||'';$('gpESC').value=g.holdCms!=null?g.holdCms:80;$('gpESD').value=g.holdM!=null?g.holdM:10;$('gpEHold').checked=ln.hold!==false;$('gpEHS').value=ln.holdStart!=null?ln.holdStart:0.97;$('gpEHP').value=ln.holdStop!=null?ln.holdStop:0.5;$('gpEHM').value=ln.holdM!=null?ln.holdM:15}}catch(e){}}
-async function gpsSave(){const c=await cfgGet();c.gps=c.gps||{};if(c.hamlib){c.gps.on=$('gpOn').checked;c.gps.host=($('gpHost').value||'127.0.0.1').trim();c.gps.port=parseInt($('gpPort').value)||2947;c.gps.hold=$('gpHold').checked;c.gps.holdStart=parseFloat($('gpHS').value)||0.97;c.gps.holdStop=parseFloat($('gpHP').value)||0.5;c.gps.holdM=parseFloat($('gpHM').value)||15;c.gps.ublox=$('gpUbx').value;c.gps.staticHoldCms=parseInt($('gpSC').value)||0;c.gps.staticHoldDistM=parseInt($('gpSD').value)||0}else{c.gps.on=$('gpEOn').checked;c.gps.uart=parseInt($('gpEUart').value)||1;c.gps.rx=($('gpERx').value===''?-1:parseInt($('gpERx').value));c.gps.tx=($('gpETx').value===''?-1:parseInt($('gpETx').value));c.gps.baud=parseInt($('gpEBaud').value)||9600;c.gps.ublox=$('gpEUbx').value;c.gps.holdCms=parseInt($('gpESC').value)||0;c.gps.holdM=parseInt($('gpESD').value)||0;c.lan=c.lan||{};c.lan.hold=$('gpEHold').checked;c.lan.holdStart=parseFloat($('gpEHS').value)||0.97;c.lan.holdStop=parseFloat($('gpEHP').value)||0.5;c.lan.holdM=parseFloat($('gpEHM').value)||15}cfgPut(c)}
-// Selector de rotor/controlador. En la Raspberry (config con grupo "hamlib"): modelo de Hamlib. En ESP32 (driver numerico): control directo, pasarela serie o rotctld en red.
-function rotDrv(){var d=$('selDrv').value;$('rotProto').style.display=d==='1'?'':'none';$('rotRemote').style.display=d==='2'?'':'none'}
-function hlSel(v){if(v=='seatel'){$('hlModel').value=2;$('hlDev').value='127.0.0.1:4543';$('hlSpeed').value=9600}else if(v){$('hlModel').value=v}}
-async function rotorLoad(){try{const c=await cfgGet();if(c.hamlib){$('rotPi').style.display='';$('rotEsp').style.display='none';var m=c.hamlib.model!=null?c.hamlib.model:1;$('hlModel').value=m;$('hlDev').value=c.hamlib.device||'/dev/ttyUSB0';$('hlSpeed').value=c.hamlib.speed||9600;var dev=($('hlDev').value||'').trim();$('selHl').value=(+m==2&&dev=='127.0.0.1:4543')?'seatel':([1,2,601,603,602,202,204,201,901,902,405,403,401].indexOf(+m)>=0?''+m:'');}else{$('rotEsp').style.display='';$('rotPi').style.display='none';$('selDrv').value=''+(c.driver!=null?c.driver:0);$('selProto').value=''+((c.serial&&c.serial.proto!=null)?c.serial.proto:1);$('rmHost').value=(c.remote&&c.remote.host)||'';$('rmPort').value=(c.remote&&c.remote.port)||4533;rotDrv();}}catch(e){}}
-async function rotorSave(){const c=await cfgGet();if(c.hamlib){c.hamlib.model=parseInt($('hlModel').value)||1;c.hamlib.device=($('hlDev').value||'/dev/ttyUSB0').trim();c.hamlib.speed=parseInt($('hlSpeed').value)||9600;}else{c.driver=parseInt($('selDrv').value)||0;c.serial=c.serial||{};c.serial.proto=parseInt($('selProto').value)||0;c.remote=c.remote||{};c.remote.host=($('rmHost').value||'').trim();c.remote.port=parseInt($('rmPort').value)||4533;}cfgPut(c)}
-// Selector de satelite: lista del API (nombre, az/el, proximo paso), buscar, elegir (track sat) y actualizar TLE.
-var SATS=[],SATF=[],SATGROUPS=[],SATGRP='',SATACT=false;
-function sEsc(s){return (s+'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-function satHM(ts){var d=new Date(ts*1000);return ('0'+d.getUTCHours()).slice(-2)+':'+('0'+d.getUTCMinutes()).slice(-2)+'Z'}
-function satPick(){SATGRP='';SATACT=false;$('satSearch').value='';$('satModal').style.display='flex';satLoad()}
-function satClose(){$('satModal').style.display='none'}
-async function satLoad(){try{var o=(await api([{c:'sats',grp:SATGRP||undefined,act:SATACT}]))[0]||{};SATS=o.list||[];if(o.groups)SATGROUPS=o.groups;satMeta(o);satChips(o);satRender()}catch(e){$('satList').innerHTML='<p class="bad" style="padding:12px">Satélites no disponibles.</p>'}}
-function satMeta(o){var m=$('satMeta');if(o.haspos===false){m.innerHTML='<span class="bad">sin posición propia (GPS o red)</span>';return}var age=o.updated?Math.round((Date.now()/1000-o.updated)/3600):null;var act=o.amsat?(' · '+(o.nactive||0)+' activos (AMSAT)'):'';m.textContent=(o.n||0)+' sat · TLE '+(o.updated?('hace '+age+' h'):'sin descargar')+act}
-function satChipHtml(txt,on,js){return '<span onclick="'+js+'" style="cursor:pointer;font-size:12px;border-radius:20px;padding:4px 11px;'+(on?'color:#fff;background:var(--acc)':'color:var(--fg);background:var(--btn)')+'">'+txt+'</span>'}
-function satChips(o){var h=satChipHtml('Todos',SATGRP===''&&!SATACT,"satCat('')");for(var i=0;i<SATGROUPS.length;i++){var g=SATGROUPS[i];h+=satChipHtml(sEsc(g[1]),SATGRP===g[0],"satCat('"+g[0]+"')")}if(o.amsat!==false)h+=satChipHtml('Activos',SATACT,'satAct()');$('satChips').innerHTML=h}
-function satCat(g){SATGRP=(SATGRP===g?'':g);satLoad()}
-function satAct(){SATACT=!SATACT;satLoad()}
-function satRender(){var q=($('satSearch').value||'').toUpperCase();SATF=SATS.filter(function(s){return s.name.toUpperCase().indexOf(q)>=0});var h='';for(var i=0;i<SATF.length;i++){var s=SATF[i];var when=s.up?'<span class="okc">ahora</span>':(s.aos?satHM(s.aos):'—');var mx=s.maxel!=null?' · máx '+s.maxel+'°':'';var dot=s.act?'<span class="okc">● </span>':'';h+='<div onclick="satSel('+i+')" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 8px;border-top:1px solid var(--bd);cursor:pointer"><span>'+dot+sEsc(s.name)+'</span><span class="mut" style="font-size:12px;white-space:nowrap">'+when+mx+'</span></div>'}$('satList').innerHTML=h||'<p class="mut" style="padding:12px">Sin satélites. Prueba otra categoría o «Actualizar TLE».</p>'}
-async function satSel(i){var s=SATF[i];if(!s)return;satClose();await cmd({c:'track',t:'sat',id:s.name});poll()}
-async function satUpdate(){$('satMeta').textContent='Actualizando TLE…';await cmd({c:'tle'});setTimeout(satLoad,5000)}
-async function doUpdate(){if(!confirm('¿Actualizar el software del rotor desde GitHub y reiniciar? La caja se reiniciará y tardará 1-2 minutos.'))return;$('updMsg').textContent='Actualizando… la caja se reiniciará; espera 1-2 min y recarga la página (Ctrl-Shift-R).';await cmd({c:'update'})}
+function loc6(la,lo){lo+=180;la+=90;var A=65,a=97;return String.fromCharCode(A+Math.floor(lo/20))+String.fromCharCode(A+Math.floor(la/10))+Math.floor((lo%20)/2)+Math.floor(la%10)+String.fromCharCode(a+Math.floor((lo%2)*12))+String.fromCharCode(a+Math.floor((la%1)*24))}
+// ---- Paginas (categorias a la izquierda, como el tracker y el menu ⚙ de la pantalla)
+function show(pg){if(!$('pg-'+pg))pg='main';document.querySelectorAll('.pg').forEach(x=>x.classList.toggle('on',x.id==='pg-'+pg));document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));try{history.replaceState(null,'','#'+pg)}catch(e){}
+if(pg=='con')netRender();if(pg=='adv')loadCfg();else if(pg=='ant'&&PI)antLoad();else if(pg=='mem')memLoad();else if(pg=='info')infoRender();if(pg=='main')setTimeout(paint,0)}
+document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show(b.dataset.pg)));
+function needs(){const c=(INFO&&INFO.caps)||{};const ok={cat:!!c.cat,cal:!!c.cal,ant:!!c.cat||PI,sd:!!c.sd,imuHw:!!c.imuHw,canHw:!!c.canHw};
+document.querySelectorAll('[data-plat],[data-need]').forEach(e=>{const p=!e.dataset.plat||(e.dataset.plat=='pi')==PI,n=!e.dataset.need||ok[e.dataset.need];e.style.display=p&&n?'':'none'});
+$('lcdc').style.display=c.lcd?'':'none';if($('fwUpd'))$('fwUpd').style.display=PI?'none':'';$('updRow').style.display=c.update?'':'none';
+const bs=$('btSel');if(bs&&!PI){[...bs.options].forEach(o=>{o.hidden=(o.value=='1'&&!c.ble)||(o.value=='2'&&!c.spp)})}}
+// ---- Ajustes: un solo Guardar (como el tracker). Los campos con data-k son claves de la configuracion; los que no
+// existen en este equipo se ocultan. Al guardar se lee la configuracion actual, se le ponen los cambios y se reinicia.
+function getK(o,p){return p.split('.').reduce((a,k)=>a==null?undefined:a[k],o)}
+function setK(o,p,v){const ks=p.split('.');let a=o;for(let i=0;i<ks.length-1;i++){if(a[ks[i]]==null||typeof a[ks[i]]!='object')a[ks[i]]={};a=a[ks[i]]}a[ks[ks.length-1]]=v}
+function readEl(el){const t=el.dataset.t;if(el.type=='checkbox')return el.checked;if(t=='i')return parseInt(el.value);if(t=='u')return el.value.trim().toUpperCase();if(el.type=='number')return el.value===''?null:+el.value;return el.value}
+async function cfgGet(){const r=await api([{c:'cfgget'}]);return JSON.parse(r.filter(x=>x.e=='cfg').map(x=>x.d).join(''))}
+function axisHtml(ax,t){const F=(k,l,a)=>'<label class="f">'+l+' <input data-k="direct.'+ax+'.'+k+'" type="number"'+(a||'')+'></label>';
+return '<h3>'+t+'</h3><div class="fs">'+F('pinA','Relé CW / UP (IN1)')+F('pinB','Relé CCW / DOWN (IN2)')+F('pinPwm','PWM velocidad (-1 = no)')+
+'<label class="f">Sensor <select data-k="direct.'+ax+'.sensor" data-t="i"><option value="0">ADC de la placa</option><option value="1">ADS1115</option><option value="2">Sin sensor (manual)</option>'+(ax=='el'?'<option value="3">IMU de la placa</option>':'')+'</select></label>'+
+F('adcPin','ADC GPIO')+F('adsCh','Canal ADS1115')+F('min','Mínimo °',' step="0.1"')+F('max','Máximo °',' step="0.1"')+F('deadband','Banda muerta °',' step="0.1"')+F('restart','Rearranque °',' step="0.1"')+F('slowZone','Zona lenta °',' step="0.1"')+
+F('minSpeed','Velocidad mín (0-1)',' step="0.01"')+F('maxSpeed','Velocidad máx (0-1)',' step="0.01"')+F('rampMs','Rampa ms')+F('reverseMs','Pausa al invertir ms')+F('stallMs','Atasco: ms')+F('stallDeg','Atasco: °',' step="0.1"')+F('brakeMs','Freno ms')+F('filter','Filtro (0-1)',' step="0.01"')+F('limitMargin','Margen de los topes °',' step="0.1"')+
+F('rawA','Calibración: lectura A',' step="0.1"')+F('degA','Calibración: ° A',' step="0.1"')+F('rawB','Calibración: lectura B',' step="0.1"')+F('degB','Calibración: ° B',' step="0.1"')+'</div>'}
+$('axAz').innerHTML=axisHtml('az','Acimut');$('axEl').innerHTML=axisHtml('el','Elevación');
+function bindAll(){document.querySelectorAll('[data-k]').forEach(el=>{const k=el.dataset.k,v=getK(CFG,k),lab=el.closest('.f')||el;
+if(v===undefined){lab.style.display='none';return}lab.style.display='';el.classList.remove('chg');
+if(el.type=='checkbox')el.checked=!!v;else if(el.dataset.t=='pw')el.value='';else el.value=v==null?'':''+v;
+if(!el._b){el._b=1;const f=()=>{const nv=readEl(el);if(el.dataset.t=='pw'?!el.value:(JSON.stringify(nv)===JSON.stringify(getK(CFG,k)))){delete DIRTY[k];el.classList.remove('chg')}else{DIRTY[k]=nv;el.classList.add('chg')}saveState()};el.addEventListener('input',f);el.addEventListener('change',f)}});
+const s=$('selHl');if(s&&CFG.hamlib){const m=+CFG.hamlib.model,d=(CFG.hamlib.device||'').trim();s.value=(m==2&&d=='127.0.0.1:4543')?'seatel':([...s.options].some(o=>o.value==''+m)?''+m:'')}
+rotVis();lcdLoad()}
+function saveState(){const n=Object.keys(DIRTY).length,b=$('saveBtn');b.classList.toggle('hot',n>0);b.textContent=n?'Guardar ('+n+')':'Guardar'}
+window.addEventListener('beforeunload',e=>{if(Object.keys(DIRTY).length){e.preventDefault();e.returnValue=''}});
+async function loadConfig(){try{CFG=await cfgGet();PI=!!CFG.hamlib;bindAll();needs()}catch(e){}}
+async function cfgPut(c){const t=JSON.stringify(c),n=Math.ceil(t.length/180),L=[];for(let i=0;i<n;i++)L.push({c:'cfgset',i,n,d:t.substr(i*180,180)});const r=await api(L);return r.find(x=>x.e=='err')}
+async function saveAll(){const ks=Object.keys(DIRTY);if(!ks.length){toast('No hay cambios que guardar');return}
+modal('Guardando…');let c;try{c=await cfgGet()}catch(e){modal('El equipo no contesta.',true);return}
+const wifiChg=ks.some(k=>k.startsWith('wifi.'));ks.forEach(k=>setK(c,k,DIRTY[k]));let e;try{e=await cfgPut(c)}catch(x){modal('El equipo no contesta.',true);return}
+if(e){modal('No se ha guardado: '+e.m,true);return}DIRTY={};saveState();modal(wifiChg?'Guardado. El equipo se reinicia con la WiFi nueva: si cambia de red, ábrelo en http://'+((INFO&&INFO.wifi&&INFO.wifi.host)||'aprs-rotor.local')+' desde esa red.':'Guardado. El equipo se reinicia…');waitBack()}
+async function waitBack(){const t0=Date.now();await sleep(5000);while(Date.now()-t0<120000){try{const r=await fetch('/api',{method:'POST',body:'{"c":"info"}\n'});if(r.ok){location.reload();return}}catch(e){}await sleep(2000)}modal('El equipo no contesta todavía. Recarga la página cuando vuelva (puede haber cambiado de red).',true)}
+function rotVis(){const d=$('selDrv');if(!d||PI)return;const v=d.value;$('rotProto').style.display=$('rotBaud').style.display=v=='1'?'':'none';$('rotSer').style.display=v=='1'?'contents':'none';['rotHost','rotPort'].forEach(i=>$(i).style.display=v=='2'?'':'none')}
+function hlSel(v){const set=(id,x)=>{const e=$(id);e.value=x;e.dispatchEvent(new Event('change'))};if(v=='seatel'){set('hlModel',2);set('hlDev','127.0.0.1:4543');set('hlSpeed',9600)}else if(v)set('hlModel',v)}
+// Pantalla de la placa: brillo, atenuar y tema al momento (orden "lcd"), sin reiniciar
+function lcdLoad(){const l=CFG&&CFG.lcd;if(!l)return;$('lcB').value=l.bright;$('lcBv').textContent=l.bright+' %';$('lcD').value=''+l.dimS;$('lcM').value=''+(l.mode||0)}
+async function lcdSend(o){const r=await cmd(Object.assign({c:'lcd'},o));if(r&&!r.find(x=>x.e=='err')&&CFG&&CFG.lcd)Object.assign(CFG.lcd,o)}
+$('lcB').addEventListener('input',()=>{$('lcBv').textContent=$('lcB').value+' %'});$('lcB').addEventListener('change',()=>lcdSend({bright:+$('lcB').value}));
+$('lcD').addEventListener('change',()=>lcdSend({dimS:+$('lcD').value}));$('lcM').addEventListener('change',()=>lcdSend({mode:+$('lcM').value}));
+// Avanzado: el JSON entero
+async function loadCfg(){try{$('cfg').value=JSON.stringify(await cfgGet(),null,1)}catch(e){}}
+async function saveCfg(){let c;try{c=JSON.parse($('cfg').value)}catch(e){return alert('JSON no válido')}if(!confirm('¿Guardar la configuración y reiniciar?'))return;modal('Guardando…');const e=await cfgPut(c);if(e){modal('No se ha guardado: '+e.m,true);return}DIRTY={};saveState();modal('Guardado. El equipo se reinicia…');waitBack()}
+async function doUpdate(){if(!confirm('¿Actualizar el software desde GitHub y reiniciar? Tarda 1-2 minutos.'))return;$('updMsg').textContent='Actualizando…';await cmd({c:'update'});modal('Actualizando y reiniciando…');waitBack()}
+// ---- Mando
 function go(){const a=parseFloat($('gaz').value),e=parseFloat($('gel').value);if(isNaN(a))return;const o={c:'pos',az:a};if(!isNaN(e))o.el=e;cmd(o)}
-function cal(p){const d=parseFloat($('cdeg').value);if(isNaN(d))return alert('grados');cmd({c:'cal',axis:$('cax').value,pt:p,deg:d})}
-function here(){const d=parseFloat($('cdeg').value);if(isNaN(d))return alert('grados');cmd({c:'here',axis:$('cax').value,deg:d})}
 document.querySelectorAll('[data-m]').forEach(b=>{const s=()=>cmd({c:'move',d:b.dataset.m}),t=()=>cmd({c:'stop'});
 b.addEventListener('pointerdown',s);b.addEventListener('pointerup',t);b.addEventListener('pointerleave',e=>{if(e.buttons)t()})});
-// Esfera con el estilo de sat-aprs, la app y el Display: graduada cada 5°, números cada 30, N roja, objetivo ámbar,
-// aguja azul con contrapeso que gira por el lado corto, topes y solape sobre el borde
+function cal(p){const d=parseFloat($('cdeg').value);if(isNaN(d))return alert('grados');cmd({c:'cal',axis:$('cax').value,pt:p,deg:d})}
+function here(){const d=parseFloat($('cdeg').value);if(isNaN(d))return alert('grados');cmd({c:'here',axis:$('cax').value,deg:d})}
+async function raw(){if(!$('pg-cal').classList.contains('on'))return;try{const r=await api([{c:'raw'}]);$('raz').textContent=r[0].az!=null?r[0].az.toFixed(0):'-';$('rel').textContent=r[0].el!=null?r[0].el.toFixed(0):'-';$('ru').textContent=r[0].unit||''}catch(e){}}
+// Esfera con el estilo de sat-aprs, la app y la pantalla: graduada cada 5°, números cada 30, N roja, objetivo ámbar,
+// aguja azul con contrapeso que gira por el lado corto, topes y solape sobre el borde. Del ancho de su tarjeta.
 let acc=null,shown=null,raf=0;
 function draw(){if(pos.az!=null){acc=acc==null?pos.az:acc+((((pos.az-acc)%360)+540)%360)-180;if(shown==null)shown=acc}if(!raf)raf=requestAnimationFrame(frame)}
 function frame(){raf=0;if(acc!=null){const d=acc-shown;shown+=Math.abs(d)<.05?d:d*.12;if(Math.abs(acc-shown)>.05)raf=requestAnimationFrame(frame)}paint()}
-function paint(){const c=$('cmp'),q=window.devicePixelRatio||1,W=260;if(c.width!=W*q){c.width=c.height=W*q;c.style.width=c.style.height=W+'px'}
+function paint(){const c=$('cmp'),box=$('dialc');if(!box.clientWidth)return;const q=window.devicePixelRatio||1,W=Math.max(220,Math.min(box.clientWidth-16,440));
+if(c.width!=Math.round(W*q)){c.width=c.height=Math.round(W*q);c.style.width=c.style.height=W+'px'}
 const x=c.getContext('2d');x.setTransform(q,0,0,q,0,0);x.clearRect(0,0,W,W);const C=W/2,s=(W/2-4)/106;
 const P=(a,r,sd=0)=>{const k=a*Math.PI/180,ux=Math.sin(k),uy=-Math.cos(k);return[C+(r*ux-sd*uy)*s,C+(r*uy+sd*ux)*s]};
 const L=(a,r0,r1,w,col,dash)=>{const[p,q2]=[P(a,r0),P(a,r1)];x.strokeStyle=col;x.lineWidth=w*s;x.lineCap=dash?'butt':'round';x.setLineDash(dash?dash.map(v=>v*s):[]);x.beginPath();x.moveTo(...p);x.lineTo(...q2);x.stroke();x.setLineDash([])};
@@ -365,72 +523,125 @@ if(shown!=null){const a=shown;T([P(a,0,-5),P(a,-34),P(a,0,5)],'#475569');
 const[l0,r0]=[P(a,0,-7),P(a,0,7)],gr=x.createLinearGradient(...l0,...r0);gr.addColorStop(0,'#7dd3fc');gr.addColorStop(.5,'#38bdf8');gr.addColorStop(1,'#0284c7');
 T([l0,P(a,86),r0],gr,'#e0f2fe',.6);x.globalAlpha=.6;L(a,6,80,.8,'#e0f2fe');x.globalAlpha=1}
 x.fillStyle='#0f172a';x.beginPath();x.arc(C,C,9*s,0,7);x.fill();x.strokeStyle='#7dd3fc';x.lineWidth=2*s;x.stroke();x.fillStyle='#7dd3fc';x.beginPath();x.arc(C,C,3*s,0,7);x.fill()}
+window.addEventListener('resize',()=>paint());
+const TRN={sun:'Sol',moon:'Luna',p2p:'Estación (P2P)',sat:'SAT',radec:'H1',app:'App',ibp:'IBP'};
 async function poll(){try{const r=await api([{c:'get'}]);pos=r[0];$('az').textContent=pos.az.toFixed(2);
-if(pos.el!=null){$('el').textContent=pos.el.toFixed(2)}else $('elbox').style.display='none';
-$('tgt').textContent=pos.taz!=null?('→ '+pos.taz.toFixed(1)+(pos.tel!=null?' / '+pos.tel.toFixed(1):'')):'';
-$('st').innerHTML=(pos.mv?'moviendo · ':'')+'<span class="f '+(pos.f=='OK'?'okc':'bad')+'">'+pos.f+'</span>'+(pos.maz!=null&&pos.maz>=360?' · solape':'')+(pos.wind&&pos.wind.ws!=null?' · viento '+pos.wind.ws+(pos.wind.wg!=null?'/'+pos.wind.wg:'')+' m/s'+(pos.wind.bf!=null?' F'+pos.wind.bf:'')+(pos.wind.lk?' (aparcado)':''):'')+(pos.trk?' · '+({sun:'☀ sol',moon:'☾ luna',p2p:'📡 P2P',sat:'🛰 '+(pos.trk.name||'sat'),radec:'📡 '+(pos.trk.name||'H1'),app:'🎯 '+(pos.trk.name||'app'),ibp:'📻 IBP '+(pos.trk.n||'')}[pos.trk.t]||pos.trk.t)+(pos.trk.below?' (bajo el horizonte)':''):'');
-var T=pos.trk;if(T){$('trkc').style.display='';var NM={sun:'☀ Sol',moon:'☾ Luna',p2p:'Estación (P2P)',sat:'🛰 '+(T.name||'SAT'),radec:'📡 '+(T.name||'H1'),app:'🎯 '+(T.name||'Objetivo (app)'),ibp:'📻 Baliza '+(T.n||'IBP')+(T.band?' · '+T.band:'')};$('trkName').textContent=NM[T.t]||T.t;$('trkAz').textContent=T.az!=null?T.az.toFixed(2):'--';$('trkEl').textContent=T.el!=null?T.el.toFixed(2):'--';var ex=(T.t=='radec'&&T.ra!=null?' · RA '+T.ra+'° Dec '+T.dec+'°':(T.km!=null?' · '+fmtDist(T.km):''));if(T.t=='ibp'){ex=T.wait?' · sintoniza una frecuencia IBP':((T.loc?' · '+T.loc:'')+(T.km!=null?' · '+fmtDist(T.km):'')+(T.left!=null?' · '+T.left+' s':'')+(T.lp?' · camino largo':''))}if(T.t=='sat'){ex+=(T.maxel!=null?' · máx '+T.maxel+'°':'')+(T.los?' · LOS '+T.los:'')}$('trkInfo').innerHTML=T.below?('<span class="bad">bajo el horizonte, esperando</span>'):('<span class="okc">siguiendo</span>'+ex);}else $('trkc').style.display='none';window.ibpOn=!!(T&&T.t=='ibp');if(window.ibpOn&&$('ibpst'))$('ibpst').textContent='IBP: '+(T.wait?'sintoniza una frecuencia IBP':(T.n+' · '+(T.band||'')+' · '+T.az+'° · '+(T.left!=null?T.left+' s':'')+(T.lp?' · largo':'')));rcSync();
+const hasEl=pos.el!=null;if(hasEl)$('el').textContent=pos.el.toFixed(2);$('elbox').style.display=hasEl?'':'none';document.querySelectorAll('.elb').forEach(e=>e.style.visibility=hasEl?'':'hidden');
+const T=pos.trk;
+let st=pos.f!='OK'?'<span class="bad bold">'+sEsc(pos.f)+'</span>':(pos.mv?'Moviendo'+(pos.taz!=null?' a '+pos.taz.toFixed(1)+'°':''):(T?(T.below?'Esperando (bajo el horizonte)':'Siguiendo'):'Parado'));
+if(pos.maz!=null&&pos.maz>=360)st+=' · solape';if(pos.wind&&pos.wind.ws!=null)st+='<br><span class="mut">Viento '+pos.wind.ws+(pos.wind.wg!=null?'/'+pos.wind.wg:'')+' m/s'+(pos.wind.bf!=null?' F'+pos.wind.bf:'')+(pos.wind.lk?' (aparcado)':'')+'</span>';$('st').innerHTML=st;
+if(T){$('trkName').textContent=T.t=='sat'||T.t=='radec'||T.t=='app'?(T.name||TRN[T.t]):(T.t=='ibp'?(T.n||'IBP'):(TRN[T.t]||T.t));$('trkAz').textContent=T.az!=null?T.az.toFixed(2):'--';$('trkEl').textContent=T.el!=null?T.el.toFixed(2):'--';
+let ex=T.t=='radec'&&T.ra!=null?'RA '+T.ra+'° Dec '+T.dec+'°':(T.km!=null?fmtDist(T.km):'');if(T.t=='ibp')ex=T.wait?'sintoniza una frecuencia IBP':[T.band,T.loc,T.km!=null?fmtDist(T.km):'',T.left!=null?T.left+' s':'',T.lp?'camino largo':''].filter(Boolean).join(' · ');
+if(T.t=='sat')ex+=(T.maxel!=null?' · máx '+T.maxel+'°':'')+(T.los?' · LOS '+T.los:'');$('trkInfo').textContent=ex;}
+else{$('trkName').textContent='--';$('trkAz').textContent='--';$('trkEl').textContent='--';$('trkInfo').textContent=pos.taz!=null?'→ '+pos.taz.toFixed(1)+'°'+(pos.tel!=null?' / '+pos.tel.toFixed(1)+'°':''):''}
+window.ibpOn=!!(T&&T.t=='ibp');if(window.ibpOn)$('ibpst').textContent=T.wait?'Sintoniza una frecuencia IBP':(T.n+' · '+(T.band||'')+' · '+T.az+'°'+(T.left!=null?' · '+T.left+' s':'')+(T.lp?' · largo':''));
 $('aprs').textContent=pos.aprs?('APRS: '+pos.aprs):'';
-var H=pos.hdg;if(H&&H.v!=null){$('hdgInfo').style.display='';$('hdgInfo').innerHTML='Rumbo '+H.v.toFixed(1)+'°'+(H.dec!=null?' · decl '+(H.dec>=0?'+':'')+H.dec+'°':'')+(H.on?' · <span class="okc">azimut verdadero</span>':'')+(H.old?' · <span class="bad">rumbo viejo</span>':'');}else $('hdgInfo').style.display='none';
-var AT=pos.att;if(AT&&AT.r!=null){$('attInfo').style.display='';$('attInfo').innerHTML='Escora '+AT.r.toFixed(1)+'° · cabeceo '+AT.p.toFixed(1)+'°'+(AT.y?' · giro '+AT.y.toFixed(1)+'°':'')+(AT.lvl?' · <span class="okc">nivelando (cross-level)</span>':'')+(AT.old?' · <span class="bad">actitud vieja</span>':'');}else $('attInfo').style.display='none';
-if(pos.peak&&$('ptOut')){var pk=pos.peak;$('ptOut').textContent=pk.running?('auto-pico… '+(pk.n||0)+' lecturas'):(pk.done?('pico: Δaz '+(pk.daz!=null?pk.daz:'?')+'° Δel '+(pk['del']!=null?pk['del']:'?')+'°'+(pk.err?' ('+pk.err+')':'')):'');}
-if(pos.drift&&$('drOut')){var dp=pos.drift;$('drOut').textContent=dp.running?('barrido '+(dp.i||0)+'/'+(dp.n||0)+(dp.dec!=null?' · dec '+dp.dec+'°':'')):(dp.done?('barrido terminado'+(dp.err?' ('+dp.err+')':'')):'');}
-draw()}catch(e){$('st').textContent='sin conexión'}}
-async function raw(){try{const r=await api([{c:'raw'}]);$('raz').textContent=r[0].az!=null?r[0].az.toFixed(0):'-';$('rel').textContent=r[0].el!=null?r[0].el.toFixed(0):'-';$('ru').textContent=r[0].unit||''}catch(e){}}
-async function loadCfg(){const r=await api([{c:'cfgget'}]);$('cfg').value=JSON.stringify(JSON.parse(r.map(x=>x.d).join('')),null,1)}
-async function saveCfg(){let t;try{t=JSON.stringify(JSON.parse($('cfg').value))}catch(e){return alert('JSON no válido')}
-const n=Math.ceil(t.length/180),L=[];for(let i=0;i<n;i++)L.push({c:'cfgset',i,n,d:t.substr(i*180,180)});
-const r=await api(L);const e=r.find(x=>x.e=='err');alert(e?('Error: '+e.m):'Guardado. Reiniciando...')}
-let cat=null;const MODES=[['LSB','LSB'],['USB','USB'],['CW','CW'],['FM','FM'],['AM','AM'],['DIG','PKTUSB']];
-const fq=f=>{const s=String(Math.round(f||0));return s.replace(/\B(?=(\d{3})+(?!\d))/g,'.')};
-function catInit(){$('catc').style.display='';$('cmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');
+const H=pos.hdg;$('hdgInfo').innerHTML=H&&H.v!=null?'Rumbo '+H.v.toFixed(1)+'°'+(H.dec!=null?' · decl '+(H.dec>=0?'+':'')+H.dec+'°':'')+(H.on?' · <span class="okc">acimut verdadero</span>':'')+(H.old?' · <span class="bad">rumbo viejo</span>':''):'';
+const AT=pos.att;$('attInfo').innerHTML=AT&&AT.r!=null?'Escora '+AT.r.toFixed(1)+'° · cabeceo '+AT.p.toFixed(1)+'°'+(AT.y?' · giro '+AT.y.toFixed(1)+'°':'')+(AT.lvl?' · <span class="okc">nivelando</span>':''):'';
+if(pos.peak){const pk=pos.peak;$('ptOut').textContent=pk.running?('auto-pico… '+(pk.n||0)+' lecturas'):(pk.done?('pico: Δaz '+(pk.daz!=null?pk.daz:'?')+'° Δel '+(pk['del']!=null?pk['del']:'?')+'°'+(pk.err?' ('+pk.err+')':'')):'')}
+if(pos.drift){const dp=pos.drift;$('drOut').textContent=dp.running?('barrido '+(dp.i||0)+'/'+(dp.n||0)+(dp.dec!=null?' · dec '+dp.dec+'°':'')):(dp.done?('terminado'+(dp.err?' ('+dp.err+')':'')):'')}
+draw()}catch(e){$('st').textContent='Sin conexión'}}
+// ---- Información (como ⚙ > Información de la pantalla)
+function fmtUp(s){if(s==null)return'';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return (d?d+'d ':'')+h+'h '+m+'m'}
+async function info(){try{const r=await api([{c:'info'}]);const i=r[0];INFO=i;lim=i.lim||lim;$('ver').textContent=i.ver;$('buildInfo').textContent='Rotor '+i.ver+' · '+i.board+' ('+i.chip+')';$('hdr').textContent=i.name+' · '+i.call;
+if(i.board=='raspberrypi')PI=true;needs();
+const g=i.gps;if(g&&((i.caps&&i.caps.gps)||g.lines!=null)){$('gpsc').style.display='';let ok,st;if(g.fix!=null){ok=g.fix>=2;st='● '+(g.fix>=3?'3D':g.fix>=2?'2D':'sin fix')+(g.pps?' · PPS':'')+' · '+(g.sats!=null?g.sats:'?')+' sat'}else{ok=g.lat!=null;st='● u-blox'+(g.lat!=null?'':' · sin posición')}
+$('gstat').className='mut '+(ok?'okc':'bad');$('gstat').textContent=st+(g.held?' · fijo':'');if(g.lat!=null){$('gpos').innerHTML=fmtLL(g.lat,g.lon);$('gmeta').innerHTML=(g.alt!=null?fmtAlt(g.alt)+' · ':'')+'<span style="color:var(--acc)">'+loc6(g.lat,g.lon)+'</span>';TEMA.pos(g.lat,g.lon)}else{$('gpos').textContent='sin posición';$('gmeta').textContent=''}}else $('gpsc').style.display='none';
+if(i.caps&&i.caps.cat&&!cat)catInit();hatRender(i.hat);if($('pg-info').classList.contains('on'))infoRender();if($('pg-con').classList.contains('on'))netRender()}catch(e){}}
+function netRender(){const i=INFO;if(!i)return;const w=i.wifi,R=[];const add=(k,v)=>{if(v!=null&&v!=='')R.push([k,v])};
+if(w){const M={sta:'En la red de casa',ap:'Punto de acceso','sta+ap':'Red de casa + punto de acceso',connecting:'Conectando…',off:'WiFi apagada'};add('Modo',(M[w.mode]||w.mode)+(w.rescue?' <span class="bad">(rescate: no encuentra la red)</span>':''));
+if(w.ssid)add('Red',sEsc(w.ssid)+(w.rssi!=null?' · '+w.rssi+' dBm':''));if(w.ip)add('IP','<a href="http://'+w.ip+'/">'+w.ip+'</a>');add('Nombre','<a href="http://'+w.host+'/">'+w.host+'</a>');if(w.ap)add('Punto de acceso',sEsc(w.ap)+' · '+w.apIp);$('hostL').textContent=w.host}else add('IP',i.ip);
+add('rotctld',i.rotctld||'apagado');$('netKv').innerHTML=R.map(([k,v])=>'<div class="k">'+k+'</div><div>'+v+'</div>').join('')}
+async function scan(){$('scanSt').textContent='Buscando…';try{const r=await fetch('/scan');const L=await r.json();L.sort((a,b)=>b.rssi-a.rssi);$('scanSt').textContent=L.length+' redes';$('scanL').innerHTML=L.map((n,i)=>'<button style="margin:3px" onclick="pickNet('+i+')">'+sEsc(n.ssid||'(oculta)')+' <span class="mut">'+n.rssi+' dBm'+(n.open?' · abierta':'')+'</span></button>').join('');window.NETS=L}catch(e){$('scanSt').textContent='No se pudo buscar'}}
+function pickNet(i){const n=window.NETS[i];if(!n)return;const e=document.querySelector('[data-k="wifi.ssid"]');e.value=n.ssid;e.dispatchEvent(new Event('change'));const m=document.querySelector('[data-k="wifi.mode"]');if(m.value=='2'||m.value=='0'){m.value='1';m.dispatchEvent(new Event('change'))}document.querySelector('[data-k="wifi.pass"]').focus();toast('Escribe la contraseña y pulsa Guardar')}
+function infoRender(){const i=INFO;if(!i)return;const R=[];const add=(k,v)=>{if(v!=null&&v!=='')R.push([k,v])};
+add('Nombre',i.name);add('Indicativo',i.call);add('Placa',i.board);add('Chip',i.chip);add('Mando',i.drv);if(i.hamlib)add('Hamlib',i.hamlib);
+add('IP',i.ip);if(i.wifi)add('Nombre en red','<a href="http://'+i.wifi.host+'/">'+i.wifi.host+'</a>');add('rotctld',i.rotctld||'apagado');add('JSON (app)',CFG&&CFG.net?CFG.net.apiPort:'');if(i.caps&&i.caps.cat)add('rigctld',i.rigctld||'apagado');
+const c=i.caps||{};add('Bluetooth',[c.ble?'BLE':'',c.spp?'SPP':''].filter(Boolean).join(' + ')||'apagado');add('Encendido',fmtUp(i.up));
+if(i.clock)add('Reloj',(i.clock.src||'')+(i.clock.age!=null?' hace '+Math.round(i.clock.age/60)+' min':'')+(i.clock.ntp?' · '+i.clock.ntp:'')+(i.clock.rtc?(' · RTC '+(i.clock.rtc.ok?'al día':'sin hora')):''));
+if(i.sd&&$('sdInfo'))$('sdInfo').innerHTML=i.sd.on?(i.sd.ok?(i.sd.freeMB+' MB libres · '+i.sd.lines+' líneas hoy'):'Sin tarjeta'):'Registro apagado';
+if(i.sd&&i.sd.on)add('microSD',i.sd.ok?(i.sd.freeMB+' MB libres · '+i.sd.lines+' líneas · <a href="/sd" target="_blank">registro</a>'):'sin tarjeta');
+const b=i.box||{};if(b.bat)add('Batería',(b.bat.pct!=null?b.bat.pct+' % · ':'')+(b.bat.mv/1000).toFixed(2)+' V'+(b.bat.chg?' · carga':''));if(b.temp!=null)add('Caja',b.temp+' °C'+(b.rh!=null?' · '+b.rh+' %':''));
+if(b.imu)add('Inclinación',b.imu.roll+'° / '+b.imu.pitch+'°'+(b.imu.el!=null?' · el '+b.imu.el+'°':''));
+if(i.can)add('CAN',(i.can.state||'')+' · '+(i.can.kbps||'')+' kbps · '+(i.can.frames||0)+' tramas');
+if(i.lan)add('Red local',(i.lan.tcp?'TCP ok':'TCP —')+' · '+(i.lan.lines||0)+' líneas');
+if(i.lim)add('Rango','AZ '+i.lim.minAz+'–'+i.lim.maxAz+'° · EL '+i.lim.minEl+'–'+i.lim.maxEl+'°');if(i.heap)add('Memoria libre',Math.round(i.heap/1024)+' KB');
+$('infoKv').innerHTML=R.map(([k,v])=>'<div class="k">'+k+'</div><div>'+v+'</div>').join('')}
+// ---- Antena de la Raspberry: perfiles, calibracion, Inmarsat, modelo de apuntado, StallGuard
+async function antLoad(){try{const r=await api([{c:'antennas'}]);const L=(r[0]&&r[0].list)||[];$('selAnt').innerHTML=L.length?L.map(a=>'<option value="'+sEsc(a.name)+'">'+sEsc(a.title||a.name)+'</option>').join(''):'<option value="">(sin antenas / no es paso a paso)</option>'}catch(e){}if(CFG&&CFG.inmarsat&&$('inmLon').value==='')$('inmLon').value=CFG.inmarsat.lon;ptInfo()}
+function antApply(v){if(v&&confirm('¿Cargar la antena «'+v+'» y reiniciar el equipo?')){cmd({c:'antenna',name:v});modal('Reiniciando…');waitBack()}}
+async function ptAdd(){const r=await api([{c:'pointadd',target:$('ptRef').value}]);const o=r[0]||{};$('ptOut').textContent=o.e!='err'?'referencias: '+o.n:'Error: '+({'no position':'sin posición GPS'}[o.m]||o.m||'?');ptInfo()}
+async function ptFit(){const r=await api([{c:'pointfit'}]);const o=r[0]||{};$('ptOut').textContent=o.e!='err'?'ajustado · '+o.n+' ref · RMS '+o.rms+'°':'Error: '+({'no points':'no hay referencias'}[o.m]||o.m||'?');ptInfo()}
+function ptClear(){cmd({c:'pointclear'});setTimeout(ptInfo,200)}
+function ptEnable(on){cmd({c:'pointset',on:on})}
+async function ptInfo(){try{const r=await api([{c:'pointinfo'}]);$('ptOn').checked=!!(r[0]||{}).on}catch(e){}}
+async function pkRun(on){const r=await api([{c:'peak',on:on}]);const o=r[0]||{};$('ptOut').textContent=o.e=='err'?'Error: '+o.m:(on?'auto-pico en marcha…':'parado')}
+async function sgRead(){const r=await api([{c:'sg'}]);const o=r[0]||{};const ks=Object.keys(o).filter(k=>k!='e'&&k!='c');$('sgOut').textContent=ks.length?ks.map(k=>k.toUpperCase()+': '+o[k]).join(' · '):'sin TMC2209'}
+async function inmPoint(fix){const o2={c:'inmarsat',fix:!!fix};const lon=parseFloat($('inmLon').value);if(!isNaN(lon))o2.lon=lon;const r=await api([o2]);const o=r[0]||{};if(o.az!=null&&o.e!='err')$('inmOut').innerHTML='AZ '+o.az+'° · EL '+o.el+'° · '+o.km+' km'+(fix?' · <span class="okc">cero fijado</span>':' · apuntando');else $('inmOut').textContent='Error: '+({'no position':'sin posición GPS','below horizon':'bajo el horizonte','only direct drive':'solo con motores paso a paso'}[o.m]||o.m||'?')}
+async function calMark(){const r=await api([{c:'calstep',axis:$('calAx').value,mark:true}]);const o=r[0]||{};$('calOut').textContent=o.e=='ok'?'Punto A marcado. Mueve el eje y escribe los grados girados.':'Error: '+(o.m||'?')}
+async function calGain(apply){const deg=parseFloat($('calDeg').value);if(isNaN(deg)||!deg)return alert('grados A→B');const r=await api([{c:'calstep',axis:$('calAx').value,deg:deg,apply:!!apply}]);const o=r[0]||{};if(o.e=='ok')$('calOut').innerHTML='gear real ≈ <b>'+o.gear+'</b> ('+o.spd+' pasos/°)'+(apply?' · aplicado, reiniciando…':' <button onclick="calGain(true)">Aplicar</button>');else $('calOut').textContent='Error: '+(o.m=='mark first'?'marca antes el punto A':(o.m||'?'))}
+function hatRender(h){const e=$('hatInfo');if(!h){e.style.display='none';return}let s='<b>Waveshare Stepper Motor HAT.</b> ';if(h.dips&&h.dips.software)s+='Micropasos por software: suelda las 6 resistencias de 0 Ω y pon los 6 DIP a ON.';else if(h.dips){const P=[];['az','el'].forEach(ax=>{const a=h.dips[ax];if(!a)return;const d=a.dip;P.push((ax=='az'?'acimut':'elevación')+' ('+Object.keys(d).sort().map(k=>k+(d[k]?' ON':' OFF')).join(' · ')+', '+(a.micro==1?'paso completo':'1/'+a.micro)+')')});s+='DIP: '+P.join(' — ')+'.'}s+='<br>Alimentación: '+sEsc(h.supply)+'. Corriente: '+sEsc(h.current)+'.';e.innerHTML=s;e.style.display=''}
+function h1Toggle(){const p=$('h1p');p.style.display=p.style.display=='none'?'':'none'}
+function h1Pre(){const v=$('h1pre').value;if(!v)return;const k=v.charAt(0),xy=v.slice(1).split(',');if(k=='g'){$('h1l').value=xy[0];$('h1b').value=xy[1];$('h1ra').value='';$('h1dec').value=''}else{$('h1ra').value=xy[0];$('h1dec').value=xy[1];$('h1l').value='';$('h1b').value=''}}
+function h1Track(){const o={c:'track',t:'radec'},ra=parseFloat($('h1ra').value),dec=parseFloat($('h1dec').value),l=parseFloat($('h1l').value),b=parseFloat($('h1b').value);if(!isNaN(l)&&!isNaN(b)){o.l=l;o.b=b;o.name='l'+l+' b'+b}else if(!isNaN(ra)&&!isNaN(dec)){o.ra=ra;o.dec=dec;o.name='RA'+ra.toFixed(1)}else return alert('Escribe RA/Dec o l/b');cmd(o)}
+async function drRun(on){const r=await api([{c:'drift',on:on}]);const o=r[0]||{};$('drOut').textContent=o.e=='err'?'Error: '+({'no position':'sin posición GPS','nothing above horizon':'nada sobre el horizonte'}[o.m]||o.m):(on?'barrido en marcha…':'parado')}
+// ---- Satelites (Raspberry Pi)
+let SATS=[],SATF=[],SATGROUPS=[],SATGRP='',SATACT=false;
+function satHM(ts){const d=new Date(ts*1000);return z2(d.getUTCHours())+':'+z2(d.getUTCMinutes())+'Z'}
+function satPick(){SATGRP='';SATACT=false;$('satSearch').value='';$('satModal').style.display='flex';satLoad()}
+function satClose(){$('satModal').style.display='none'}
+async function satLoad(){try{const o=(await api([{c:'sats',grp:SATGRP||undefined,act:SATACT}]))[0]||{};SATS=o.list||[];if(o.groups)SATGROUPS=o.groups;satMeta(o);satChips(o);satRender()}catch(e){$('satList').innerHTML='<p class="bad" style="padding:12px">Satélites no disponibles.</p>'}}
+function satMeta(o){const m=$('satMeta');if(o.haspos===false){m.innerHTML='<span class="bad">sin posición propia</span>';return}const age=o.updated?Math.round((Date.now()/1000-o.updated)/3600):null;m.textContent=(o.n||0)+' sat · TLE '+(o.updated?'hace '+age+' h':'sin descargar')+(o.amsat?' · '+(o.nactive||0)+' activos':'')}
+function chip(t,on,js){return '<span onclick="'+js+'" style="cursor:pointer;font-size:12px;border-radius:20px;padding:4px 11px;'+(on?'color:#fff;background:var(--acc)':'color:var(--fg);background:var(--btn)')+'">'+t+'</span>'}
+function satChips(o){let h=chip('Todos',SATGRP===''&&!SATACT,"satCat('')");SATGROUPS.forEach(g=>h+=chip(sEsc(g[1]),SATGRP===g[0],"satCat('"+g[0]+"')"));if(o.amsat!==false)h+=chip('Activos',SATACT,'satAct()');$('satChips').innerHTML=h}
+function satCat(g){SATGRP=SATGRP===g?'':g;satLoad()}function satAct(){SATACT=!SATACT;satLoad()}
+function satRender(){const q=($('satSearch').value||'').toUpperCase();SATF=SATS.filter(s=>s.name.toUpperCase().indexOf(q)>=0);$('satList').innerHTML=SATF.map((s,i)=>'<div onclick="satSel('+i+')" style="display:flex;justify-content:space-between;gap:10px;padding:9px 8px;border-top:1px solid var(--bd);cursor:pointer"><span>'+(s.act?'<span class="okc">● </span>':'')+sEsc(s.name)+'</span><span class="mut">'+(s.up?'<span class="okc">ahora</span>':(s.aos?satHM(s.aos):'—'))+(s.maxel!=null?' · máx '+s.maxel+'°':'')+'</span></div>').join('')||'<p class="mut" style="padding:12px">Sin satélites.</p>'}
+async function satSel(i){const s=SATF[i];if(!s)return;satClose();await cmd({c:'track',t:'sat',id:s.name});poll()}
+async function satUpdate(){$('satMeta').textContent='Actualizando TLE…';await cmd({c:'tle'});setTimeout(satLoad,5000)}
+// ---- CAT: emisora, bandas, memorias, barrido de señal e IBP
+const SMC=['#4FC3E0','#52D4C0','#5BDFA0','#72E688','#96EA74','#D4E650','#F2DE3E','#FFCF33','#FF9A2E','#FF5A3C','#FF4636','#FF3A33','#FF3030','#FF2A2A','#FF2424'];
+function smSet(v){const A=$('smA'),B=$('smB');if(!A.children.length){for(let i=0;i<15;i++){const e=document.createElement('i');e.style.background=SMC[i];(i<9?A:B).appendChild(e)}}
+const lit=v<0?0:Math.min(15,v);[...A.children,...B.children].forEach((e,i)=>e.style.opacity=i<lit?1:.15);const t=$('csm');t.textContent=v<0?'S—':(v<=9?'S'+v:'S9+'+(lit-9)*10);t.style.color=lit?SMC[lit-1]:'#4A5D70'}
+let cat=null,mems=null,swd=null;const MODES=[['LSB','LSB'],['USB','USB'],['CW','CW'],['FM','FM'],['AM','AM'],['DIG','PKTUSB']];const BWS=[500,1800,2400,2700,3000,6000,8000,10000,12500,15000,25000,50000,200000];
+const fq=f=>String(Math.round(f||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+function catInit(){cat={};$('cmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');
 const p=$('cptt');p.addEventListener('pointerdown',()=>cmd({c:'catset',ptt:true}));p.addEventListener('pointerup',()=>cmd({c:'catset',ptt:false}));p.addEventListener('pointerleave',e=>{if(e.buttons)cmd({c:'catset',ptt:false})});
 catPoll();setInterval(catPoll,1000);memLoad();swPoll();setInterval(()=>{if(!swd||swd.run)swPoll()},2000)}
-async function catPoll(){try{const r=await api([{c:'cat'}]);cat=r[0];if(cat.e!='cat')return;$('crig').textContent=cat.rig||'';$('cf').textContent=cat.l&&cat.f?fq(cat.f):'---.---.---';
+async function catPoll(){try{const r=await api([{c:'cat'}]);if(r[0].e!='cat')return;cat=r[0];$('crig').textContent=cat.rig||'';$('cf').textContent=cat.l&&cat.f?fq(cat.f):'---.---.---';
 $('cm').textContent=' '+(cat.m||'')+(cat.v?' · VFO '+cat.v:'');$('cp').innerHTML=cat.ptt?' <b class="bad">TX</b>':' RX';$('cl').innerHTML=cat.l?'':' <span class="bad">sin enlace</span>';
-smSet(cat.sm);$('ctx').textContent=cat.tf?('↑ '+fq(cat.tf)):'';$('ctn').textContent=cat.tn?((cat.tf?' · ':'')+'CTCSS '+cat.tn.toFixed(1)+' Hz'):'';
-const t=cat.tr||{};$('ctr').textContent=t.on&&t.en?(' · siguiendo '+(t.n||'')+' (Doppler '+(t.dop/1000).toFixed(1)+' kHz)'):'';$('ctrk').textContent=t.en?'Seguir: sí':'Seguir: no';
-$('cptt').disabled=!cat.pa;document.querySelectorAll('[data-cm]').forEach(b=>b.style.outline=b.dataset.cm==cat.m?'2px solid var(--acc)':'');catX()}catch(e){}}
-function catF(){const v=parseFloat($('cfi').value);if(!(v>0))return;cmd({c:'catset',f:Math.round(v*1e6)})}
+smSet(cat.sm);$('ctx').textContent=cat.tf?'↑ '+fq(cat.tf):'';$('ctn').textContent=cat.tn?(cat.tf?' · ':'')+'CTCSS '+cat.tn.toFixed(1)+' Hz':'';
+const t=cat.tr||{};$('ctr').textContent=t.on&&t.en?' · siguiendo '+(t.n||'')+' (Doppler '+(t.dop/1000).toFixed(1)+' kHz)':'';$('ctrk').textContent=t.en?'Seguir satélite: sí':'Seguir satélite: no';
+$('cptt').disabled=!cat.pa;document.querySelectorAll('[data-cm]').forEach(b=>b.style.outline=b.dataset.cm==cat.m?'2px solid var(--sel)':'');catX()}catch(e){}}
+function catF(){const v=parseFloat($('cfi').value);if(v>0)cmd({c:'catset',f:Math.round(v*1e6)})}
 function catT(n){if(!cat||!cat.f)return;const s=+$('cst').value;cmd({c:'catset',f:(Math.floor(cat.f/s)+n)*s+(n<0&&cat.f%s?s:0)})}
 function catTrk(){cmd({c:'cattrack',on:!(cat&&cat.tr&&cat.tr.en)})}
-let mems=null,swd=null;const BWS=[500,1800,2400,2700,3000,6000,8000,10000,12500,15000,25000,50000,200000];
-function catX(){if(!cat)return;$('csplit').style.outline=cat.sp?'2px solid var(--acc)':'';
+function catX(){if(!cat)return;$('csplit').style.outline=cat.sp?'2px solid var(--sel)':'';
 if(mems&&mems.bands&&!$('cbands').childElementCount)$('cbands').innerHTML=mems.bands.map(b=>`<button data-cb="${b}" onclick="cmd({c:'catset',band:'${b}'})">${b}</button>`).join('');
-document.querySelectorAll('[data-cb]').forEach(b=>b.style.outline=b.dataset.cb==cat.band?'2px solid var(--acc)':'');
+document.querySelectorAll('[data-cb]').forEach(b=>b.style.outline=b.dataset.cb==cat.band?'2px solid var(--sel)':'');
 if(cat.bw){$('cbwr').style.display='';if(!$('cbw').childElementCount)$('cbw').innerHTML=BWS.map(v=>`<option value="${v}">${(v/1000).toLocaleString('es')} kHz</option>`).join('');$('cbw').value=cat.bw}
-if(!(window.ibpOn))$('ibpst').textContent=cat.ibp?('En el aire: '+cat.ibp):'IBP: sintoniza 14.100 / 18.110 / 21.150 / 24.930 / 28.200'}
-async function memLoad(){try{const r=await api([{c:'mem'}]);if(r[0].e=='mem'){mems=r[0];memShow()}}catch(e){}}
-async function memOp(o){try{const r=await api([Object.assign({c:'mem'},o)]);const e=r.find(x=>x.e=='err');if(e){alert('mem: '+e.m);return}mems=r[0];memShow()}catch(e){}}
-function memShow(){const l=(mems&&mems.l)||[];$('cmem').innerHTML=l.length?l.map((m,i)=>`<div class="row"><button style="flex:1;text-align:left" onclick="memOp({op:'go',i:${i}})"><b>${(m.n||'').replace(/</g,'&lt;')}</b> <span class="mut">${fq(m.f)} ${m.m||''}${m.tf?' ↑'+fq(m.tf):''}${m.t?' · '+m.t+' Hz':''}</span></button><button onclick="if(confirm('¿Borrar?'))memOp({op:'del',i:${i}})">×</button></div>`).join(''):'Sin memorias';catX()}
+if(!window.ibpOn)$('ibpst').textContent=cat.ibp?'En el aire: '+cat.ibp:'Sintoniza 14.100 / 18.110 / 21.150 / 24.930 / 28.200'}
+async function memLoad(){if(!INFO||!INFO.caps||!INFO.caps.cat)return;try{const r=await api([{c:'mem'}]);if(r[0].e=='mem'){mems=r[0];memShow()}}catch(e){}}
+async function memOp(o){try{const r=await api([Object.assign({c:'mem'},o)]);const e=r.find(x=>x.e=='err');if(e){toast('mem: '+e.m);return}mems=r[0];memShow()}catch(e){}}
+function memShow(){const l=(mems&&mems.l)||[];$('cmem').innerHTML=l.length?l.map((m,i)=>`<div class="row"><button style="flex:1;text-align:left" onclick="memOp({op:'go',i:${i}})"><b>${sEsc(m.n||'')}</b> <span class="mut">${fq(m.f)} ${m.m||''}${m.tf?' ↑'+fq(m.tf):''}${m.t?' · '+m.t+' Hz':''}</span></button><button onclick="if(confirm('¿Borrar?'))memOp({op:'del',i:${i}})">×</button></div>`).join(''):'Sin memorias';catX()}
 function swRun(on){if(!on){cmd({c:'sweep',on:false});return}cmd({c:'sweep',on:true,from:+$('swf').value,to:+$('swt').value,step:+$('sws').value})}
 function swGo(){if(swd&&swd.best!=null)cmd({c:'pos',az:swd.best})}
 async function swPoll(){try{const r=await api([{c:'sweep'}]);const d=r[0];if(d.e!='sweep')return;swd=d;swDraw(d);
-$('swst').textContent=d.run?('Barrido '+(d.i+1)+' / '+d.n+' · '+(d.az!=null?d.az+'°':'')):(d.best!=null?('Máximo '+d.best.toLocaleString('es')+'° ('+(d.db>=0?'+':'')+d.db.toLocaleString('es')+' dB S9)'):(d.n?'Sin lecturas del S-meter':'Barrido: el S-meter en cada punto del giro'));
-$('swgo').disabled=d.run||d.best==null;$('swcsv').style.display=(!d.run&&d.best!=null)?'':'none'}catch(e){}}
+$('swst').textContent=d.run?'Barrido '+(d.i+1)+' / '+d.n+(d.az!=null?' · '+d.az+'°':''):(d.best!=null?'Máximo '+d.best.toLocaleString('es')+'° ('+(d.db>=0?'+':'')+d.db.toLocaleString('es')+' dB S9)':(d.n?'Sin lecturas del S-meter':'Barrido: el S-meter en cada punto del giro'));
+$('swgo').disabled=d.run||d.best==null;$('swcsv').style.display=!d.run&&d.best!=null?'':'none'}catch(e){}}
 function swDraw(d){const c=$('swc'),x=c.getContext('2d'),W=c.width,R=W/2-18,C=W/2;x.clearRect(0,0,W,W);x.strokeStyle='#2a3a4a';x.lineWidth=1;
 for(let k=1;k<=3;k++){x.beginPath();x.arc(C,C,R*k/3,0,7);x.stroke()}for(let a=0;a<360;a+=30){const r=a*Math.PI/180;x.beginPath();x.moveTo(C,C);x.lineTo(C+Math.sin(r)*R,C-Math.cos(r)*R);x.stroke()}
 x.fillStyle='#e74c3c';x.font='12px sans-serif';x.textAlign='center';x.fillText('N',C,12);const p=(d.pts||[]).filter(q=>q[1]!=null);if(!p.length)return;
-let lo=Math.min(...p.map(q=>q[1])),hi=Math.max(...p.map(q=>q[1]));if(hi-lo<3)lo=hi-3;x.strokeStyle='#28b5e1';x.fillStyle='#28b5e1';x.lineWidth=2.5;x.beginPath();let f=1;
+let lo=Math.min(...p.map(q=>q[1])),hi=Math.max(...p.map(q=>q[1]));if(hi-lo<3)lo=hi-3;x.strokeStyle='#28b5e1';x.lineWidth=2.5;x.beginPath();let f=1;
 for(const q of d.pts){if(q[1]==null){f=1;continue}const r=R*(.1+.9*(q[1]-lo)/(hi-lo)),a=q[0]*Math.PI/180,X=C+Math.sin(a)*r,Y=C-Math.cos(a)*r;if(f){x.moveTo(X,Y);f=0}else x.lineTo(X,Y)}x.stroke();
 if(d.best!=null){const a=d.best*Math.PI/180;x.strokeStyle='#3ce68a';x.beginPath();x.moveTo(C,C);x.lineTo(C+Math.sin(a)*R,C-Math.cos(a)*R);x.stroke()}}
-async function info(){try{const r=await api([{c:'info'}]);const i=r[0];lim=i.lim;$('ver').textContent=i.ver;$('buildInfo').textContent=`Rotor ${i.ver} · ${i.board} (${i.chip})`;$('hdr').textContent=i.name+' · '+i.call;
-var g=i.gps;if(g&&((i.caps&&i.caps.gps)||g.lines!=null)){$('gpsc').style.display='';var ok,st;if(g.fix!=null){var fx=g.fix>=3?'3D':g.fix>=2?'2D':'sin fix';ok=g.fix>=2;st='● '+fx+(g.pps?' · PPS':'')+' · '+(g.sats!=null?g.sats:'?')+'/'+(g.seen!=null?g.seen:'?')+' sat';}else{ok=g.lat!=null;st='● u-blox'+(g.lines!=null?' · '+g.lines+' NMEA':'')+(g.lat!=null?'':' · sin posición');}$('gstat').className='mut '+(ok?'okc':'bad');$('gstat').textContent=st+(g.held?' · fijo':'');if(g.lat!=null){$('gpos').textContent=fmtLL(g.lat,g.lon);$('gmeta').innerHTML=(g.alt!=null?fmtAlt(g.alt)+' · ':'')+'<span class="f" style="color:var(--acc)">'+loc8(g.lat,g.lon)+'</span>';if(window.TEMA)TEMA.pos(g.lat,g.lon);}else{$('gpos').textContent='sin posición';$('gmeta').textContent='';}}else $('gpsc').style.display='none';rcSync();
-$('updRow').style.display=(i.caps&&i.caps.update)?'':'none';hatRender(i.hat);if(i.cat&&!cat)catInit();$('info').textContent=`${i.board} (${i.chip}) · mando: ${i.drv} · IP ${i.ip} · rotctld ${i.rotctld||'off'} · rigctld ${i.rigctld||'off'} · rango AZ ${i.lim.minAz}–${i.lim.maxAz}, EL ${i.lim.minEl}–${i.lim.maxEl}`;if(i.caps&&i.caps.sd&&i.sd&&i.sd.on){const r=$('sdrow');r.style.display='';r.innerHTML=i.sd.ok?`microSD: ${i.sd.freeMB} MB libres · ${i.sd.lines} líneas · <a href="/sd" target="_blank">registro de movimientos</a>`:'microSD: sin tarjeta'}}catch(e){}}
-function hdrMenu(btnId,menuId){var b=$(btnId),m=$(menuId);if(!b)return null;
-b.addEventListener('click',function(e){e.stopPropagation();var open=m.classList.contains('open');document.querySelectorAll('.thm .menu.open').forEach(function(x){x.classList.remove('open')});document.querySelectorAll('.thm>button').forEach(function(x){x.setAttribute('aria-expanded','false')});if(!open){m.classList.add('open');b.setAttribute('aria-expanded','true')}});
-return {b:b,m:m}}
-function themeInit(){
-var L={sistema:'Auto',claro:'Claro',oscuro:'Oscuro'};
-var t=hdrMenu('themeBtn','themeMenu');
-if(t){var p=function(){var k=TEMA.modo();t.b.textContent='◐ '+L[k];t.m.querySelectorAll('button[data-t]').forEach(function(x){x.classList.toggle('on',x.dataset.t===k)})};
-t.m.addEventListener('click',function(e){var x=e.target.closest('button[data-t]');if(!x)return;TEMA.poner(x.dataset.t);p();t.m.classList.remove('open');t.b.setAttribute('aria-expanded','false')});p()}
-var c=hdrMenu('cfgBtn','cfgMenu');
-if(c){var sc=$('selCoord'),su=$('selUnits');
-if(sc){sc.value=coordPref();sc.addEventListener('change',function(){try{localStorage.setItem('rotor-coord',sc.value)}catch(e){}info();poll()})}
-if(su){su.value=unitPref();su.addEventListener('change',function(){try{localStorage.setItem('rotor-units',su.value)}catch(e){}info();poll()})}
-c.m.querySelectorAll('button[data-adv]').forEach(function(btn){btn.addEventListener('click',function(){c.m.classList.remove('open');c.b.setAttribute('aria-expanded','false');advOpen(btn.dataset.adv)})})}
-document.addEventListener('click',function(e){if(e.target.closest('.thm'))return;document.querySelectorAll('.thm .menu.open').forEach(function(x){x.classList.remove('open')});document.querySelectorAll('.thm>button').forEach(function(x){x.setAttribute('aria-expanded','false')})});
-}
-themeInit();info();poll();setInterval(poll,1000);setInterval(info,5000);setInterval(raw,2000);
-</script></body></html>)HTML";
+// ---- Cabecera: aspecto
+(function(){const b=$('themeBtn'),m=$('themeMenu'),L={sistema:'Auto',claro:'Claro',oscuro:'Oscuro'};
+const p=()=>{const k=TEMA.modo();b.textContent='◐ '+L[k];m.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===k))};
+b.addEventListener('click',e=>{e.stopPropagation();m.classList.toggle('open')});m.addEventListener('click',e=>{const x=e.target.closest('button[data-t]');if(!x)return;TEMA.poner(x.dataset.t);p();m.classList.remove('open')});
+document.addEventListener('click',()=>m.classList.remove('open'));p();
+const sc=$('selCoord'),su=$('selUnits');sc.value=coordPref();su.value=unitPref();
+sc.addEventListener('change',()=>{try{localStorage.setItem('rotor-coord',sc.value)}catch(e){}info()});su.addEventListener('change',()=>{try{localStorage.setItem('rotor-units',su.value)}catch(e){}info();poll()})})();
+(function(){const l=document.createElement('link');l.rel='icon';l.href=document.querySelector('header .logo').src;document.head.appendChild(l)})();
+window.addEventListener('hashchange',()=>show(location.hash.slice(1)));show((location.hash||'#main').slice(1));info().then(loadConfig);poll();setInterval(poll,1000);setInterval(info,5000);setInterval(raw,2000);
+</script></body></html>
+)HTML";

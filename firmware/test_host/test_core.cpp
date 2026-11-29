@@ -1363,6 +1363,10 @@ static void testCatApi2() {
     o.clear(); s.handle("{\"c\":\"get\"}", h, o); CHECK(o[0].find("\"sweep\":{\"run\":true") != std::string::npos);
     o.clear(); s.handle("{\"c\":\"sweep\",\"on\":false}", h, o); CHECK(!h.sw.running() && h.r.stopped);
     o.clear(); s.handle("{\"c\":\"sweep\"}", h, o); CHECK(o[0].find("\"pts\":[[0,null]") != std::string::npos);
+    // Pantalla (WebUI > Ajustes): sin pantalla, error; valores fuera de rango, error
+    o.clear(); s.handle("{\"c\":\"lcd\",\"bright\":50}", h, o); CHECK(o[0].find("no lcd") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"lcd\",\"bright\":5}", h, o); CHECK(o[0].find("bright 10-100") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"lcd\",\"mode\":3}", h, o); CHECK(o[0].find("err") != std::string::npos);
     o.clear(); s.handle("{\"c\":\"peak\",\"on\":true,\"span\":100}", h, o); CHECK(o[0].find("span 1-90") != std::string::npos);
     h.r.az = 100;
     o.clear(); s.handle("{\"c\":\"peak\",\"on\":true}", h, o);
