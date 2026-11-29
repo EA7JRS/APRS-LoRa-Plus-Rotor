@@ -309,6 +309,13 @@ On the Raspberry Pi, `cat.type: "hamlib"` runs Hamlib's real `rigctld` with any 
 
 **PTT**: off by default (`cat.ptt: false`). When on, it only transmits while held and is released after `cat.pttMaxS` seconds. Receivers (SDRconnect, SDR++) have no PTT.
 
+**Bands and memories**: every ham band (160 m … 23 cm) remembers its last frequency and mode; going back to it restores them (`cat.bands`). Up to **20 memories** with name, frequency, mode, uplink (split) and CTCSS tone (`cat.mem`). On the screen, tapping the frequency opens the **keypad** (MHz) with the band buttons; *⚙ > Memorias* has the list (tap = tune; *Borrar* = delete), *Guardar* (save), *Split*, the **CTCSS tone** (− / +, the 50-tone table) and the **filter** (SDRconnect). Same in the WebUI and the app (`catset` `band` / `bw` and `mem` commands).
+
+**Antenna** (*⚙ > Antena* on the screen, CAT card in the WebUI):
+- **Signal sweep**: the rotor turns (0-355° in 5° steps by default), waits at each point to settle, reads the S-meter (`lv`, dB over S9) and draws the **polar plot**; at the end it gives the maximum (refined with a parabola) and *Apuntar al máximo* points there. With a microSD, CSV in `/rotor/sweep-YYYYMMDD-HHMMSS.csv` (Raspberry Pi: `/var/lib/aprs-lora-plus-rotor/sweeps`). Shows where a signal comes from, or the antenna pattern with a beacon.
+- **Auto-peak ±10°**: the same sweep in 2° steps around where it points, ending at the maximum (`peak` command). On the Raspberry Pi with an SDR probe (`peak.host`) that one is used instead.
+- **IBP beacons** of the NCDXF / IARU: with the radio on 14.100, 18.110, 21.150, 24.930 or 28.200 MHz, the rotor points every 10 s at the beacon on the air (18 beacons, 3-minute cycle), short or long path (`track` `ibp`). The screen and the WebUI show which one, where, the distance and the seconds left.
+
 ## 13. Control by APRS messages (LoRa)
 
 On boards with a LoRa module (ESP32 / ESP32-S3 with an external module, Pico with the SX1262 HAT), or on the Raspberry Pi with a KISS TNC. Default radio settings: 433.775 MHz, SF12, BW 125 kHz, CR 4/5 (`lora.*`).

@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import time
 
-from . import geo, sky
+from . import geo, rigtools, sky
 from .protocols import ST_BUSY, ST_MOVING, parse_move_dir
 
 API_VERSION = 1
@@ -56,7 +56,12 @@ class ApiHost:
     def point_clear(self) -> dict: return {}                                        # borrar las referencias
     def point_enable(self, on: bool): pass                                          # activar / desactivar el modelo
     def point_info(self) -> dict: return {}                                         # estado del modelo de apuntado
-    def peak_start(self) -> str: return "not supported"                             # auto-pico con el SDR: arrancar el barrido
+    def peak_start(self, span=None, step=None) -> str: return "not supported"       # auto-pico (SDR o S-meter del CAT): arrancar
+    def rig_memory(self): return None                                               # rigtools.RigMemory (con CAT)
+    def save_rig_memory(self): pass                                                 # guarda bandas y memorias en la configuración
+    def sweep_start(self, frm: float, to: float, step: float, el) -> str: return "no cat"   # barrido de señal con el S-meter
+    def sweep_stop(self): pass
+    def sweep_info(self) -> dict | None: return None                               # último barrido con sus puntos
     def peak_stop(self): pass                                                       # auto-pico: parar
     def drift_start(self) -> str: return "not supported"                            # barrido por deriva (H1): arrancar
     def drift_stop(self): pass                                                       # barrido por deriva: parar
@@ -287,6 +292,43 @@ class ApiSession:
                 out.append(dumps({"e": "ok", "c": c, "i": i, "done": True}))
         elif c == "catset":
             self._catset(d, h, ok, err)
+        elif c == "mem":                                # memorias: {"op":"save","i":n,"n":nombre} / "go" / "del"; sin op, la lista
+            m = h.rig_memory()
+            if not (h.cat and h.cat.rig) or m is None:
+                err(c, "no cat")
+                return out
+            op, idx, g = d.get("op", ""), d.get("i", -1), h.cat.rig
+            idx = idx if isinstance(idx, int) and not isinstance(idx, bool) else -1
+            if op == "save":
+                good = m.save(idx, str(d.get("n", "")), g.st)
+            elif op == "go":
+                good = m.recall(idx, g)
+            elif op == "del":
+                good = m.remove(idx)
+            elif op:
+                err(c, "op")
+                return out
+            else:
+                good = True
+            if not good:
+                err(c, "full" if op == "save" and len(m.mem) >= m.MAX else "i")
+                return out
+            if m.dirty:
+                h.save_rig_memory()
+            out.append(dumps(m.event(g.st)))
+        elif c == "sweep":                              # barrido de señal: {"on":true,"from","to","step","el"} / {"on":false} / {} = resultado
+            if not (h.cat and h.cat.rig):
+                err(c, "no cat")
+                return out
+            if d.get("on") is False:
+                h.sweep_stop()
+                ok(c)
+            elif d.get("on") is True:
+                e = h.sweep_start(_num(d.get("from")) or 0.0, _num(d.get("to")) if _num(d.get("to")) is not None else 355.0,
+                                  _num(d.get("step")) or 5.0, _num(d.get("el")))
+                ok(c) if not e else err(c, e)
+            else:
+                out.append(dumps({"e": "sweep", **(h.sweep_info() or {"run": False, "i": 0, "n": 0, "pts": []})}))
         elif c == "cattrack":
             if not (h.cat and h.cat.rig):
                 err(c, "no cat")
@@ -328,7 +370,11 @@ class ApiSession:
                 err(c, e)                                   # satelite desconocido
             elif t == sky.RADEC and (e := h.set_radec(d)):
                 err(c, e)                                   # punto del cielo mal dado
+            elif t == sky.IBP and not (h.cat and h.cat.rig):
+                err(c, "no cat")
             else:
+                if t == sky.IBP and h.sky is not None:
+                    h.sky.ibp_lp = bool(d.get("lp"))
                 e = h.sky_start(t)
                 ok(c) if not e else err(c, e)
         elif c == "tle":                                # descargar/actualizar el TLE (en segundo plano)
@@ -370,7 +416,8 @@ class ApiSession:
                 h.peak_stop()
                 ok(c)
             else:
-                e = h.peak_start()
+                kw = {k: _num(d.get(k)) for k in ("span", "step") if _num(d.get(k)) is not None}
+                e = h.peak_start(**kw)
                 ok(c) if not e else err(c, e)
         elif c == "drift":                              # barrido por deriva (H1): {"on":true} arranca, {"on":false} para
             if d.get("on") is False:
@@ -407,6 +454,16 @@ class ApiSession:
             good &= f is not None and 0 < f < 1e11 and g.set_tx_freq(round(f))
         if isinstance(d.get("split"), bool):
             good &= g.set_split(d["split"])
+        bw = d.get("bw")
+        if isinstance(bw, int) and not isinstance(bw, bool):
+            good &= 100 <= bw <= 500000 and g.set_bandwidth(bw) is not False
+        if isinstance(d.get("band"), str):              # banda de aficionado: lo último que hubo en ella
+            m, b = h.rig_memory(), rigtools.band_by_name(d["band"])
+            if m is None or b < 0:
+                err(c, "band")
+                return
+            good &= m.goto_band(b, g)
+            h.save_rig_memory()
         if "tone" in d:
             t = _num(d.get("tone"))
             good &= t is not None and 0 <= t <= 260 and g.set_tone(round(t * 10))

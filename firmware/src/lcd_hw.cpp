@@ -444,6 +444,18 @@ namespace LcdHw {
             st.sky = t;
             st.trk = who;
         }
+        st.ibpMode = sk.tracking() && sk.target() == RC::SKY_IBP ? (Drv::ibp().longPath ? 2 : 1) : 0;
+        st.ibpText = st.ibpMode ? st.sky : std::string();
+        {
+            const RC::SignalSweep& sw = Drv::sweep();             // barrido de señal / auto-pico (página Antena)
+            st.sweepRun = sw.running(); st.sweepPeak = sw.peak(); st.sweepDone = sw.done();
+            st.sweepI = sw.index(); st.sweepN = sw.count(); st.sweepAz = sw.target();
+            st.sweepBest = sw.bestAz(); st.sweepBestDb = sw.bestDb();
+            if (!sw.peak()) {
+                st.sweepPts.clear();
+                for (const RC::SignalSweep::Pt& p : sw.points()) st.sweepPts.push_back({ p.az, p.db });
+            }
+        }
         st.ver = ROTOR_VERSION; st.name = Cfg.name; st.call = Cfg.aprs.callsign;
         st.board = ROTOR_BOARD; st.chip = Board::chip(); st.drv = Drv::name();
         st.ip = Net::up() ? Net::ip() : std::string();
@@ -475,6 +487,13 @@ namespace LcdHw {
             st.step = Cat::step();
             const RC::CatTracker& t = Cat::tracker();
             st.tracking = t.enabled && t.active; st.trackName = t.name; st.doppler = t.doppler;
+            st.split = c.split; st.bw = c.bw; st.canBw = Cfg.catProto == RC::CAT_SDRCONNECT;
+            { const int b = RC::bandOf(c.freq); st.band = b >= 0 ? RC::BANDS[b].name : ""; }
+            if (st.bandNames.empty()) for (int i = 0; i < RC::BAND_N; i++) st.bandNames.push_back(RC::BANDS[i].name);
+            st.mems.clear();
+            for (const RC::RigMem& m : Cfg.rigMem.mem) st.mems.push_back({ m.name, m.f, m.m });
+            { const int b = RC::Ibp::bandOf(c.freq); st.ibpOnAir.clear();
+              if (b >= 0) { const int k = RC::Ibp::onAir(b, (int64_t)time(nullptr)); st.ibpOnAir = std::string(RC::Ibp::BEACONS[k].call) + " " + RC::Ibp::BEACONS[k].where; } }
         }
     }
 
@@ -510,6 +529,14 @@ namespace LcdHw {
                     case Lcd::CatOp::TRACK:   Cat::tracker().enabled = c.value != 0; Cat::tracker().reset(); break;
                     case Lcd::CatOp::PTT_ON:  if (Cfg.catPtt) e->setPtt(true); break;
                     case Lcd::CatOp::PTT_OFF: e->setPtt(false); break;
+                    case Lcd::CatOp::FREQ:    e->setFreq(c.f); break;
+                    case Lcd::CatOp::BAND:    Cfg.rigMem.gotoBand(RC::bandByName(c.text), *e); Config::save(); break;
+                    case Lcd::CatOp::MEM_GO:  Cfg.rigMem.recall(c.value, *e); break;
+                    case Lcd::CatOp::MEM_SAVE: if (Cfg.rigMem.save(-1, "", e->state())) Config::save(); break;
+                    case Lcd::CatOp::MEM_DEL: if (Cfg.rigMem.remove(c.value)) Config::save(); break;
+                    case Lcd::CatOp::SPLIT:   e->setSplit(c.value != 0); break;
+                    case Lcd::CatOp::TONE:    e->setTone(c.value); break;
+                    case Lcd::CatOp::BW:      e->setBandwidth(c.value); break;
                     case Lcd::CatOp::NONE:    break;
                 }
                 break;
@@ -536,6 +563,26 @@ namespace LcdHw {
                 delay(200);
                 Board::reboot();
                 break;
+            case Lcd::Cmd::SWEEP:
+            case Lcd::Cmd::PEAK: {
+                RC::SignalSweep& sw = Drv::sweep();
+                if (!c.value) { sw.stop(); r.stop(); break; }
+                double az, el;
+                r.getPos(az, el);
+                if (!r.hasEl()) el = 0;
+                std::string err;
+                const bool ok = c.cmd == Lcd::Cmd::PEAK ? sw.start(az - 10, az + 10, 2, el, true, millis(), err)
+                                                        : sw.start(0, 355, 5, el, false, millis(), err);
+                if (ok) Drv::sky().stopTracking();
+                break;
+            }
+            case Lcd::Cmd::IBP: {
+                std::string err;
+                if (!c.value) { Drv::skyStart(RC::SKY_OFF, err); break; }
+                Drv::ibp().longPath = c.value == 2;
+                if (!Drv::skyStart(RC::SKY_IBP, err)) logf("IBP: %s\n", err.c_str());
+                break;
+            }
             case Lcd::Cmd::NONE: break;
         }
     }

@@ -37,7 +37,8 @@ DEFAULTS: dict = {
     # p. ej. 3081 IC-9700, 1035 FT-991, 2014 TS-2000), "rigctl" (rigctld de la red: SDR++, gqrx) o "sdrconnect" (SDRplay)
     "cat": {"type": "none", "name": "", "model": 1, "device": "/dev/ttyUSB1", "speed": 19200, "civ": "", "conf": "",
             "internalPort": 4536, "rigctld": "", "host": "127.0.0.1", "port": 0, "pollMs": 300, "ptt": False,
-            "pttMaxS": 180, "trackStep": 50, "server": True, "serverPort": 4532},
+            "pttMaxS": 180, "trackStep": 50, "server": True, "serverPort": 4532,
+            "bands": {}, "mem": []},   # bands: última frecuencia y modo de cada banda; mem: memorias (rigtools.py)
 }
 
 DEFAULTS["wind"] = {"on": False, "park": 15.0, "resume": 10.0, "hold": 15}   # proteccion por viento (wind.py)

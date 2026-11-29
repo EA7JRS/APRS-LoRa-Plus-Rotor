@@ -9,15 +9,15 @@ from __future__ import annotations
 
 import time
 
-from . import astro, geo
+from . import astro, geo, rigtools
 from .heading import ang_diff
 
-OFF, SUN, MOON, P2P, SAT, RADEC = 0, 1, 2, 3, 4, 5
-NAMES = {OFF: "off", SUN: "sun", MOON: "moon", P2P: "p2p", SAT: "sat", RADEC: "radec"}
+OFF, SUN, MOON, P2P, SAT, RADEC, IBP = 0, 1, 2, 3, 4, 5, 6
+NAMES = {OFF: "off", SUN: "sun", MOON: "moon", P2P: "p2p", SAT: "sat", RADEC: "radec", IBP: "ibp"}
 
 
 def parse(s) -> int:
-    return {"off": OFF, "sun": SUN, "moon": MOON, "p2p": P2P, "sat": SAT, "radec": RADEC}.get(s, -1) if isinstance(s, str) else -1
+    return {"off": OFF, "sun": SUN, "moon": MOON, "p2p": P2P, "sat": SAT, "radec": RADEC, "ibp": IBP}.get(s, -1) if isinstance(s, str) else -1
 
 
 def position(target: int, lat: float, lon: float, t: float, refraction: bool = True) -> tuple[float, float] | None:
@@ -54,6 +54,10 @@ class SkyRotor:
         self._pass_at = -1e9
         self._aimed: tuple[float, float] | None = None
         self._last = -1e9
+        self.ibp_rig = None                                   # IBP: la emisora del CAT (su frecuencia elige la banda)
+        self.ibp_lp = False                                   # camino largo
+        self.ibp_band = self.ibp_beacon = -1
+        self.ibp_left = 0
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -71,7 +75,9 @@ class SkyRotor:
         t = time.time() if t is None else t
         if pos is None:
             return "no station position (aprs.lat / lon or lan.pos)"
-        if target in (SUN, MOON, SAT, RADEC) and t < 1704067200:
+        if target == IBP and self.ibp_rig is None:
+            return "no cat"
+        if target in (SUN, MOON, SAT, RADEC, IBP) and t < 1704067200:
             return "no time (GPS or NTP)"
         if target == P2P and self.peer is None:
             return "no peer position (P2P: locator / coords, app or APRS)"
@@ -131,6 +137,16 @@ class SkyRotor:
             if now - self._pass_at > 30.0:                     # refresca la prediccion del paso cada 30 s
                 self.sat_pass = self.sat.next_pass(self.lat, self.lon, self.alt, tt, self.min_el, self.horizon_h)
                 self._pass_at = now
+        elif self.target == IBP:
+            tt = time.time() if t is None else t
+            self.ibp_band = rigtools.ibp_band_of(self.ibp_rig.st.freq if self.ibp_rig else 0)
+            a = rigtools.ibp_aim(self.ibp_band, tt, self.lat, self.lon, self.ibp_lp) if self.ibp_band >= 0 else None
+            if a is None:
+                self.ibp_beacon = -1
+                return                                        # fuera de las frecuencias de las balizas: espera
+            az, self.dist, self.ibp_beacon = a[0], a[1] * 1000.0, a[2]
+            el = 0.0
+            self.ibp_left = rigtools.ibp_left(tt)
         elif self.target == RADEC:
             az, el = astro.radec_to_azel(self.ra, self.dec, self.lat, self.lon, time.time() if t is None else t)
             if self.refraction:
@@ -138,7 +154,7 @@ class SkyRotor:
         else:
             az, el = position(self.target, self.lat, self.lon, time.time() if t is None else t, self.refraction)
         self.az, self.el = az, el
-        self.below = self.target != P2P and el < self.min_el   # P2P siempre apunta (enlace fijo al horizonte)
+        self.below = self.target not in (P2P, IBP) and el < self.min_el   # P2P e IBP siempre apuntan (al horizonte)
         if self.below:
             return
         if self._aimed and ang_diff(az, self._aimed[0]) < self.step and abs(el - self._aimed[1]) < self.step:
@@ -166,6 +182,14 @@ class SkyRotor:
             if self.sat_pass:
                 d["maxel"] = round(self.sat_pass["maxel"])
                 d["los"] = time.strftime("%H:%M", time.gmtime(self.sat_pass["los"]))   # UTC
+        elif self.target == IBP:
+            if self.ibp_beacon < 0:
+                d["wait"] = "freq"
+            else:
+                b = rigtools.BEACONS[self.ibp_beacon]
+                d.update(n=b[0], loc=b[1], band=rigtools.IBP_BANDS[self.ibp_band][1], km=round(self.dist / 1000.0), left=self.ibp_left)
+                if self.ibp_lp:
+                    d["lp"] = True
         elif self.target == RADEC:
             d["ra"], d["dec"] = round(self.ra, 3), round(self.dec, 3)
             if self.ra_name:

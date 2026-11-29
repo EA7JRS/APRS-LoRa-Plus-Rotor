@@ -307,6 +307,13 @@ En la Raspberry Pi, `cat.type: "hamlib"` usa el `rigctld` real de Hamlib con cua
 
 **PTT**: apagado por defecto (`cat.ptt: false`). Activado, solo emite mientras se mantiene pulsado y se suelta solo a los `cat.pttMaxS` segundos. Los receptores (SDRconnect, SDR++) no tienen PTT.
 
+**Bandas y memorias**: cada banda de aficionado (160 m … 23 cm) recuerda su última frecuencia y modo; al volver a ella, se pone lo que había (`cat.bands`). Hasta **20 memorias** con nombre, frecuencia, modo, subida (*split*) y tono CTCSS (`cat.mem`). En la pantalla: tocar la frecuencia abre el **teclado** (MHz) con los botones de banda; *⚙ > Memorias* tiene la lista (tocar = sintonizar; *Borrar*), *Guardar*, *Split*, el **tono CTCSS** (− / +, la tabla de 50) y el **filtro** (SDRconnect). En la WebUI y la app, lo mismo (órdenes `catset` `band` / `bw` y `mem`).
+
+**Antena** (*⚙ > Antena* en la pantalla, tarjeta CAT de la WebUI):
+- **Barrido de señal**: el rotor gira (de serie 0-355° en pasos de 5°), espera en cada punto a que se asiente, mide el S-meter (`lv`, dB sobre S9) y dibuja el **diagrama polar**; al final dice el máximo (afinado con una parábola) y *Apuntar al máximo* lleva la antena allí. Con microSD, CSV en `/rotor/sweep-AAAAMMDD-HHMMSS.csv` (Raspberry: `/var/lib/aprs-lora-plus-rotor/sweeps`). Sirve para ver de dónde viene una señal o el diagrama de la antena con una baliza.
+- **Auto-pico ±10°**: el mismo barrido en pasos de 2° alrededor de donde apunta, y termina en el máximo (orden `peak`). En la Raspberry con sonda del SDR (`peak.host`) usa esa en su lugar.
+- **Balizas IBP** del NCDXF / IARU: con la emisora en 14.100, 18.110, 21.150, 24.930 o 28.200 MHz, el rotor apunta cada 10 s a la baliza que está emitiendo (18 balizas, ciclo de 3 min), por el camino **corto** o **largo** (`track` `ibp`). La pantalla y la WebUI dicen cuál es, dónde está, la distancia y los segundos que le quedan.
+
 ## 13. Control por mensajes APRS (LoRa)
 
 En placas con módulo LoRa (ESP32 / ESP32-S3 con módulo externo, Pico con el HAT SX1262) o en la Raspberry Pi con un TNC KISS. Frecuencia por defecto: 433,775 MHz, SF12, BW 125 kHz, CR 4/5 (`lora.*`).

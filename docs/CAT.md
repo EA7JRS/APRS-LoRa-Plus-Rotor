@@ -100,3 +100,13 @@ Solo se admiten los tonos estándar de cada tabla. SO-50 necesita además 74,4 H
 Servidor Hamlib NET rigctl (protocolo 0, como gqrx) en `rigctldPort` (4532): `f`/`F`, `m`/`M`, `v`/`V`, `t`/`T`, `s`/`S`, `i`/`I`, `x`/`X`, `c`/`C`, `u`/`U TONE`, `l STRENGTH`, `\dump_state`, `\chk_vfo`, `\get_powerstat`, `q`. En Hamlib: `rigctl -m 2 -r IP:4532`; en WSJT-X: *Rig: Hamlib NET rigctl*, *Network Server* `IP:4532`. Lo anuncia por mDNS (`_rigctld._tcp`).
 
 Si la emisora se usa a la vez desde el PC con su propio programa, no conectar ese programa al mismo puerto serie: usar el rigctld de la caja.
+
+## Bandas, memorias, barrido de señal e IBP
+
+- **Bandas**: 15 de aficionado (160 m … 23 cm, límites amplios de las tres regiones). Cada una recuerda su última frecuencia y modo (`cat.bands`, se guarda al cambiar de banda); sin nada guardado, la de partida de la Región 1 (14.200 USB, 145.500 FM…). Orden `catset` `band`.
+- **Memorias**: hasta 20 con nombre, frecuencia, modo, subida (*split*) y tono (`cat.mem`). Orden `mem` (`save`, `go`, `del`).
+- **Nivel**: además del S-meter 0-15, `lv` en dB sobre S9 con la resolución de la emisora (Icom / Yaesu 0-255, Kenwood 0-30, FT-817 0-15, SDRconnect dBm, rigctl `STRENGTH`).
+- **Filtro**: `catset` `bw` (Hz), solo SDRconnect (`filter_bandwidth`).
+- **Barrido de señal** (`sweep`): el rotor va punto a punto, espera a llegar (±1,5°) y 0,8 s, promedia el nivel 1,5 s; el máximo se afina con una parábola. CSV en la microSD (placas) o en `/var/lib/aprs-lora-plus-rotor/sweeps` (Raspberry). **Auto-pico** (`peak`): ±10° en pasos de 2° y termina en el máximo.
+- **Balizas IBP** (`track` `ibp`, `lp` camino largo): 4U1UN, VE8AT, W6WX, KH6RS, ZL6B, VK6RBP, JA2IGY, RR9O, VR2B, 4S7B, ZS6DN, 5Z4B, 4X6TU, OH2B, CS3B, LU4AA, OA4B, YV5B, 10 s cada una en 14.100 → 18.110 → 21.150 → 24.930 → 28.200 (ciclo de 3 min desde las 00:00 UTC). Locator de la tabla de www.ncdxf.org (centro del cuadro de 6 caracteres). Necesita la posición de la estación y la hora.
+- Pantalla: tocar la frecuencia (teclado y bandas), *⚙ > Memorias*, *⚙ > Antena* (diagrama polar). WebUI: tarjeta CAT. Sin probar con emisoras reales.

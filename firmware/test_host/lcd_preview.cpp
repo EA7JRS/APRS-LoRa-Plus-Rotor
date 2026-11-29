@@ -291,10 +291,104 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     for (int i = 0; i < 6; i++) CHECK(L.modeBtn[i].x + L.modeBtn[i].w <= W && L.modeBtn[i].y + L.modeBtn[i].h <= H);
     CHECK(L.pttBtn.y + L.pttBtn.h <= H && L.trackCard.y + L.trackCard.h <= L.tuneDown.y);
     CHECK(Lcd::Ui::fmtFreqPublic(145825000) == "145.825.000" && Lcd::Ui::fmtFreqPublic(7074000) == "7.074.000");
-    center(L.catBtn, x, y);
-    ui.touch(true, x, y, 10100, s);
-    ui.touch(false, 0, 0, 10150, s);
-    CHECK(ui.page == Lcd::Ui::MAIN);
+    // ---- teclado y bandas (tocar la frecuencia)
+    {
+        static const char* const BN[15] = { "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "4m", "2m", "70cm", "23cm" };
+        s.bandNames.assign(BN, BN + 15); s.band = "20m";
+        int kx, ky;
+        center(L.freqCard, kx, ky);
+        ui.touch(true, kx, ky, 10200, s); ui.touch(false, 0, 0, 10210, s);
+        CHECK(ui.page == Lcd::Ui::KEY);
+        for (int i = 0; i < 14; i++) { const Lcd::Rect r = ui.keyRectPublic(i); CHECK(r.x >= 0 && r.x + r.w <= W && r.y > L.hdrH && r.y + r.h <= H && r.h >= 30); }
+        for (int i = 0; i < 15; i++) { const Lcd::Rect r = ui.bandRectPublic(i, 15); CHECK(r.x >= 0 && r.x + r.w <= W && r.y + r.h <= H && r.h >= 28); }
+        auto key = [&](int i) { int a, b; center(ui.keyRectPublic(i), a, b); Lcd::UiCmd k = ui.touch(true, a, b, 10300, s); ui.touch(false, 0, 0, 10310, s); return k; };
+        key(6); key(10); key(9); key(0); key(3); key(4);            // 7 0 . 1 4 5 -> "70.145"? (7, 0, ., 1, 4, 5)
+        CHECK(ui.entryPublic() == "70.145");
+        key(11); CHECK(ui.entryPublic() == "70.14");
+        ui.draw(fb, s);
+        writePpm(fb, p + "cat_key.ppm");
+        Lcd::UiCmd k = key(13);
+        CHECK(k.cmd == Lcd::Cmd::CAT && k.cat == Lcd::CatOp::FREQ && k.f == 70140000ULL && ui.page == Lcd::Ui::CAT);
+        ui.touch(true, kx, ky, 10400, s); ui.touch(false, 0, 0, 10410, s);
+        int bx, by; center(ui.bandRectPublic(12, 15), bx, by);
+        k = ui.touch(true, bx, by, 10420, s); ui.touch(false, 0, 0, 10430, s);
+        CHECK(k.cat == Lcd::CatOp::BAND && k.text == "2m" && ui.page == Lcd::Ui::CAT);
+    }
+    // ---- memorias (menú ⚙ > Memorias)
+    {
+        s.mems = { { "ISS", 145800000, "FM" }, { "SO-50", 436795000, "FM" }, { "FT8 20m", 14074000, "PKTUSB" }, { "Repetidor Jerez", 145650000, "FM" } };
+        s.tone = 670; s.split = false; s.canBw = W == 320; s.bw = 12500; s.freq = 145800000;
+        ui.touch(true, L.infoX, L.infoY, 10500, s); ui.touch(false, 0, 0, 10510, s);
+        CHECK(ui.page == Lcd::Ui::MENU);
+        ui.draw(fb, s);
+        writePpm(fb, p + "menu_cat.ppm");
+        for (int i = 0; i < 5; i++) { const Lcd::Rect r = ui.menuRectPublic(i, 5); CHECK(r.y + r.h <= H); }
+        int mx, my; center(ui.menuRectPublic(3, 5), mx, my);
+        ui.touch(true, mx, my, 10520, s); ui.touch(false, 0, 0, 10530, s);
+        CHECK(ui.page == Lcd::Ui::MEM);
+        ui.draw(fb, s);
+        writePpm(fb, p + "cat_mem.ppm");
+        for (int i = 0; i < 9; i++) { const Lcd::Rect r = ui.memBtnPublic(i); CHECK(r.x >= 0 && r.x + r.w <= W && r.y + r.h <= H && r.y > L.hdrH); }
+        CHECK(ui.memRowPublic(0).y > L.hdrH && ui.memRowPublic(0).y + ui.memRowPublic(0).h <= ui.memBtnPublic(0).y);
+        int rx, ry; center(ui.memRowPublic(1), rx, ry);
+        Lcd::UiCmd m = ui.touch(true, rx, ry, 10540, s); ui.touch(false, 0, 0, 10550, s);
+        CHECK(m.cat == Lcd::CatOp::MEM_GO && m.value == 1);
+        center(ui.memBtnPublic(6), rx, ry);
+        m = ui.touch(true, rx, ry, 10560, s); ui.touch(false, 0, 0, 10570, s);
+        CHECK(m.cat == Lcd::CatOp::TONE && m.value == 693);
+        center(ui.memBtnPublic(5), rx, ry);
+        m = ui.touch(true, rx, ry, 10580, s); ui.touch(false, 0, 0, 10590, s);
+        CHECK(m.cat == Lcd::CatOp::TONE && m.value == 0);
+        center(ui.memBtnPublic(0), rx, ry);
+        m = ui.touch(true, rx, ry, 10600, s); ui.touch(false, 0, 0, 10610, s);
+        CHECK(m.cat == Lcd::CatOp::MEM_SAVE);
+        center(ui.memBtnPublic(3), rx, ry);
+        ui.touch(true, rx, ry, 10620, s); ui.touch(false, 0, 0, 10630, s);
+        center(ui.memRowPublic(0), rx, ry);
+        m = ui.touch(true, rx, ry, 10640, s); ui.touch(false, 0, 0, 10650, s);
+        CHECK(m.cat == Lcd::CatOp::MEM_DEL && m.value == 0);
+        if (s.canBw) {
+            center(ui.memBtnPublic(8), rx, ry);
+            m = ui.touch(true, rx, ry, 10660, s); ui.touch(false, 0, 0, 10670, s);
+            CHECK(m.cat == Lcd::CatOp::BW && m.value == 15000);
+        }
+        ui.touch(true, L.infoX, L.infoY, 10680, s); ui.touch(false, 0, 0, 10690, s);   // × al menú
+        CHECK(ui.page == Lcd::Ui::MENU);
+        // ---- antena
+        center(ui.menuRectPublic(4, 5), mx, my);
+        ui.touch(true, mx, my, 10700, s); ui.touch(false, 0, 0, 10710, s);
+        CHECK(ui.page == Lcd::Ui::ANT);
+        s.sweepPts.clear();
+        for (int a = 0; a < 360; a += 10) { const double d = std::fabs(std::remainder(a - 120.0, 360.0)); s.sweepPts.push_back({ (double)a, 12 - 0.004 * d * d + (a == 300 ? 6 : 0) }); }
+        s.sweepDone = true; s.sweepBest = 120.4; s.sweepBestDb = 12.1; s.az = 118;
+        s.ibpMode = 1; s.ibpText = "4U1UN New York · 20m · 296° · 5770 km · 7 s";
+        ui.draw(fb, s);
+        writePpm(fb, p + "cat_ant.ppm");
+        for (int i = 0; i < 5; i++) { const Lcd::Rect r = ui.antBtnPublic(i); CHECK(r.x >= 0 && r.x + r.w <= W && r.y + r.h <= H && r.y > L.hdrH); }
+        int ax, ay; center(ui.antBtnPublic(0), ax, ay);
+        Lcd::UiCmd an = ui.touch(true, ax, ay, 10720, s); ui.touch(false, 0, 0, 10730, s);
+        CHECK(an.cmd == Lcd::Cmd::SWEEP && an.value == 1);
+        center(ui.antBtnPublic(3), ax, ay);
+        an = ui.touch(true, ax, ay, 10740, s); ui.touch(false, 0, 0, 10750, s);
+        CHECK(an.cmd == Lcd::Cmd::IBP && an.value == 2);
+        center(ui.antBtnPublic(2), ax, ay);
+        an = ui.touch(true, ax, ay, 10760, s); ui.touch(false, 0, 0, 10770, s);
+        CHECK(an.cmd == Lcd::Cmd::IBP && an.value == 0);
+        center(ui.antBtnPublic(4), ax, ay);
+        an = ui.touch(true, ax, ay, 10780, s); ui.touch(false, 0, 0, 10790, s);
+        CHECK(an.cmd == Lcd::Cmd::GOTO && std::fabs(an.az - 120.4) < 1e-9);
+        s.sweepRun = true; s.sweepPeak = false; s.sweepI = 12; s.sweepN = 72; s.sweepAz = 60;
+        ui.draw(fb, s);
+        writePpm(fb, p + "cat_ant_run.ppm");
+        center(ui.antBtnPublic(0), ax, ay);
+        an = ui.touch(true, ax, ay, 10800, s); ui.touch(false, 0, 0, 10810, s);
+        CHECK(an.cmd == Lcd::Cmd::SWEEP && an.value == 0);
+        s.sweepRun = false; s.sweepDone = false; s.sweepPts.clear(); s.sweepBest = NAN; s.ibpMode = 0;
+        ui.touch(true, L.infoX, L.infoY, 10820, s); ui.touch(false, 0, 0, 10830, s);
+        ui.touch(true, L.infoX, L.infoY, 10840, s); ui.touch(false, 0, 0, 10850, s);
+        CHECK(ui.page == Lcd::Ui::MAIN);
+        s.mems.clear();
+    }
     s.catOn = false;
 
     // ---- todo dentro de la pantalla

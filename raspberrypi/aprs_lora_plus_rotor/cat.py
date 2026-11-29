@@ -21,6 +21,8 @@ import os
 import shutil
 import time
 
+from . import rigtools
+
 log = logging.getLogger("cat")
 
 C_KMS = 299792.458
@@ -81,6 +83,8 @@ class RigState:
         self.split = False
         self.smeter = -1
         self.tone = 0           # CTCSS de emisión, décimas de Hz (0 = no)
+        self.level = None       # nivel en dB sobre S9 (más fino que smeter: barrido y auto-pico)
+        self.bw = 0             # ancho del filtro en Hz (si la emisora lo dice)
 
 
 class Rig:
@@ -99,6 +103,7 @@ class Rig:
     def set_split(self, on: bool) -> bool: return False
     def toggle_vfo(self) -> bool: return False
     def set_tone(self, dhz: int) -> bool: return False
+    def set_bandwidth(self, hz: int) -> bool: return False
 
     def set_vfo(self, v: str) -> bool:
         return True if v == self.st.vfo else self.toggle_vfo()
@@ -219,6 +224,7 @@ class RigctlClientRig(Rig):
                     if lv:
                         try:
                             self.st.smeter = smeter_from_db(float(lv[0]))
+                            self.st.level = float(lv[0])
                         except ValueError:
                             pass
                     i = await self._query(r, w, "i", "i")
@@ -240,6 +246,7 @@ class RigctlClientRig(Rig):
                     log.warning("rigctl %s:%s: %s", self.host, self.port, e)
                 self.st.link = False
                 self.st.smeter = -1
+                self.st.level = None
                 if w:
                     w.close()
                 await asyncio.sleep(2)
@@ -367,6 +374,13 @@ class SdrConnectRig(Rig):
     def set_tone(self, dhz: int) -> bool:
         return True                     # receptor: nada que emitir
 
+    def set_bandwidth(self, hz: int) -> bool:
+        if not self._w:
+            return False
+        self._send(self.msg("set_property", "filter_bandwidth", str(int(hz))))
+        self.st.bw = int(hz)
+        return True
+
     def set_mode(self, mode: str) -> bool:
         m = norm_mode(mode)
         d = {"FM": "NFM", "PKTFM": "NFM", "WFM": "WFM", "AM": "AM", "USB": "USB", "PKTUSB": "USB",
@@ -398,6 +412,9 @@ class SdrConnectRig(Rig):
             elif prop == "signal_power" and v:
                 self.dbm = float(v)
                 self.st.smeter = smeter_from_db(self.dbm + 73.0)
+                self.st.level = self.dbm + 73.0
+            elif prop == "filter_bandwidth" and v:
+                self.st.bw = int(float(v))
         except ValueError:
             pass
 
@@ -724,6 +741,16 @@ class Cat:
             d["tf"] = s.tx_freq
         if s.tone:
             d["tn"] = s.tone / 10
+        if s.level is not None:
+            d["lv"] = round(s.level, 1)
+        if s.bw:
+            d["bw"] = s.bw
+        b = rigtools.band_of(s.freq)
+        if b >= 0:
+            d["band"] = rigtools.BANDS[b][0]
+        b = rigtools.ibp_band_of(s.freq)
+        if b >= 0:
+            d["ibp"] = rigtools.BEACONS[rigtools.ibp_on_air(b, time.time())][0]
         return d
 
     async def rigctld_client(self, reader, writer):

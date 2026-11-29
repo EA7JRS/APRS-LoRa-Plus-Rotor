@@ -20,8 +20,8 @@ namespace SdLog {
     void info(JsonObject o);            // estado para el evento info ("sd")
     bool ok();                          // tarjeta montada
     std::string summary();              // para la pantalla: "1820 MB libres · 245 líneas", "sin tarjeta"; vacío = apagado
-#if ROTOR_HAS_SD
     bool writeFile(const char* name, const std::string& data);   // fichero entero en /rotor (barridos de señal); false sin tarjeta
+#if ROTOR_HAS_SD
     void webList(String& html);         // lista de ficheros para la WebUI
     bool webOpen(const String& name, fs::File& f);   // nombre sin carpeta (AAAA-MM-DD.csv)
 #endif

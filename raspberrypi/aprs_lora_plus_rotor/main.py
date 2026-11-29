@@ -35,8 +35,9 @@ import sys
 import threading
 import time
 
-from . import __version__, antennas, astro, board, geo, sat, pointing, peak, drift
+from . import __version__, antennas, astro, board, geo, sat, pointing, peak, drift, rigtools
 from .api import ApiHost, ApiSession, pos_event  # noqa: F401
+from .protocols import ST_BUSY, ST_MOVING
 from .aprs import AprsConfig, AprsControl, LORA_HEADER, parse_position, status_line
 from .bluez import Bluetooth
 from .cat import Cat
@@ -107,6 +108,10 @@ class Daemon(ApiHost):
         self.stop_event = asyncio.Event()
         self.bt: Bluetooth | None = None
         self.cat = Cat(d["cat"]) if d["cat"]["type"] != "none" else None
+        self.rigmem = rigtools.RigMemory()                 # bandas y memorias de la emisora (cat.bands / cat.mem)
+        self.rigmem.from_cfg(d["cat"])
+        self.sweep = rigtools.SignalSweep()                # barrido de señal / auto-pico con el S-meter del CAT
+        self.sky.ibp_rig = self.cat.rig if self.cat else None
         self._peak: dict = {}                              # estado del auto-pico con el SDR
         self._drift: dict = {}                             # estado del barrido por deriva
         self._aim: dict | None = None                      # objetivo seguido desde la app (nombre + az/el), para la WebUI
@@ -154,6 +159,10 @@ class Daemon(ApiHost):
             e["att"] = a
         if self._peak:
             e["peak"] = {k: v for k, v in self._peak.items() if k != "stop"}
+        elif self.sweep.peak and (self.sweep.running or self.sweep.done):
+            e["peak"] = self.sweep.peak_info()             # auto-pico con el S-meter del CAT
+        if not self.sweep.peak and (self.sweep.running or self.sweep.done):
+            e["sweep"] = self.sweep.info(False)
         if self._drift:
             e["drift"] = {k: v for k, v in self._drift.items() if k != "stop"}
         return e
@@ -439,8 +448,69 @@ class Daemon(ApiHost):
                 "rms": round(self.pmodel.residual(pts), 3) if pts else 0.0}
 
     # ---- auto-pico con el SDR -------------------------------------------------------------------------------------------
-    def peak_start(self) -> str:
+    # ---- bandas, memorias y barrido de señal con el CAT --------------------------------------------------------------------
+    def rig_memory(self):
+        return self.rigmem if self.cat else None
+
+    def save_rig_memory(self):
+        self.rigmem.dirty = False
+        self.rigmem.to_cfg(self.cfg.data["cat"])
+        self.cfg.save()
+
+    def sweep_start(self, frm: float, to: float, step: float, el, peak: bool = False) -> str:
+        if not self.cat:
+            return "no cat"
+        az, cur_el = self.rotor.get_pos()
+        e = self.sweep.start(frm, to, step, float(el) if el is not None else (cur_el if self.rotor.has_el else 0.0), peak, time.monotonic())
+        if not e:
+            self.sky.stop_tracking()
+        return e
+
+    def sweep_stop(self):
+        if self.sweep.running:
+            self.sweep.stop()
+            self.rotor.stop()
+
+    def sweep_info(self) -> dict | None:
+        return self.sweep.info(True) if self.sweep.pts else None
+
+    async def rig_loop(self):
+        """Cada banda recuerda su frecuencia y modo; el barrido de señal mueve el rotor y lee el S-meter."""
+        last_note = 0.0
+        while True:
+            now = time.monotonic()
+            if self.cat and now - last_note >= 1.0:
+                last_note = now
+                self.rigmem.note(self.cat.rig.st)
+            if self.sweep.running and self.cat:
+                az, _ = self.rotor.get_pos()
+                moving = bool(self.rotor.status() & (ST_MOVING | ST_BUSY))
+                act, ta, te = self.sweep.tick(now, az, moving, self.cat.rig.st.level)
+                if act == rigtools.SignalSweep.AIM:
+                    self.rotor.set_pos(ta, te) if self.rotor.has_el else self.rotor.set_az(ta)
+                if not self.sweep.running and not self.sweep.peak:
+                    self._sweep_csv()
+            await asyncio.sleep(0.1 if self.sweep.running else 0.5)
+
+    def _sweep_csv(self):
+        d = "/var/lib/aprs-lora-plus-rotor/sweeps"
+        try:
+            os.makedirs(d, exist_ok=True)
+            t = time.gmtime()
+            with open(os.path.join(d, time.strftime("sweep-%Y%m%d-%H%M%S.csv", t)), "w", encoding="utf-8") as f:
+                f.write(self.sweep.csv(time.strftime("%Y-%m-%dT%H:%M:%SZ", t)))
+        except OSError as e:
+            log.warning("barrido: %s", e)
+
+    def peak_start(self, span=None, step=None) -> str:
         cfg = self.cfg.data["peak"]
+        if not cfg["host"] and self.cat:                     # sin sonda del SDR: con el S-meter del CAT, solo en acimut
+            az, _ = self.rotor.get_pos()
+            sp, st = float(span or 10.0), float(step or 2.0)
+            if not 1 <= sp <= 90:
+                return "span 1-90"
+            self._peak = {}
+            return self.sweep_start(az - sp, az + sp, st, None, True)
         if not cfg["host"]:
             return "no probe (configura peak.host)"
         if self._peak.get("running"):
@@ -452,6 +522,8 @@ class Daemon(ApiHost):
     def peak_stop(self):
         if self._peak.get("running"):
             self._peak["stop"] = True
+        if self.sweep.running and self.sweep.peak:
+            self.sweep_stop()
 
     def _peak_scan(self):
         cfg = self.cfg.data["peak"]
@@ -700,6 +772,7 @@ class Daemon(ApiHost):
         asyncio.create_task(self.gps.run())
         asyncio.create_task(self.lan.run())
         asyncio.create_task(self.sky_loop())
+        asyncio.create_task(self.rig_loop())
         asyncio.create_task(self.tle_loop())
         net = d["net"]
         servers = []

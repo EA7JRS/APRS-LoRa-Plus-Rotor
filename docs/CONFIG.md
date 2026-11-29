@@ -105,6 +105,8 @@ Columnas: `utc,event,az,el,taz,tel,fault`. Sucesos: `BOOT`, `MOVE` (objetivo nue
 
 | Clave | Por defecto | |
 |---|---|---|
+| `bands` | {} | `{"20m":[14074000,"PKTUSB"],…}`: última frecuencia y modo de cada banda (lo escribe la caja) |
+| `mem` | [] | memorias: `[{"n":"ISS","f":145800000,"m":"FM","tf":437800000,"t":67.0}]` (hasta 20; `tf` subida, `t` CTCSS Hz) |
 | `proto` | 0 | 0 apagado, 1 Icom CI-V, 2 Yaesu (texto), 3 Yaesu 5 bytes (FT-817/857/897), 4 Kenwood / Elecraft, 5 SDRconnect (SDRplay), 6 rigctl por red |
 | `baud` | 19200 | baudios de la emisora (1-4) |
 | `rx` / `tx` | según placa | pines de la UART (1-4); ver [CAT.md](CAT.md) |

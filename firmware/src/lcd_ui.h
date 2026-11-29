@@ -12,6 +12,8 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include <algorithm>
+#include <cstdlib>
 #include "lcd_gfx.h"
 #include "lcd_fonts_smeter.h"
 #include "lcd_logo.h"
@@ -112,13 +114,30 @@ namespace Lcd {
         bool        tracking = false;               // seguimiento de satélite / Doppler
         std::string trackName;                      // "ISS"
         int32_t     doppler = 0;                    // Hz aplicados a la bajada
+        // Frecuencia, bandas y memorias (páginas KEY / MEM)
+        std::string band;                           // banda de la emisora ("20m"); vacío fuera de las bandas
+        std::vector<std::string> bandNames;         // las 15 de RC::BANDS
+        struct MemView { std::string name; uint64_t f = 0; std::string m; };
+        std::vector<MemView> mems;
+        bool        split = false, canBw = false;   // canBw: la emisora deja cambiar el filtro (SDRconnect)
+        int         bw = 0;                         // Hz
+        // Antena (página ANT): barrido de señal, auto-pico y balizas IBP
+        bool        sweepRun = false, sweepPeak = false, sweepDone = false;
+        int         sweepI = 0, sweepN = 0;
+        double      sweepBest = NAN, sweepBestDb = NAN, sweepAz = NAN;
+        std::vector<std::pair<double, double>> sweepPts;   // (az, dB sobre S9); dB NaN sin lectura
+        int         ibpMode = 0;                    // 0 apagado, 1 camino corto, 2 largo
+        std::string ibpText;                        // «4U1UN New York · 20m · 296° · 5770 km · 7 s» o lo que falta
+        std::string ibpOnAir;                       // con la emisora en una frecuencia IBP: quién emite ahora
     };
 
     // THEME: value = lcd.mode nuevo; PALETTE = lcd.theme; DIM = lcd.dimS; BT = bt.mode; REBOOT: guardar y reiniciar
-    enum class Cmd { NONE, MOVE, STOP, PARK, GOTO, CLEAR_FAULT, BRIGHT, CAT, THEME, PALETTE, DIM, BT, REBOOT };
+    // SWEEP / PEAK: value 1 arranca, 0 para; IBP: value 0 apagado, 1 camino corto, 2 largo
+    enum class Cmd { NONE, MOVE, STOP, PARK, GOTO, CLEAR_FAULT, BRIGHT, CAT, THEME, PALETTE, DIM, BT, REBOOT, SWEEP, PEAK, IBP };
 
     // Órdenes a la emisora desde la pantalla
-    enum class CatOp { NONE, TUNE, STEP, MODE, VFO, TRACK, PTT_ON, PTT_OFF };
+    // FREQ: f (Hz); BAND: text; MEM_GO / MEM_DEL: value = índice; MEM_SAVE; SPLIT: value 0/1; TONE: décimas de Hz; BW: Hz
+    enum class CatOp { NONE, TUNE, STEP, MODE, VFO, TRACK, PTT_ON, PTT_OFF, FREQ, BAND, MEM_GO, MEM_SAVE, MEM_DEL, SPLIT, TONE, BW };
 
     static const char* const CAT_MODES[6] = { "LSB", "USB", "CW", "FM", "AM", "DIG" };
     static const uint32_t CAT_STEPS[7] = { 10, 100, 1000, 5000, 12500, 25000, 100000 };
@@ -129,7 +148,8 @@ namespace Lcd {
         double az = NAN;         // GOTO
         int    value = 0;        // BRIGHT: nuevo brillo (%); CAT TUNE: +1 / -1 pasos; STEP: nuevo paso (Hz); TRACK: 0/1
         CatOp  cat = CatOp::NONE;
-        std::string text;        // CAT MODE: "USB"...
+        std::string text;        // CAT MODE: "USB"...; BAND: "20m"
+        uint64_t    f = 0;       // CAT FREQ: Hz
     };
 
     struct Rect {
@@ -288,7 +308,7 @@ namespace Lcd {
     public:
         explicit Ui(int w = 320, int h = 480, int theme = THEME_APP) : L(Layout::make(w, h)) { setTheme(theme); }
         const Layout L;
-        enum Page { MAIN, MENU, SET, INFO, CAT };
+        enum Page { MAIN, MENU, SET, INFO, CAT, KEY, MEM, ANT };
         Page page = MAIN;
         bool qrBig = false;                          // INFO: el QR del donativo a toda la pantalla (se toca el QR)
 
@@ -394,12 +414,15 @@ namespace Lcd {
         void draw(Fb& fb, const UiState& s) {
             fb.fill(BG);
             header(fb, s);
-            if (page == CAT && !s.catOn) page = MAIN;
+            if ((page == CAT || page == KEY || page == MEM || page == ANT) && !s.catOn) page = MAIN;
             if (page != INFO) qrBig = false;
             if (page == MAIN) mainPage(fb, s);
             else if (page == MENU) menuPage(fb, s);
             else if (page == SET) setPage(fb, s);
             else if (page == INFO) (qrBig ? qrPage(fb) : infoPage(fb, s));
+            else if (page == KEY) keyPage(fb, s);
+            else if (page == MEM) memPage(fb, s);
+            else if (page == ANT) antPage(fb, s);
             else catPage(fb, s);
         }
 
@@ -410,11 +433,17 @@ namespace Lcd {
             if (down && !pressed_) {                                   // empieza un toque
                 pressed_ = true; startMs_ = nowMs; held_ = -1; aiming_ = false; moveSent_ = false; rebootSent_ = false;
                 const int dx = x - L.infoX, dy = y - L.infoY, rr = L.infoR + 14;
-                if (dx * dx + dy * dy <= rr * rr) { page = page == MENU ? MAIN : MENU; qrBig = false; return c; }   // ⚙ menú; × atrás
+                if (dx * dx + dy * dy <= rr * rr) {                    // ⚙ menú; × atrás
+                    page = page == MENU ? MAIN : page == KEY ? CAT : MENU;
+                    qrBig = false; entry_.clear(); return c;
+                }
                 const int tx = x - L.themeX, ty = y - L.infoY, tr = L.infoR + 6;
                 if (tx * tx + ty * ty <= tr * tr) { c.cmd = Cmd::THEME; c.value = (s.themeMode + 1) % 3; return c; }   // auto → claro → oscuro
                 const Rect cb = { L.catBtn.x - 6, 0, L.catBtn.w + 12, L.hdrH };
                 if (s.catOn && cb.in(x, y)) { page = page == CAT ? MAIN : CAT; return c; }
+                if (page == KEY) return keyTouch(x, y, s);
+                if (page == MEM) return memTouch(x, y, s);
+                if (page == ANT) return antTouch(x, y, s);
                 if (page == CAT) return catTouch(x, y, s);
                 if (page == MENU) return menuTouch(x, y, s);
                 if (page == SET) return setTouch(x, y, s);
@@ -461,6 +490,12 @@ namespace Lcd {
         Rect menuRectPublic(int i, int n) const { return menuRect(i, n); }          // pruebas (lcd_preview)
         Rect setOptPublic(int i, int j, int n) const { return setOpt(i, j, n); }
         Rect setRowPublic(int i) const { return setRow(i); }
+        Rect keyRectPublic(int i) const { return keyRect(i); }
+        Rect bandRectPublic(int i, int n) const { return bandRect(i, n); }
+        Rect memRowPublic(int i) const { return memRow(i); }
+        Rect memBtnPublic(int i) const { return memBtn(i); }
+        Rect antBtnPublic(int i) const { return antBtn(i); }
+        const std::string& entryPublic() const { return entry_; }
         bool aiming(uint32_t nowMs) const { return aiming_ && pressed_ && nowMs - startMs_ >= AIM_HOLD_MS; }
         bool busyTouch() const { return pressed_; }
         void setFrameTime(uint32_t ms) { frameMs_ = ms; }
@@ -500,6 +535,9 @@ namespace Lcd {
         bool     pressed_ = false, moveSent_ = false, aiming_ = false, pttSent_ = false;
         int      held_ = -1;
         bool     rebootSent_ = false;
+        std::string entry_;                          // KEY: lo tecleado (MHz)
+        int      memPage_ = 0;                       // MEM: página de la lista
+        bool     memDel_ = false;                    // MEM: tocar una memoria la borra
         uint32_t startMs_ = 0, frameMs_ = 0;
         double   aimAz_ = 0;
 
@@ -530,7 +568,7 @@ namespace Lcd {
             const std::string sub = "Rotor " + s.ver;
             if (L.linkMode == 1 || !s.catOn) fb.text(L.titleX + 1, L.subY, sub.c_str(), *L.hS, SUB);
             // Botón de ajustes (⚙, como la WebUI; abre información, Acerca de y brillo) / volver (×)
-            if (page == MENU || page == SET || page == INFO) {
+            if (page == MENU || page == SET || page == INFO || page == KEY || page == MEM || page == ANT) {
                 fb.ring(L.infoX, L.infoY, L.infoR, 2 * L.k, TITLE);
                 fb.text(L.infoX, L.infoY - L.hT->height / 2 + 1, "×", *L.hT, TITLE, CENTER);
             } else gear(fb, L.infoX, L.infoY, L.infoR, TITLE);
@@ -862,6 +900,7 @@ namespace Lcd {
         UiCmd catTouch(int x, int y, const UiState& s) {
             UiCmd c;
             c.cmd = Cmd::CAT;
+            if (L.freqCard.in(x, y) && s.catLink) { page = KEY; entry_.clear(); c.cmd = Cmd::NONE; return c; }   // teclado y bandas
             if (L.tuneDown.in(x, y)) { held_ = 100; c.cat = CatOp::TUNE; c.value = -1; return c; }
             if (L.tuneUp.in(x, y))   { held_ = 101; c.cat = CatOp::TUNE; c.value = 1; return c; }
             if (L.stepBtn.in(x, y)) {
@@ -893,18 +932,20 @@ namespace Lcd {
 
         // ------------------------------------------------------------------------------------------------- menú ⚙
         // Como el menú ⚙ de la WebUI: cada entrada es una tarjeta con su título y una línea de lo que hay dentro.
-        enum MenuItem { MI_SET, MI_INFO, MI_CAT };
+        enum MenuItem { MI_SET, MI_INFO, MI_CAT, MI_MEM, MI_ANT };
         int menuItems(const UiState& s, int* ids) const {
             int n = 0;
             ids[n++] = MI_SET; ids[n++] = MI_INFO;
-            if (s.catOn) ids[n++] = MI_CAT;
+            if (s.catOn) { ids[n++] = MI_CAT; ids[n++] = MI_MEM; ids[n++] = MI_ANT; }
             return n;
         }
         Rect menuRect(int i, int n) const {
             const int pad = (int)(8 * L.k), cols = L.land ? 2 : 1, top = L.hdrH + pad;
             const int w = (L.W - pad * (cols + 1)) / cols;
-            const int h = L.M->height + (L.land ? 3 : 2) * L.S->height + 2 * pad;
-            (void)n;
+            const int rows = (n + cols - 1) / cols;
+            int h = L.M->height + (L.land ? 3 : 2) * L.S->height + 2 * pad;
+            const int fitH = (L.H - top - pad - (rows - 1) * pad) / std::max(1, rows);
+            if (h > fitH) h = fitH;
             return { pad + (i % cols) * (w + pad), top + (i / cols) * (h + pad), w, h };
         }
         void menuPage(Fb& fb, const UiState& s) {
@@ -914,10 +955,12 @@ namespace Lcd {
                 const Rect r = menuRect(i, n);
                 const bool pr = held_ == 400 + i && pressed_;
                 box(fb, r.x, r.y, r.w, r.h, (int)(10 * L.k), pr ? BTN_ON : CARD, pr ? BTN_ON : CARDB);
-                const char* t = ids[i] == MI_SET ? "Ajustes" : ids[i] == MI_INFO ? "Información" : "Radio (CAT)";
-                const char* d = ids[i] == MI_SET ? "Brillo, paleta, atenuación, Bluetooth, reiniciar"
-                              : ids[i] == MI_INFO ? "Equipo, red, Acerca de y donativo"
-                              : "Emisora, sintonía, modos y Doppler";
+                static const char* const TT[5] = { "Ajustes", "Información", "Radio (CAT)", "Memorias", "Antena" };
+                static const char* const DD[5] = { "Brillo, paleta, atenuación, Bluetooth, reiniciar", "Equipo, red, Acerca de y donativo",
+                                                   "Emisora, sintonía, modos y Doppler", "Memorias, split, CTCSS y filtro",
+                                                   "Barrido de señal, auto-pico y balizas IBP" };
+                const char* t = TT[ids[i]];
+                const char* d = DD[ids[i]];
                 const int pad = (int)(8 * L.k), aw = r.w - 2 * pad - (int)(24 * L.k);
                 fb.text(r.x + 2 * pad, r.y + pad, t, *L.M, pr ? BTN_ONT : FG);
                 int y = r.y + pad + L.M->height;
@@ -934,7 +977,8 @@ namespace Lcd {
             for (int i = 0; i < n; i++) {
                 if (!menuRect(i, n).in(x, y)) continue;
                 held_ = 400 + i;
-                page = ids[i] == MI_SET ? SET : ids[i] == MI_INFO ? INFO : CAT;
+                static const Page PG[5] = { SET, INFO, CAT, MEM, ANT };
+                page = PG[ids[i]];
                 held_ = -1;
                 break;
             }
@@ -1024,6 +1068,285 @@ namespace Lcd {
             const int bn = btOpts(s, bv);
             if (bn > 1) for (int j = 0; j < bn; j++) if (setOpt(3, j, bn).in(x, y)) { held_ = 340 + j; c.cmd = Cmd::BT; c.value = bv[j]; return c; }
             if (setOpt(4, 0, 1).in(x, y)) held_ = SET_REBOOT;     // la orden sale al cumplir REBOOT_HOLD_MS
+            return c;
+        }
+
+        // ------------------------------------------------------------------------------------------------- frecuencia y bandas
+        Rect area() const { const int p = (int)(6 * L.k); return { p, L.hdrH + p, L.W - 2 * p, L.H - L.hdrH - 2 * p }; }
+        static Rect cell(const Rect& a, int cols, int rows, int c, int r, int g) {
+            const int w = (a.w - (cols - 1) * g) / cols, h = (a.h - (rows - 1) * g) / rows;
+            return { a.x + c * (w + g), a.y + r * (h + g), w, h };
+        }
+        static constexpr int KEY_N = 14;             // 1-9 . 0 ← / C OK
+        // Pantalla de lo tecleado, teclado (3 x 4 + C / OK) y bandas (vertical: debajo; apaisada: a la derecha)
+        void keyAreas(Rect& disp, Rect& keys, Rect& bands) const {
+            const Rect a = area();
+            const int g = (int)(6 * L.k), dh = L.L->height + (int)(14 * L.k);
+            if (L.land) {
+                const int lw = a.w * 52 / 100;
+                disp = { a.x, a.y, lw, dh };
+                keys = { a.x, a.y + dh + g, lw, a.h - dh - g };
+                bands = { a.x + lw + g, a.y, a.w - lw - g, a.h };
+            } else {
+                const int bh = (a.h - dh - 2 * g) * 30 / 100;
+                disp = { a.x, a.y, a.w, dh };
+                keys = { a.x, a.y + dh + g, a.w, a.h - dh - bh - 2 * g };
+                bands = { a.x, a.y + a.h - bh, a.w, bh };
+            }
+        }
+        Rect keyRect(int i) const {
+            Rect d, k, b; keyAreas(d, k, b);
+            const int g = (int)(5 * L.k);
+            if (i < 12) return cell(k, 3, 5, i % 3, i / 3, g);
+            const int rowH = (k.h - 4 * g) / 5, y = k.y + 4 * (rowH + g), w = (k.w - g) / 2;
+            return { k.x + (i - 12) * (w + g), y, w, rowH };
+        }
+        Rect bandRect(int i, int n) const {
+            Rect d, k, b; keyAreas(d, k, b);
+            const int cols = L.land ? 3 : 5, rows = (n + cols - 1) / cols;
+            return cell(b, cols, rows, i % cols, i / cols, (int)(5 * L.k));
+        }
+        void keyPage(Fb& fb, const UiState& s) {
+            Rect d, k, b; keyAreas(d, k, b);
+            card(fb, d, CARD);
+            const LcdFont &F = *L.L, &S = *L.S;
+            const bool typed = !entry_.empty();
+            std::string shown = typed ? entry_ : (s.freq ? fmtFreq(s.freq) : "");
+            const int mw = Fb::textWidth(S, "MHz") + 6;
+            while (!shown.empty() && Fb::textWidth(F, shown.c_str()) > d.w - 24 - mw) shown.erase(0, 1);
+            const int fw = Fb::textWidth(F, shown.c_str());
+            fb.text(d.x + d.w - 12 - mw - fw, d.y + (d.h - F.height) / 2, shown.c_str(), F, typed ? FG : MUT);
+            fb.text(d.x + d.w - 12 - mw + 6, d.y + (d.h - F.height) / 2 + F.ascent - S.ascent, typed ? "MHz" : "Hz", S, MUT);
+            static const char* const K[KEY_N] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "←", "C", "OK" };
+            for (int i = 0; i < KEY_N; i++) catButton(fb, keyRect(i), 200 + i, K[i], i == 13 && typed, false, SEL);
+            for (int i = 0; i < (int)s.bandNames.size(); i++)
+                catButton(fb, bandRect(i, (int)s.bandNames.size()), 230 + i, s.bandNames[i].c_str(), s.bandNames[i] == s.band, false, SEL);
+        }
+        UiCmd keyTouch(int x, int y, const UiState& s) {
+            UiCmd c;
+            for (int i = 0; i < KEY_N; i++) {
+                if (!keyRect(i).in(x, y)) continue;
+                held_ = 200 + i;
+                if (i < 9 || i == 10) { if (entry_.size() < 11) entry_ += (char)('0' + (i == 10 ? 0 : i + 1)); }
+                else if (i == 9) { if (entry_.find('.') == std::string::npos) entry_ += entry_.empty() ? "0." : "."; }
+                else if (i == 11) { if (!entry_.empty()) entry_.pop_back(); }
+                else if (i == 12) entry_.clear();
+                else {                                                  // OK: MHz -> Hz
+                    const double mhz = atof(entry_.c_str());
+                    if (mhz >= 0.01 && mhz <= 11000) {
+                        c.cmd = Cmd::CAT; c.cat = CatOp::FREQ; c.f = (uint64_t)llround(mhz * 1e6);
+                        page = CAT; entry_.clear();
+                    }
+                }
+                return c;
+            }
+            for (int i = 0; i < (int)s.bandNames.size(); i++) {
+                if (!bandRect(i, (int)s.bandNames.size()).in(x, y)) continue;
+                held_ = 230 + i;
+                c.cmd = Cmd::CAT; c.cat = CatOp::BAND; c.text = s.bandNames[i];
+                page = CAT; entry_.clear();
+                return c;
+            }
+            return c;
+        }
+
+        // ------------------------------------------------------------------------------------------------- memorias
+        static int ctcssStep(int dHz, int dir) {               // la tabla de 50 tonos (Yaesu) con 0 = apagado delante
+            static const int T[50] = { 670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148, 1188, 1230, 1273,
+                1318, 1365, 1413, 1462, 1514, 1567, 1598, 1622, 1655, 1679, 1713, 1738, 1773, 1799, 1835, 1862, 1899, 1928, 1966, 1995,
+                2035, 2065, 2107, 2181, 2257, 2291, 2336, 2418, 2503, 2541 };
+            int i = -1;
+            for (int k = 0; k < 50; k++) if (dHz >= T[k] - 2 && dHz <= T[k] + 2) i = k;
+            if (i < 0 && dHz > 0) { for (i = 0; i < 49 && T[i] < dHz; i++) {} }
+            i += dir;
+            if (i < -1) i = 49;
+            if (i > 49) i = -1;
+            return i < 0 ? 0 : T[i];
+        }
+        int memRowsPerPage() const {
+            const Rect a = area();
+            const int g = (int)(5 * L.k), bh = (int)(44 * L.k), rows = L.land ? 2 : 3;
+            const int listH = a.h - rows * (bh + g), rh = L.M->height + L.S->height + (int)(8 * L.k);
+            return std::max(2, listH / (rh + g) * (L.land ? 2 : 1));
+        }
+        Rect memRow(int i) const {                             // i dentro de la página
+            const Rect a = area();
+            const int g = (int)(5 * L.k), bh = (int)(44 * L.k), rows = L.land ? 2 : 3, cols = L.land ? 2 : 1;
+            const Rect list = { a.x, a.y, a.w, a.h - rows * (bh + g) };
+            const int per = memRowsPerPage() / cols;
+            return cell(list, cols, per, i / per, i % per, g);
+        }
+        // Botones de abajo: 0 Guardar, 1 ◀, 2 ▶, 3 Borrar, 4 Split, 5 Tono −, 6 Tono +, 7 Filtro −, 8 Filtro +
+        Rect memBtn(int i) const {
+            const Rect a = area();
+            const int g = (int)(5 * L.k), bh = (int)(44 * L.k), rows = L.land ? 2 : 3;
+            const Rect bar = { a.x, a.y + a.h - rows * (bh + g) + g, a.w, rows * (bh + g) - g };
+            if (L.land) {
+                if (i < 4) return cell({ bar.x, bar.y, bar.w, bh }, 4, 1, i, 0, g);
+                return cell({ bar.x, bar.y + bh + g, bar.w, bh }, 5, 1, i - 4, 0, g);
+            }
+            if (i < 4) return cell({ bar.x, bar.y, bar.w, bh }, 4, 1, i, 0, g);
+            if (i < 7) return cell({ bar.x, bar.y + bh + g, bar.w, bh }, 3, 1, i - 4, 0, g);
+            return cell({ bar.x, bar.y + 2 * (bh + g), bar.w, bh }, 2, 1, i - 7, 0, g);
+        }
+        void memPage(Fb& fb, const UiState& s) {
+            const int per = memRowsPerPage(), n = (int)s.mems.size();
+            const int pages = std::max(1, (n + per - 1) / per);
+            if (memPage_ >= pages) memPage_ = pages - 1;
+            char t[48];
+            for (int i = 0; i < per; i++) {
+                const Rect r = memRow(i);
+                const int k = memPage_ * per + i;
+                if (k >= n) { if (n == 0 && i == 0) fb.text(r.x + 8, r.y + 6, "Sin memorias: «Guardar» guarda lo que hay", *L.S, MUT); continue; }
+                const UiState::MemView& m = s.mems[k];
+                const bool here = m.f == s.freq;
+                const bool pr = held_ == 300 + i && pressed_;
+                box(fb, r.x, r.y, r.w, r.h, (int)(8 * L.k), pr ? BTN_ON : (memDel_ ? FAULT_BG : CARD), here ? ACC : CARDB);
+                snprintf(t, sizeof t, "%d", k + 1);
+                fb.text(r.x + 8, r.y + 4, t, *L.S, MUT);
+                fb.text(r.x + 8 + Fb::textWidth(*L.S, "20 "), r.y + 4, fit(*L.M, m.name, r.w - 90).c_str(), *L.M, FG);
+                const std::string fm = fmtFreq(m.f) + "  " + dispMode(m.m);
+                fb.text(r.x + 8 + Fb::textWidth(*L.S, "20 "), r.y + 4 + L.M->height, fit(*L.S, fm, r.w - 16).c_str(), *L.S, here ? ACC : MUT);
+            }
+            snprintf(t, sizeof t, "%d / %d", memPage_ + 1, pages);
+            catButton(fb, memBtn(0), 320, "Guardar", false, !s.catLink || n >= 20, BTN);
+            catButton(fb, memBtn(1), 321, "◀", false, memPage_ == 0, BTN);
+            catButton(fb, memBtn(2), 322, "▶", false, memPage_ >= pages - 1, BTN);
+            catButton(fb, memBtn(3), 323, memDel_ ? "Borrando" : "Borrar", memDel_, n == 0, STOPC);
+            catButton(fb, memBtn(4), 324, "Split", s.split, !s.catLink || s.rxOnly, SEL);
+            if (s.tone > 0) snprintf(t, sizeof t, "%d,%d Hz", s.tone / 10, s.tone % 10); else snprintf(t, sizeof t, "sin tono");
+            catButton(fb, memBtn(5), 325, (std::string("− ") + t).c_str(), false, !s.catLink || s.rxOnly, BTN);
+            catButton(fb, memBtn(6), 326, "Tono +", false, !s.catLink || s.rxOnly, BTN);
+            if (s.bw > 0) snprintf(t, sizeof t, "%.1f kHz", s.bw / 1000.0); else snprintf(t, sizeof t, "filtro");
+            for (char* p = t; *p; p++) if (*p == '.') *p = ',';
+            catButton(fb, memBtn(7), 327, (std::string("− ") + t).c_str(), false, !s.canBw, BTN);
+            catButton(fb, memBtn(8), 328, "Filtro +", false, !s.canBw, BTN);
+        }
+        UiCmd memTouch(int x, int y, const UiState& s) {
+            UiCmd c;
+            const int per = memRowsPerPage(), n = (int)s.mems.size();
+            for (int i = 0; i < per; i++) {
+                const int k = memPage_ * per + i;
+                if (k >= n || !memRow(i).in(x, y)) continue;
+                held_ = 300 + i;
+                c.cmd = Cmd::CAT; c.cat = memDel_ ? CatOp::MEM_DEL : CatOp::MEM_GO; c.value = k;
+                if (memDel_ && n <= 1) memDel_ = false;
+                return c;
+            }
+            static const int BW[] = { 500, 1800, 2400, 2700, 3000, 6000, 8000, 10000, 12500, 15000, 25000, 50000, 200000 };
+            for (int i = 0; i < 9; i++) {
+                if (!memBtn(i).in(x, y)) continue;
+                held_ = 320 + i;
+                c.cmd = Cmd::CAT;
+                switch (i) {
+                    case 0: if (s.catLink && n < 20) c.cat = CatOp::MEM_SAVE; break;
+                    case 1: if (memPage_ > 0) memPage_--; break;
+                    case 2: if ((memPage_ + 1) * per < n) memPage_++; break;
+                    case 3: memDel_ = !memDel_ && n > 0; break;
+                    case 4: if (s.catLink && !s.rxOnly) { c.cat = CatOp::SPLIT; c.value = s.split ? 0 : 1; } break;
+                    case 5: case 6: if (s.catLink && !s.rxOnly) { c.cat = CatOp::TONE; c.value = ctcssStep(s.tone, i == 6 ? 1 : -1); } break;
+                    case 7: case 8:
+                        if (s.canBw) {
+                            int k = 0;
+                            while (k < 12 && BW[k] < s.bw) k++;
+                            if (i == 7) k = k > 0 ? k - 1 : 0; else if (k < 12 && BW[k] <= s.bw) k++;
+                            c.cat = CatOp::BW; c.value = BW[k];
+                        }
+                        break;
+                }
+                if (c.cat == CatOp::NONE) c.cmd = Cmd::NONE;
+                return c;
+            }
+            return c;
+        }
+
+        // ------------------------------------------------------------------------------------------------- antena
+        // Diagrama polar del último barrido, y botones: 0 Barrido 360° / Parar, 1 Auto-pico, 2 IBP corto, 3 IBP largo, 4 Al máximo
+        void antAreas(Rect& plot, Rect& side) const {
+            const Rect a = area();
+            const int g = (int)(6 * L.k);
+            if (L.land) { const int pw = std::min(a.h, a.w * 55 / 100); plot = { a.x, a.y, pw, a.h }; side = { a.x + pw + g, a.y, a.w - pw - g, a.h }; }
+            else {
+                const int sideH = 3 * (int)(44 * L.k) + 2 * g + 3 * L.S->height + 2 * g;
+                const int ph = std::min(a.w, a.h - sideH - g);
+                plot = { a.x, a.y, a.w, ph }; side = { a.x, a.y + ph + g, a.w, a.h - ph - g };
+            }
+        }
+        Rect antBtn(int i) const {
+            Rect p, sd; antAreas(p, sd);
+            const int g = (int)(5 * L.k), bh = (int)(44 * L.k);
+            const Rect bar = { sd.x, sd.y + sd.h - 3 * bh - 2 * g, sd.w, 3 * bh + 2 * g };
+            if (i == 0) return { bar.x, bar.y, (bar.w - g) / 2, bh };
+            if (i == 1) return { bar.x + (bar.w - g) / 2 + g, bar.y, (bar.w - g) / 2, bh };
+            if (i == 2) return { bar.x, bar.y + bh + g, (bar.w - g) / 2, bh };
+            if (i == 3) return { bar.x + (bar.w - g) / 2 + g, bar.y + bh + g, (bar.w - g) / 2, bh };
+            return { bar.x, bar.y + 2 * (bh + g), bar.w, bh };
+        }
+        void antPage(Fb& fb, const UiState& s) {
+            Rect p, sd; antAreas(p, sd);
+            card(fb, p, CARD);
+            const int R = std::min(p.w, p.h) / 2 - (int)(16 * L.k), cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+            for (int k = 1; k <= 3; k++) fb.ring(cx, cy, R * k / 3.0, 1, LINE);
+            for (int a = 0; a < 360; a += 30) {
+                const double r = a * M_PI / 180;
+                fb.line(cx, cy, cx + sin(r) * R, cy - cos(r) * R, 1, LINE);
+            }
+            fb.text(cx, cy - R - L.S->height, "N", *L.S, RED, CENTER);
+            // Puntos: radio por el nivel entre el mínimo y el máximo del barrido
+            double lo = 1e9, hi = -1e9;
+            for (const auto& q : s.sweepPts) if (!std::isnan(q.second)) { lo = std::min(lo, q.second); hi = std::max(hi, q.second); }
+            if (hi > -1e9) {
+                if (hi - lo < 3) lo = hi - 3;
+                double px = NAN, py = NAN;
+                for (const auto& q : s.sweepPts) {
+                    if (std::isnan(q.second)) { px = py = NAN; continue; }
+                    const double r = R * (0.1 + 0.9 * (q.second - lo) / (hi - lo)), a = q.first * M_PI / 180;
+                    const double x = cx + sin(a) * r, y = cy - cos(a) * r;
+                    if (!std::isnan(px)) fb.line(px, py, x, y, 2.5 * L.k, ACC);
+                    fb.fillCircle((int)x, (int)y, (int)(2.5 * L.k), ACC);
+                    px = x; py = y;
+                }
+            }
+            if (!std::isnan(s.sweepBest)) {
+                const double a = s.sweepBest * M_PI / 180;
+                fb.line(cx, cy, cx + sin(a) * R, cy - cos(a) * R, 2 * L.k, GREEN);
+            }
+            if (!std::isnan(s.az)) {                                          // dónde está la antena
+                const double a = s.az * M_PI / 180;
+                fb.fillCircle((int)(cx + sin(a) * (R + 8 * L.k)), (int)(cy - cos(a) * (R + 8 * L.k)), (int)(4 * L.k), YEL);
+            }
+            // Estado
+            char t[96];
+            int y = sd.y + 2;
+            if (s.sweepRun) snprintf(t, sizeof t, "%s %d / %d · %.0f°", s.sweepPeak ? "Auto-pico" : "Barrido", s.sweepI + 1, s.sweepN, s.sweepAz);
+            else if (s.sweepDone && !std::isnan(s.sweepBest)) snprintf(t, sizeof t, "Máximo %.1f° (%+.1f dB S9)", s.sweepBest, s.sweepBestDb);
+            else if (s.sweepDone) snprintf(t, sizeof t, "Sin lecturas del S-meter");
+            else snprintf(t, sizeof t, "Barrido: el S-meter en cada punto");
+            for (char* q = t; *q; q++) if (*q == '.') *q = ',';
+            for (const std::string& l : wrap(*L.S, t, sd.w)) { fb.text(sd.x, y, l.c_str(), *L.S, FG); y += L.S->height; }
+            const std::string ib = s.ibpMode ? s.ibpText : (s.ibpOnAir.empty() ? "IBP: sintoniza 14.100-28.200" : "En el aire: " + s.ibpOnAir);
+            for (const std::string& l : wrap(*L.S, ib, sd.w)) { fb.text(sd.x, y, l.c_str(), *L.S, s.ibpMode ? ACC : MUT); y += L.S->height; }
+            const bool busy = s.sweepRun;
+            catButton(fb, antBtn(0), 400, busy && !s.sweepPeak ? "Parar" : "Barrido 360°", busy && !s.sweepPeak, (busy && s.sweepPeak) || !s.catLink, STOPC);
+            catButton(fb, antBtn(1), 401, busy && s.sweepPeak ? "Parar" : "Auto-pico ±10°", busy && s.sweepPeak, (busy && !s.sweepPeak) || !s.catLink, STOPC);
+            catButton(fb, antBtn(2), 402, "IBP corto", s.ibpMode == 1, busy, SEL);
+            catButton(fb, antBtn(3), 403, "IBP largo", s.ibpMode == 2, busy, SEL);
+            catButton(fb, antBtn(4), 404, "Apuntar al máximo", false, busy || std::isnan(s.sweepBest), BTN);
+        }
+        UiCmd antTouch(int x, int y, const UiState& s) {
+            UiCmd c;
+            for (int i = 0; i < 5; i++) {
+                if (!antBtn(i).in(x, y)) continue;
+                held_ = 400 + i;
+                const bool busy = s.sweepRun;
+                switch (i) {
+                    case 0: if (!(busy && s.sweepPeak) && s.catLink) { c.cmd = Cmd::SWEEP; c.value = busy ? 0 : 1; } break;
+                    case 1: if (!(busy && !s.sweepPeak) && s.catLink) { c.cmd = Cmd::PEAK; c.value = busy ? 0 : 1; } break;
+                    case 2: case 3: if (!busy) { c.cmd = Cmd::IBP; c.value = s.ibpMode == i - 1 ? 0 : i - 1; } break;
+                    case 4: if (!busy && !std::isnan(s.sweepBest)) { c.cmd = Cmd::GOTO; c.az = s.sweepBest; } break;
+                }
+                return c;
+            }
             return c;
         }
 
