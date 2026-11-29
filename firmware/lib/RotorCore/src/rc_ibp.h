@@ -37,8 +37,10 @@ namespace Ibp {
         return -1;
     }
     // Hueco de 10 s del ciclo de 3 min (0-17) y segundos que le quedan
-    inline int slot(int64_t unixS) { const int64_t s = ((unixS % 86400) + 86400) % 86400; return (int)((s % 180) / 10); }
-    inline int secondsLeft(int64_t unixS) { const int64_t s = ((unixS % 86400) + 86400) % 86400; return 10 - (int)(s % 10); }
+    // En 32 bits sin signo (vale hasta 2106): 86400 es múltiplo de 180, así que basta el resto entre 180. Sin divisiones de
+    // 64 bits, que en el ESP32 traen las rutinas de libgcc a la IRAM (el ESP32 de 4 MB no tiene sitio)
+    inline int slot(int64_t unixS) { return (int)(((uint32_t)unixS % 180u) / 10u); }
+    inline int secondsLeft(int64_t unixS) { return 10 - (int)((uint32_t)unixS % 10u); }
     // Baliza que emite ahora en la banda b
     inline int onAir(int band, int64_t unixS) { return (slot(unixS) + BANDS[band].offset) % 18; }
 
