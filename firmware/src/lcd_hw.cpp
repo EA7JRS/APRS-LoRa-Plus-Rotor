@@ -415,6 +415,17 @@ namespace LcdHw {
         st.taz = o["taz"].is<double>() ? o["taz"].as<double>() : NAN;
         st.tel = o["tel"].is<double>() ? o["tel"].as<double>() : NAN;
         st.maz = o["maz"].is<double>() ? o["maz"].as<double>() : NAN;
+        {
+            JsonDocument m;                                     // en movimiento: rumbo, velocidad y viento de la red (los del evento pos)
+            JsonObject mo = m.to<JsonObject>();
+            Lan::posExtra(mo);
+            JsonObjectConst h = mo["hdg"], w = mo["wind"];
+            st.hdg = h["v"].is<double>() ? h["v"].as<double>() : NAN;
+            st.hdgOld = h["old"] | false;
+            st.sog = h["sog"].is<double>() ? h["sog"].as<double>() : NAN;
+            st.awa = w["awa"].is<double>() ? w["awa"].as<double>() : NAN;
+            st.twd = w["wd"].is<double>() ? w["wd"].as<double>() : (Drv::wind().have() && Drv::wind().dir() >= 0 ? (double)Drv::wind().dir() : NAN);
+        }
         st.aprs = LoraAprs::lastResult();
         st.wind.clear();
         const RC::WindGuard& wg = Drv::wind();

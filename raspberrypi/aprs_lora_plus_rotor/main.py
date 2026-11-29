@@ -151,9 +151,24 @@ class Daemon(ApiHost):
         if self.aprs.last_result:
             e["aprs"] = self.aprs.last_result
         h = self.heading.info_event(bool(self.cfg.data["lan"]["heading"]))
-        if h:
+        st = self.lan.store
+        sog, awa, aws, twd = (st.get(k) for k in ("sog", "awa", "aws", "twd"))
+        if h or sog is not None:                           # en movimiento: rumbo y velocidad (nudos) para la esfera
+            h = h or {"on": bool(self.cfg.data["lan"]["heading"])}
             h["dec"] = round(self.lan.declination(), 1)        # declinacion que se suma al rumbo magnetico
+            if sog is not None:
+                h["sog"] = round(sog, 1)
             e["hdg"] = h
+        if awa is not None or twd is not None:            # viento medido a bordo: aparente desde la proa y real (de donde viene)
+            w = {}
+            if awa is not None:
+                a = awa % 360.0
+                w["awa"] = round(a - 360 if a > 180 else a)
+                if aws is not None:
+                    w["aws"] = round(aws * 1852 / 3600, 1)
+            if twd is not None:
+                w["wd"] = round(twd) % 360
+            e["wind"] = w
         a = self.att.info_event()
         if a:
             e["att"] = a

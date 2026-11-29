@@ -429,6 +429,8 @@ What it is for:
 
 **Time**: the box clock is set from the GPS time arriving over the network (RMC / ZDA from gpsd, the phone or the plotter) and, without GPS, from NTP: `wifi.ntp` defaults to `ntp.roa.es`, Spain's official time (Real Instituto y Observatorio de la Armada), with `hora.roa.es` and `pool.ntp.org` as backups. While the GPS time is current (6 h), NTP does not replace it. The `info` event says where it came from (`clock`). On the Raspberry Pi, `install.sh` sets up **NTPsec** with `nts1.roa.es` (time signed with NTS), `hora.roa.es`, `minuto.roa.es`, `pool.ntp.org` and the gpsd GPS if present (with PPS, around a microsecond); `NO_NTP=1` leaves it untouched. `ntpq -p` shows the servers.
 
+**On the move** (boat or vehicle with the local network): above the dial, on the WebUI and the screen, the **heading** on the left (green; grey when stale) and the **speed** on the right (WebUI in the *GPS* unit; screen in knots). On the dial, the **bow** as a small green triangle, and the **wind** as a triangle on the rim pointing inwards from where it blows: **R** blue the true wind and **A** orange the apparent (needs the heading). Without that data nothing is drawn.
+
 ## 20. Sun, moon, declination and Beaufort
 
 The formulas are the plotter's (`firmware/lib/plotter_core`: `astro`, `wmm`, `wind`; on the Raspberry Pi, `astro.py`, `wmm.py`), the same in every APRS LoRa+ device.

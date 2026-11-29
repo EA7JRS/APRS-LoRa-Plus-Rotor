@@ -144,6 +144,8 @@ def feed_nmea(line: str, st: Store, now: float | None = None) -> bool:
         elif u == "K":
             kn /= 1.852
         st.set("aws" if f[2] == "R" else "tws", kn, now=now)
+        if f[2] == "R" and _num(f[1]) is not None:            # angulo aparente desde la proa (0-360, + a estribor)
+            st.set("awa", _num(f[1]) % 360.0, now=now)
         return True
     return False
 
@@ -178,6 +180,10 @@ def feed_signalk(line: str, st: Store, now: float | None = None) -> int:
                 st.set("hdg", math.degrees(x) % 360.0, now=now); n += 1
             elif p == "navigation.headingMagnetic":
                 st.set("hdgMag", math.degrees(x) % 360.0, now=now); n += 1
+            elif p == "environment.wind.angleApparent":
+                st.set("awa", math.degrees(x) % 360.0, now=now); n += 1
+            elif p == "navigation.speedOverGround":
+                st.set("sog", x / KN_MS, now=now); n += 1
             elif p == "environment.wind.speedApparent":
                 st.set("aws", x / KN_MS, now=now); n += 1
             elif p in ("environment.wind.speedTrue", "environment.wind.speedOverGround"):

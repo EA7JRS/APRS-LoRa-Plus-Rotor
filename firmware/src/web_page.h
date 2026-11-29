@@ -73,7 +73,7 @@ p.mut{margin:8px 0 0}
 .dash{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px}
 .dialc{position:relative;margin:0;padding:8px 8px 60px;display:flex;justify-content:center}
 .val{position:absolute;bottom:10px}.val.l{left:14px}.val.r{right:14px;text-align:right}
-.val .lab{font-size:13px;color:var(--mut)}.vv{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;position:relative;display:inline-block}
+.val .lab{font-size:13px;color:var(--mut)}.val.t{top:10px;bottom:auto}.vv.s{font-size:26px}.vv.s small{font-size:.5em;color:var(--mut);font-weight:400;margin-left:3px}#hdgv{color:#3ce68a}#hdgbox.old #hdgv{color:var(--mut)}.vv{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;position:relative;display:inline-block}
 .vv sup{position:absolute;left:100%;top:.2em;font-size:.4em;color:var(--mut);font-weight:400}
 .rcol{display:flex;flex-direction:column;gap:12px}.rcol .c{margin:0}
 .b6{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -156,6 +156,8 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <section class="pg" id="pg-main">
 <div class="dash">
 <div class="c dialc" id="dialc"><canvas id="cmp" width="300" height="300"></canvas>
+<div class="val l t" id="hdgbox" style="display:none"><div class="lab">Rumbo</div><div class="vv s"><span id="hdgv">--</span><sup>°</sup></div></div>
+<div class="val r t" id="sogbox" style="display:none"><div class="lab">Velocidad</div><div class="vv s"><span id="sogv">--</span><small id="sogu">kn</small></div></div>
 <div class="val l"><div class="lab">Az</div><div class="vv"><span id="az">--</span><sup>°</sup></div></div>
 <div class="val r" id="elbox"><div class="lab">El</div><div class="vv"><span id="el">--</span><sup>°</sup></div></div></div>
 <div class="rcol">
@@ -632,7 +634,9 @@ async function raw(){if(!$('pg-cal').classList.contains('on'))return;try{const r
 let acc=null,shown=null,raf=0;
 function draw(){if(pos.az!=null){acc=acc==null?pos.az:acc+((((pos.az-acc)%360)+540)%360)-180;if(shown==null)shown=acc}if(!raf)raf=requestAnimationFrame(frame)}
 function frame(){raf=0;if(acc!=null){const d=acc-shown;shown+=Math.abs(d)<.05?d:d*.12;if(Math.abs(acc-shown)>.05)raf=requestAnimationFrame(frame)}paint()}
-function paint(){const c=$('cmp'),box=$('dialc');if(!box.clientWidth)return;const q=window.devicePixelRatio||1,sp=document.body.classList.contains('split')&&box.clientHeight>0,W=sp?Math.max(160,Math.min(box.clientWidth-16,box.clientHeight-70,900)):Math.max(220,Math.min(box.clientWidth-16,440));
+function paint(){const c=$('cmp'),box=$('dialc');if(!box.clientWidth)return;const q=window.devicePixelRatio||1,sp=document.body.classList.contains('split')&&box.clientHeight>0,top=box.classList.contains('top');
+let W=sp?Math.max(160,Math.min(box.clientWidth-16,box.clientHeight-70,900)):Math.max(220,Math.min(box.clientWidth-16,440));
+const side=(box.clientWidth-W)/2,pt=top&&side<120?52:8;if(box.style.paddingTop!=pt+'px')box.style.paddingTop=pt+'px';if(sp&&pt>8)W=Math.max(160,Math.min(W,box.clientHeight-70-pt+8));
 if(c.width!=Math.round(W*q)){c.width=c.height=Math.round(W*q);c.style.width=c.style.height=W+'px'}
 const x=c.getContext('2d');x.setTransform(q,0,0,q,0,0);x.clearRect(0,0,W,W);const C=W/2,s=(W/2-4)/106;
 const P=(a,r,sd=0)=>{const k=a*Math.PI/180,ux=Math.sin(k),uy=-Math.cos(k);return[C+(r*ux-sd*uy)*s,C+(r*uy+sd*ux)*s]};
@@ -646,12 +650,24 @@ if(lim.maxAz-lim.minAz<360)arc(lim.maxAz,lim.minAz+360,'rgba(248,113,113,.7)');i
 for(let a=0;a<360;a+=5){const M=a%30==0,m=a%10==0;L(a,M?90:m?94:97,103,M?2:1,M?'#e2e8f0':m?'#94a3b8':'#475569')}
 x.textAlign='center';x.textBaseline='middle';
 for(let a=0;a<360;a+=30){const k={0:'N',90:'E',180:'S',270:'W'}[a];const[px,py]=P(a,k?76:78);x.font=k?`700 ${17*s}px sans-serif`:`500 ${11*s}px ui-monospace,monospace`;x.fillStyle=a==0?'#f87171':k?'#f1f5f9':'#94a3b8';x.fillText(k||a,px,py)}
+// viento: triangulo en el borde que apunta hacia dentro (de donde viene), R real en azul y A aparente en naranja, con su letra dentro
+const WN=(a,col,lab)=>{T([P(a,84),P(a,107,-10),P(a,107,10)],col,'#060b14',1);const[px,py]=P(a,100.5);x.font=`800 ${9*s}px sans-serif`;x.fillStyle='#060b14';x.fillText(lab,px,py)};
+if(mot.twd!=null)WN(mot.twd,'#4DA3FF','R');if(mot.awd!=null)WN(mot.awd,'#FF9F43','A');
+if(mot.h!=null){const h=mot.h,c=mot.old?'#64748b':'#A7F3D0';x.globalAlpha=.5;L(h,48,16,1,c);x.globalAlpha=1;T([P(h,60),P(h,48,-6),P(h,48,6)],null,c,1.5)}
 if(pos.taz!=null){const t=pos.taz%360;L(t,14,88,1.5,'#fbbf24',[3,5]);T([P(t,91),P(t,105,-7),P(t,105,7)],'#fbbf24','#060b14',1)}
 if(shown!=null){const a=shown;T([P(a,0,-5),P(a,-34),P(a,0,5)],'#475569');
 const[l0,r0]=[P(a,0,-7),P(a,0,7)],gr=x.createLinearGradient(...l0,...r0);gr.addColorStop(0,'#7dd3fc');gr.addColorStop(.5,'#38bdf8');gr.addColorStop(1,'#0284c7');
 T([l0,P(a,86),r0],gr,'#e0f2fe',.6);x.globalAlpha=.6;L(a,6,80,.8,'#e0f2fe');x.globalAlpha=1}
 x.fillStyle='#0f172a';x.beginPath();x.arc(C,C,9*s,0,7);x.fill();x.strokeStyle='#7dd3fc';x.lineWidth=2*s;x.stroke();x.fillStyle='#7dd3fc';x.beginPath();x.arc(C,C,3*s,0,7);x.fill()}
 window.addEventListener('resize',()=>paint());
+// En movimiento: rumbo (proa) y velocidad en las esquinas de arriba de la esfera; viento real (R) y aparente (A) como en la rosa del plotter
+let mot={h:null,old:false,twd:null,awd:null};
+function motionSet(H,W){const hv=H&&H.v!=null?H.v:null;mot.h=hv;mot.old=!!(H&&H.old);
+$('hdgbox').style.display=hv!=null?'':'none';if(hv!=null){$('hdgv').textContent=hv.toFixed(1);$('hdgbox').classList.toggle('old',mot.old)}
+const sg=H&&H.sog!=null?H.sog:null;$('sogbox').style.display=sg!=null?'':'none';
+if(sg!=null){const u=unitPref();$('sogv').textContent=(u=='metric'?sg*1.852:u=='imperial'?sg*1.15078:sg).toFixed(1);$('sogu').textContent=u=='metric'?'km/h':u=='imperial'?'mph':'kn'}
+mot.twd=W&&W.wd!=null&&W.wd>=0?W.wd:null;mot.awd=W&&W.awa!=null&&hv!=null?(((hv+W.awa)%360)+360)%360:null;
+$('dialc').classList.toggle('top',hv!=null||sg!=null)}
 const TRN={sun:'Sol',moon:'Luna',p2p:'Estación (P2P)',sat:'SAT',radec:'H1',app:'App',ibp:'IBP'};
 async function poll(){try{const r=await api([{c:'get'}]);pos=r[0];$('az').textContent=pos.az.toFixed(2);
 const hasEl=pos.el!=null;if(hasEl)$('el').textContent=pos.el.toFixed(2);$('elbox').style.display=hasEl?'':'none';document.querySelectorAll('.elb').forEach(e=>e.style.visibility=hasEl?'':'hidden');
@@ -664,7 +680,7 @@ if(T.t=='sat')ex+=(T.maxel!=null?' · máx '+T.maxel+'°':'')+(T.los?' · LOS '+
 else{$('trkName').textContent='--';$('trkAz').textContent='--';$('trkEl').textContent='--';$('trkInfo').textContent=pos.taz!=null?'→ '+pos.taz.toFixed(1)+'°'+(pos.tel!=null?' / '+pos.tel.toFixed(1)+'°':''):''}
 window.ibpOn=!!(T&&T.t=='ibp');if(window.ibpOn)$('ibpst').textContent=T.wait?'Sintoniza una frecuencia IBP':(T.n+' · '+(T.band||'')+' · '+T.az+'°'+(T.left!=null?' · '+T.left+' s':'')+(T.lp?' · largo':''));
 $('aprs').textContent=pos.aprs?('APRS: '+pos.aprs):'';
-const H=pos.hdg;$('hdgInfo').innerHTML=H&&H.v!=null?'Rumbo '+H.v.toFixed(1)+'°'+(H.dec!=null?' · decl '+(H.dec>=0?'+':'')+H.dec+'°':'')+(H.on?' · <span class="okc">acimut verdadero</span>':'')+(H.old?' · <span class="bad">rumbo viejo</span>':''):'';
+const H=pos.hdg;motionSet(H,pos.wind);$('hdgInfo').innerHTML=H&&H.v!=null?'Rumbo '+H.v.toFixed(1)+'°'+(H.dec!=null?' · decl '+(H.dec>=0?'+':'')+H.dec+'°':'')+(H.on?' · <span class="okc">acimut verdadero</span>':'')+(H.old?' · <span class="bad">rumbo viejo</span>':''):'';
 const AT=pos.att;$('attInfo').innerHTML=AT&&AT.r!=null?'Escora '+AT.r.toFixed(1)+'° · cabeceo '+AT.p.toFixed(1)+'°'+(AT.y?' · giro '+AT.y.toFixed(1)+'°':'')+(AT.lvl?' · <span class="okc">nivelando</span>':''):'';
 if(pos.peak){const pk=pos.peak;$('ptOut').textContent=pk.running?('auto-pico… '+(pk.n||0)+' lecturas'):(pk.done?('pico: Δaz '+(pk.daz!=null?pk.daz:'?')+'° Δel '+(pk['del']!=null?pk['del']:'?')+'°'+(pk.err?' ('+pk.err+')':'')):'')}
 if(pos.drift){const dp=pos.drift;$('drOut').textContent=dp.running?('barrido '+(dp.i||0)+'/'+(dp.n||0)+(dp.dec!=null?' · dec '+dp.dec+'°':'')):(dp.done?('terminado'+(dp.err?' ('+dp.err+')':'')):'')}

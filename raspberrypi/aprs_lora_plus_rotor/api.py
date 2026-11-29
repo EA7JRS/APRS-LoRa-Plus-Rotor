@@ -96,7 +96,7 @@ def pos_event(h: ApiHost) -> str:
     if h.wind is not None:
         w = h.wind.info()
         if w:
-            d["wind"] = w
+            d.setdefault("wind", {}).update(w)              # pos_extra puede traer awa / aws / wd de la red
     if h.sky is not None:
         t = h.sky.info_event()
         if t:

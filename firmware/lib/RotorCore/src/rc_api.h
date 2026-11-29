@@ -372,11 +372,11 @@ namespace RC {
             if (a->stale(now)) o["old"] = true;
         }
 
-        // "wind":{"ws","wg","wd","pk","age","src","lk":aparcado,"hold":s hasta poder liberar,"on":proteccion activa,"park":m/s}
+        // "wind":{"ws","wg","wd","pk","age","src","lk":aparcado,"hold":s hasta poder liberar,"on":proteccion activa,"park":m/s} (+ "awa" / "aws" de la red)
         static void windInfo(ApiHost& h, JsonDocument& d) {
             WindGuard* g = h.wind();
             if (!g || (!g->have() && !g->cfg.on)) return;
-            JsonObject w = d["wind"].to<JsonObject>();
+            JsonObject w = d["wind"].is<JsonObject>() ? d["wind"].as<JsonObject>() : d["wind"].to<JsonObject>();   // posExtra puede traer awa / aws / wd
             w["on"] = g->cfg.on;
             w["park"] = g->cfg.parkMs;
             w["lk"] = g->locked();

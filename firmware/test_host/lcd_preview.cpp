@@ -117,6 +117,20 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     ui.setFrameTime(7000);
     ui.draw(fb, s);
     writePpm(fb, p + "main_idle.ppm");
+    // ---- en movimiento: rumbo y velocidad arriba, viento R / A en el borde, proa verde
+    s.hdg = 247.3; s.sog = 6.4; s.twd = 300; s.awa = 38;
+    ui.draw(fb, s);
+    writePpm(fb, p + "main_motion.ppm");
+    CHECK(L.rTop <= L.r && L.rTop > L.r * 6 / 10);
+    {
+        const double sc = (L.rTop + 2) / 106.0, k = 300 * M_PI / 180;
+        const uint16_t c = fb.get(L.cx + (int)lround(sin(k) * 92 * sc), L.cy - (int)lround(cos(k) * 92 * sc));
+        CHECK(c == Lcd::hex(0x4DA3FF) || c == Lcd::hex(0x060b14));
+        const double ka = (247.3 + 38) * M_PI / 180;
+        const uint16_t ca = fb.get(L.cx + (int)lround(sin(ka) * 92 * sc), L.cy - (int)lround(cos(ka) * 92 * sc));
+        CHECK(ca == Lcd::hex(0xFF9F43) || ca == Lcd::hex(0x060b14));
+    }
+    s.hdg = s.sog = s.twd = s.awa = NAN;
     s.fault = 1; s.faultText = "STALL AZ";
     ui.draw(fb, s);
     writePpm(fb, p + "main_fault.ppm");

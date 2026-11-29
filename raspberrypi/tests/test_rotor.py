@@ -531,6 +531,8 @@ class TestLan(unittest.TestCase):
         self.assertAlmostEqual(st.get("hdg", 100), 123.4)
         self.assertTrue(L.feed_nmea(_nmea("WIMWV,035.0,R,12.0,N,A"), st, 100))
         self.assertAlmostEqual(st.get("aws", 100), 12.0)
+        self.assertAlmostEqual(st.get("awa", 100), 35.0)              # angulo aparente para la esfera
+        self.assertAlmostEqual(st.get("sog", 100), 5.2)
         self.assertTrue(L.feed_nmea(_nmea("WIMWV,270,T,10.0,M,A"), st, 100))
         self.assertAlmostEqual(st.get("tws", 100), 10.0 / L.KN_MS)
         self.assertFalse(L.feed_nmea(_nmea("WIMWV,035.0,R,12.0,N,V"), st, 100))     # dato no valido
@@ -545,8 +547,12 @@ class TestLan(unittest.TestCase):
         d = {"context": "vessels.urn:mrn:imo:mmsi:224000000", "updates": [{"values": [
             {"path": "navigation.position", "value": {"latitude": 36.5, "longitude": -6.3}},
             {"path": "navigation.headingTrue", "value": 1.5707963},
-            {"path": "environment.wind.speedApparent", "value": 7.5}]}]}
-        self.assertEqual(L.feed_signalk(json.dumps(d), st), 3)
+            {"path": "environment.wind.speedApparent", "value": 7.5},
+            {"path": "environment.wind.angleApparent", "value": -0.5235988},
+            {"path": "navigation.speedOverGround", "value": 3.0}]}]}
+        self.assertEqual(L.feed_signalk(json.dumps(d), st), 5)
+        self.assertAlmostEqual(st.get("awa"), 330.0, 3)
+        self.assertAlmostEqual(st.get("sog") * L.KN_MS, 3.0)
         self.assertAlmostEqual(st.get("hdg"), 90.0, 3)
         self.assertAlmostEqual(st.get("aws") * L.KN_MS, 7.5)
         d["context"] = "vessels.urn:mrn:imo:mmsi:999999999"      # otro barco

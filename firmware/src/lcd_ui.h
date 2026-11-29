@@ -62,6 +62,9 @@ namespace Lcd {
         double      az = NAN, el = NAN;             // posición
         double      taz = NAN, tel = NAN;           // objetivo
         double      maz = NAN;                      // acimut mecánico (solape > 360)
+        double      hdg = NAN, sog = NAN;           // en movimiento: rumbo verdadero del barco (°) y velocidad (nudos)
+        bool        hdgOld = false;                 // rumbo viejo (gris)
+        double      twd = NAN, awa = NAN;           // viento: real de donde viene (°) y aparente desde la proa (°, + estribor)
         double      minAz = 0, maxAz = 360;
         bool        hasEl = true;
         bool        moving = false;
@@ -165,6 +168,7 @@ namespace Lcd {
         int           infoX = 302, infoY = 19, infoR = 12, linkX = 262, link1Y = 6, link2Y = 26;
         int           themeX = 274;                  // botón claro / oscuro / auto, a la izquierda del de ajustes (⚙)
         int           cx = 160, cy = 154, r = 98, tickLabelR = 111;
+        int           rTop = 98;                    // radio con rumbo / velocidad en las esquinas de arriba (fitDial)
         // AZ / EL en las esquinas de abajo de la zona de la esfera (de dialX0 a dialX1, hasta valBottom)
         int           dialX0 = 0, dialX1 = 320, valBottom = 328;
         const LcdFont* V = nullptr;                  // letra de los valores AZ / EL (la elige fitDial)
@@ -270,6 +274,13 @@ namespace Lcd {
             l.cy = (int)std::lround(cy);
             l.r = (int)bestO - 2;
             l.tickLabelR = l.r + 6;
+            // En movimiento, rumbo y velocidad en las esquinas de arriba: la misma esfera, algo menor si los pisaría
+            {
+                const int w = Fb::textWidth(*l.M, "359.9") + degW + 2;
+                const double y0 = l.hdrH + pad, y1 = y0 + l.S->height + l.M->height;
+                const double d = std::min(dist(cxA, cy, l.dialX0 + pad, y0, l.dialX0 + pad + w, y1), dist(cxA, cy, l.dialX1 - pad - w, y0, l.dialX1 - pad, y1));
+                l.rTop = std::min(l.r, (int)(d - 3 * l.k) - 2);
+            }
         }
 
         static Layout big(int w, int h) {
@@ -285,7 +296,7 @@ namespace Lcd {
             Y(l.hdrH); X(l.titleX); Y(l.titleY); Y(l.subY); X(l.logoX); Y(l.logoH); l.logoY = (l.hdrH - l.logoH) / 2;
             if (sy >= 1.2) { l.hT = &FontM2; l.hS = &FontS2; }
             X(l.infoX); Y(l.infoY); Y(l.infoR); X(l.linkX); Y(l.link1Y); Y(l.link2Y); X(l.themeX);
-            X(l.cx); Y(l.cy); Y(l.r); Y(l.tickLabelR);
+            X(l.cx); Y(l.cy); Y(l.r); Y(l.tickLabelR); Y(l.rTop);
             X(l.dialX0); X(l.dialX1); Y(l.valBottom);
             R(l.gpsCard); R(l.trkCard); R(l.status);
             for (Rect& b : l.btn) R(b);
@@ -648,7 +659,8 @@ namespace Lcd {
 
         void mainPage(Fb& fb, const UiState& s) {
             const LcdFont &S = *L.S, &M = *L.M;
-            const int R = L.r;
+            const bool motion = !std::isnan(s.hdg) || !std::isnan(s.sog);
+            const int R = motion ? L.rTop : L.r;
             // Esfera con el estilo de sat-aprs (EquipoRotor.tsx), la app y el Display: fondo oscuro, graduada cada 5° (larga
             // cada 30, media cada 10), números cada 30, N roja, objetivo ámbar (línea de puntos e índice en el borde), aguja
             // azul en dos tonos con contrapeso. Medidas sobre una esfera de 106 de radio. Colores fijos en las dos paletas.
@@ -691,6 +703,23 @@ namespace Lcd {
                     fb.text((int)x, (int)y - S.height / 2, t, S, hex(0x94a3b8), CENTER);
                 }
             }
+            // Viento como en la WebUI: triángulo en el borde que apunta hacia dentro (de donde viene), R real en azul y
+            // A aparente en naranja (rumbo + ángulo aparente), con la letra dentro. Proa: triángulo verde con su línea.
+            auto wind = [&](double a, uint32_t col, const char* lab) {
+                a = fmod(fmod(a, 360.0) + 360.0, 360.0);
+                tri(a, 84, 0, 107, -10, 107, 10, hex(col));
+                double x, y; at(a, 100.5, 0, x, y);
+                fb.text((int)x, (int)y - S.height / 2, lab, S, hex(0x060b14), CENTER);
+            };
+            if (!std::isnan(s.twd)) wind(s.twd, 0x4DA3FF, "R");
+            if (!std::isnan(s.awa) && !std::isnan(s.hdg)) wind(s.hdg + s.awa, 0xFF9F43, "A");
+            if (!std::isnan(s.hdg)) {
+                const double h = fmod(s.hdg, 360.0);
+                const uint16_t c = hex(s.hdgOld ? 0x64748b : 0xA7F3D0);
+                seg(h, 16, 48, 1, hex(s.hdgOld ? 0x3b4656 : 0x5f8f7f));
+                double ax, ay, bx, by, cx2, cy2; at(h, 60, 0, ax, ay); at(h, 48, -6, bx, by); at(h, 48, 6, cx2, cy2);
+                fb.line(ax, ay, bx, by, 1.5 * sc, c); fb.line(bx, by, cx2, cy2, 1.5 * sc, c); fb.line(cx2, cy2, ax, ay, 1.5 * sc, c);
+            }
             if (!std::isnan(s.taz)) {                               // objetivo: línea de puntos e índice en el borde
                 const double t = fmod(s.taz, 360.0);
                 for (double r = 14; r < 88; r += 8) seg(t, r, std::min(r + 3.0, 88.0), 1.5, hex(0xfbbf24));
@@ -723,6 +752,22 @@ namespace Lcd {
             };
             corner(false, "Az", s.az);
             if (s.hasEl) corner(true, "El", s.el);
+            // En movimiento, arriba: rumbo (verde; gris si es viejo) a la izquierda y velocidad en nudos a la derecha
+            const int yTop = L.hdrH + pad;
+            if (!std::isnan(s.hdg)) {
+                snprintf(t, sizeof t, "%.1f", fmod(s.hdg, 360.0));
+                const int x = L.dialX0 + pad;
+                fb.text(x, yTop, "Rumbo", S, MUT);
+                fb.text(x, yTop + S.height, t, M, s.hdgOld ? MUT : GREEN);
+                fb.text(x + Fb::textWidth(M, t) + 2, yTop + S.height, "°", S, MUT);
+            }
+            if (!std::isnan(s.sog)) {
+                snprintf(t, sizeof t, "%.1f", s.sog);
+                const int kw = Fb::textWidth(S, " kn"), x1 = L.dialX1 - pad;
+                fb.text(x1, yTop, "Velocidad", S, MUT, RIGHT);
+                fb.text(x1 - kw, yTop + S.height, t, M, FG, RIGHT);
+                fb.text(x1, yTop + S.height + M.height - S.height - 1, " kn", S, MUT, RIGHT);
+            }
 
             // Apaisadas: tarjetas GPS y Objetivo a la derecha (como la WebUI de la Pi)
             const bool cards = L.trkCard.w > 0;

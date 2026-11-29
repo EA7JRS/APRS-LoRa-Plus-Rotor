@@ -253,17 +253,38 @@ namespace Lan {
         if (heldValid) l["held"] = posHold.held();
     }
 
+    // "hdg":{"on","dec","v","age","old","sog":nudos} y en "wind" lo medido a bordo: "awa" (grados desde la proa, + a estribor),
+    // "aws" (m/s) y "wd" (de donde viene el real). La WebUI y la pantalla los dibujan en la esfera.
     void posExtra(JsonObject o) {
         const RC::HeadingRotor& h = Drv::heading();
-        if (!Cfg.headComp && !h.have()) return;
         const uint32_t now = millis();
-        JsonObject d = o["hdg"].to<JsonObject>();
-        d["on"] = Cfg.headComp;                                 // compensando (el acimut del evento es verdadero)
-        d["dec"] = round(declination() * 10) / 10;              // declinacion que se suma al rumbo magnetico
-        if (!h.have()) return;
-        d["v"] = round(h.heading() * 10) / 10;
-        d["age"] = h.ageS(now);
-        if (h.stale(now)) d["old"] = true;
+        double sog = NAN, awa = NAN, aws = NAN, twd = NAN;
+        if (on || gpsOn || canOn) {
+            store.get(Key::Sog, now, sog);
+            store.get(Key::Awa, now, awa);
+            store.get(Key::Aws, now, aws);
+            store.get(Key::Twd, now, twd);
+        }
+        if (Cfg.headComp || h.have() || !std::isnan(sog)) {
+            JsonObject d = o["hdg"].to<JsonObject>();
+            d["on"] = Cfg.headComp;                             // compensando (el acimut del evento es verdadero)
+            d["dec"] = round(declination() * 10) / 10;          // declinacion que se suma al rumbo magnetico
+            if (!std::isnan(sog)) d["sog"] = round(sog * 10) / 10;
+            if (h.have()) {
+                d["v"] = round(h.heading() * 10) / 10;
+                d["age"] = h.ageS(now);
+                if (h.stale(now)) d["old"] = true;
+            }
+        }
+        if (std::isnan(awa) && std::isnan(twd)) return;
+        JsonObject w = o["wind"].to<JsonObject>();              // windInfo (rc_api.h) lo completa con la proteccion
+        if (!std::isnan(awa)) {
+            double a = std::fmod(awa, 360.0);
+            if (a > 180) a -= 360; else if (a <= -180) a += 360;
+            w["awa"] = round(a);
+            if (!std::isnan(aws)) w["aws"] = round(aws * KN_MS * 10) / 10;
+        }
+        if (!std::isnan(twd)) w["wd"] = (int)lround(std::fmod(std::fmod(twd, 360.0) + 360.0, 360.0));
     }
 
     GpsView gpsView() {

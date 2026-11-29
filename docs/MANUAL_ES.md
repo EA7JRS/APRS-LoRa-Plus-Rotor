@@ -457,6 +457,8 @@ Para qué sirve:
 
 **Hora**: el reloj de la caja se pone con la hora del GPS que llegue por la red (RMC / ZDA de gpsd, del móvil o del plotter) y, sin GPS, con NTP: `wifi.ntp` es de serie `ntp.roa.es`, la hora oficial de España (Real Instituto y Observatorio de la Armada), con `hora.roa.es` y `pool.ntp.org` de reserva. Mientras la del GPS esté al día (6 h), NTP no la sustituye. El evento `info` dice de dónde viene (`clock`). En la Raspberry, `install.sh` pone **NTPsec** con `nts1.roa.es` (hora firmada con NTS), `hora.roa.es`, `minuto.roa.es`, `pool.ntp.org` y el GPS de gpsd si lo hay (con PPS, del orden del microsegundo); `NO_NTP=1` lo deja como estaba. `ntpq -p` enseña los servidores.
 
+**En movimiento** (barco o vehículo con la red local): arriba de la esfera, en la WebUI y en la pantalla, el **rumbo** a la izquierda (verde; gris si es viejo) y la **velocidad** a la derecha (en la WebUI en la unidad de *GPS*; en la pantalla, en nudos). En la esfera, la **proa** con un triangulito verde, y el **viento** con un triángulo en el borde que apunta hacia dentro desde donde viene: **R** azul el real y **A** naranja el aparente (necesita el rumbo). Sin esos datos no se dibuja nada.
+
 ## 20. Sol, luna, declinación y Beaufort
 
 Las fórmulas son las del plotter (`firmware/lib/plotter_core`: `astro`, `wmm`, `wind`; en la Raspberry, `astro.py`, `wmm.py`), las mismas en todos los equipos APRS LoRa+.
