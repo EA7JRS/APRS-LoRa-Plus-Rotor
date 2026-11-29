@@ -13,6 +13,22 @@ RotorConfig Cfg;
 static const char* CONF_FILE = "/rotor_conf.json";
 static const char* MASK = "********";
 
+#if defined(ROTOR_HAS_IMU) && ROTOR_HAS_IMU
+    #define ROTOR_HAS_IMU_CFG 1
+#else
+    #define ROTOR_HAS_IMU_CFG 0
+#endif
+#if defined(ROTOR_HAS_CAN) && ROTOR_HAS_CAN
+    #define ROTOR_HAS_CAN_CFG 1
+#else
+    #define ROTOR_HAS_CAN_CFG 0
+#endif
+#if defined(SD_BUS) && SD_BUS != 1
+    #define SD_BUS_OWN 0
+#else
+    #define SD_BUS_OWN 1
+#endif
+
 namespace Config {
 
     void defaults(RotorConfig& c) {
@@ -140,6 +156,10 @@ namespace Config {
         at["on"] = c.attOn; at["step"] = c.attStep; at["staleS"] = c.attStaleS;
         at["rollSign"] = c.attRollSign; at["pitchSign"] = c.attPitchSign; at["yawSign"] = c.attYawSign;
         at["rollZero"] = c.attRollZero; at["pitchZero"] = c.attPitchZero; at["yawZero"] = c.attYawZero;
+        JsonObject im = d["imu"].to<JsonObject>();
+        im["use"] = c.imuUse; im["axis"] = c.imuAxis; im["sign"] = c.imuSign;
+        JsonObject cn = d["can"].to<JsonObject>();
+        cn["on"] = c.canOn; cn["kbps"] = c.canKbps;
         JsonObject gp = d["gps"].to<JsonObject>();
         gp["on"] = c.gpsOn; gp["uart"] = c.gpsUart; gp["rx"] = c.gpsRx; gp["tx"] = c.gpsTx; gp["baud"] = c.gpsBaud;
         gp["ublox"] = c.gpsUblox; gp["holdCms"] = c.gpsHoldCms; gp["holdM"] = c.gpsHoldM;
@@ -209,6 +229,11 @@ namespace Config {
         if (!(c.skyMinEl >= -5 && c.skyMinEl <= 60)) { err = "sky.minEl -5..60"; return false; }
         if (!(c.attStep >= 0.1 && c.attStep <= 20)) { err = "att.step 0.1-20"; return false; }
         if (!(c.attStaleS >= 0.5 && c.attStaleS <= 120)) { err = "att.staleS 0.5-120"; return false; }
+        if (c.imuUse < 0 || c.imuUse > 1 || c.imuAxis < 0 || c.imuAxis > 2 || (c.imuSign != 1 && c.imuSign != -1)) { err = "imu.use 0-1 / axis 0-2 / sign 1 o -1"; return false; }
+        if (c.azPins.sensor < 0 || c.azPins.sensor > 2) { err = "direct.az.sensor 0-2"; return false; }
+        if (c.elPins.sensor < 0 || c.elPins.sensor > 3 || (c.elPins.sensor == 3 && !ROTOR_HAS_IMU_CFG)) { err = "direct.el.sensor 0-3 (3 = IMU de la placa)"; return false; }
+        if (c.canOn && !ROTOR_HAS_CAN_CFG) { err = "can.on: esta placa no tiene CAN"; return false; }
+        if (c.canKbps != 125 && c.canKbps != 250 && c.canKbps != 500 && c.canKbps != 1000) { err = "can.kbps 125 / 250 / 500 / 1000"; return false; }
         if (c.gpsOn) {
             if (!ROTOR_ESP32) { err = "gps.on: solo en las placas ESP32 con WiFi"; return false; }
             if (c.gpsUart < 1 || c.gpsUart > 2) { err = "gps.uart 1 / 2"; return false; }
@@ -230,7 +255,7 @@ namespace Config {
         if (c.serDe >= 0 && (c.serDe == c.serRx || c.serDe == c.serTx)) { err = "serial.de = serial.rx / tx"; return false; }
         if (c.logEveryS < 1 || c.logEveryS > 3600 || c.logKeepDays < 0 || c.logKeepDays > 3650) { err = "log.everyS 1-3600 / log.keepDays 0-3650"; return false; }
     #if ROTOR_HAS_SD
-        if (c.logSd) {
+        if (c.logSd && SD_BUS_OWN) {                 // solo con el SPI propio (LCD-7 / 7B) hace falta un CS de relleno
             if (c.logCs < 0 || c.logCs >= 49) { err = "log.cs (GPIO libre de la placa)"; return false; }
             const bool sensorPin = c.driver == 0 && ((c.azPins.sensor == 0 && c.azPins.adcPin == c.logCs) ||
                                                       (c.elEnabled && c.elPins.sensor == 0 && c.elPins.adcPin == c.logCs));
@@ -310,6 +335,8 @@ namespace Config {
         get(at, "on", n.attOn); getD(at, "step", n.attStep); getD(at, "staleS", n.attStaleS);
         get(at, "rollSign", n.attRollSign); get(at, "pitchSign", n.attPitchSign); get(at, "yawSign", n.attYawSign);
         getD(at, "rollZero", n.attRollZero); getD(at, "pitchZero", n.attPitchZero); getD(at, "yawZero", n.attYawZero);
+        get(d["imu"], "use", n.imuUse); get(d["imu"], "axis", n.imuAxis); get(d["imu"], "sign", n.imuSign);
+        get(d["can"], "on", n.canOn); get(d["can"], "kbps", n.canKbps);
         JsonVariantConst gp = d["gps"];
         get(gp, "on", n.gpsOn); get(gp, "uart", n.gpsUart); get(gp, "rx", n.gpsRx); get(gp, "tx", n.gpsTx); get(gp, "baud", n.gpsBaud);
         getS(gp, "ublox", n.gpsUblox); get(gp, "holdCms", n.gpsHoldCms); get(gp, "holdM", n.gpsHoldM);

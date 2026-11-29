@@ -157,6 +157,14 @@ struct RotorConfig {
     int         attRollSign = 1, attPitchSign = 1, attYawSign = 1;
     double      attRollZero = 0.0, attPitchZero = 0.0, attYawZero = 0.0;    // cero del montaje (tara)
 
+    // IMU de la placa (QMI8658: C5-LCD-3.5, AMOLED-2.41) como inclinómetro (src/box.cpp)
+    int         imuUse = 0;                 // 0 solo ver, 1 actitud de la base del rotor (como «att» de la app; compensa con att.on)
+    int         imuAxis = 0;                // eje de la placa que mira a lo largo del brazo para la elevación (direct.el.sensor 3): 0 X, 1 Y, 2 Z
+    int         imuSign = 1;                // -1: ese eje al revés
+    // Bus CAN (LCD-7 / LCD-7B, src/can.cpp): NMEA 2000 solo escuchando (rumbo, viento, posición, hora) a la red local
+    bool        canOn = false;
+    int         canKbps = 250;              // NMEA 2000: 250
+
     // Receptor GPS u-blox conectado a un conector de la placa (NMEA por un UART). Alternativa a la posicion por gpsd en red.
     // Al arrancar se le manda el static hold (rc_ubx.h) para que congele la posicion con el equipo parado; el filtro lanHold lo
     // refina igual que con la red. gpsUblox: "m8" (UBX-CFG-NAV5), "m10" / "x20" (UBX-CFG-VALSET); vacio = no configurar el chip.

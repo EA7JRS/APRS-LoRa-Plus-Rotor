@@ -20,6 +20,7 @@
 #include "lora_aprs.h"
 #include "sdlog.h"
 #include "lan.h"
+#include "box.h"
 #include "rc_common.h"
 #include "rc_serialproto.h"
 #include "cat.h"
@@ -458,7 +459,8 @@ namespace LcdHw {
         st.btMode = Cfg.btMode; st.btRun = Bt::running();
         st.hasBle = ROTOR_HAS_BLE; st.hasSpp = ROTOR_HAS_SPP;
         st.sd = SdLog::summary();
-        st.clock = Lan::clockText();                       // LCD-7 / 7B: registro de movimientos en la microSD
+        st.clock = Lan::clockText();
+        st.bat = Box::batText(); st.env = Box::envText(); st.tilt = Box::tiltText();                       // LCD-7 / 7B: registro de movimientos en la microSD
         // CAT
         RC::CatEngine* e = Cat::engine();
         st.catOn = e != nullptr;

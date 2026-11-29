@@ -32,6 +32,7 @@
 #include "lan.h"
 #include "sdlog.h"
 #include "rtc.h"
+#include "box.h"
 
 static ProtoPort usb;
 static uint32_t  ledT = 0;
@@ -58,7 +59,8 @@ void setup() {
     Bt::begin();
     LoraAprs::begin();
     LcdHw::begin();
-    Rtc::begin();                                      // reloj de la placa (C5 / AMOLED): hora al arrancar, sin red
+    Rtc::begin();
+    Box::begin();                                      // IMU, SHTC3 y batería de la placa (C5 / AMOLED)                                      // reloj de la placa (C5 / AMOLED): hora al arrancar, sin red
     SdLog::begin();                                    // registro de movimientos en la microSD (LCD-7 / 7B)
 }
 
@@ -72,6 +74,7 @@ void loop() {
     Cat::loop();
     LcdHw::loop();
     Rtc::loop();
+    Box::loop();
     SdLog::loop();
     serviceReboot();
     // LED: fijo moviendose, parpadeo rapido con fallo, destello lento en reposo

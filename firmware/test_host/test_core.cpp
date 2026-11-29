@@ -23,6 +23,7 @@
 #include "rc_halfduplex.h"
 #include "rc_movelog.h"
 #include "rc_rtc.h"
+#include "rc_box.h"
 #include "rc_poshold.h"
 #include "rc_ubx.h"
 
@@ -1165,6 +1166,48 @@ static void testRtc() {
     CHECK(daysFromCivil(1970, 1, 1) == 0 && daysFromCivil(2000, 3, 1) == 11017);
 }
 
+static void testBox() {
+    using namespace RC;
+    double r, p;
+    Imu::tilt(0, 0, 1, r, p);                                 // plana
+    CHECK(fabs(r) < 1e-9 && fabs(p) < 1e-9);
+    Imu::tilt(0, sin(10 * M_PI / 180), cos(10 * M_PI / 180), r, p);   // 10° de escora
+    CHECK(fabs(r - 10) < 1e-9 && fabs(p) < 1e-9);
+    Imu::tilt(-sin(5 * M_PI / 180), 0, cos(5 * M_PI / 180), r, p);    // 5° de cabeceo
+    CHECK(fabs(p - 5) < 1e-9 && fabs(r) < 1e-9);
+    // Elevación del eje X (placa en el brazo, X a lo largo): 0°, 30°, 90° y con el eje al revés
+    CHECK(fabs(Imu::axisElevation(0, 0, 1, 0, 1)) < 1e-9);
+    CHECK(fabs(Imu::axisElevation(0.5, 0, sqrt(0.75), 0, 1) - 30) < 1e-9);
+    CHECK(fabs(Imu::axisElevation(1, 0, 0, 0, 1) - 90) < 1e-9);
+    CHECK(fabs(Imu::axisElevation(-0.5, 0, sqrt(0.75), 0, -1) - 30) < 1e-9);
+    CHECK(fabs(Imu::axisElevation(0, 2 * 0.5, 2 * sqrt(0.75), 1, 1) - 30) < 1e-9);   // escala de la gravedad indiferente
+    CHECK(std::isnan(Imu::axisElevation(0.01, 0, 0.01, 0, 1)));
+    Imu::Lowpass lp; lp.alpha = 0.5;
+    lp.add(0, 0, 1); lp.add(0, 0, 0);
+    CHECK(fabs(lp.z - 0.5) < 1e-12);
+    const uint8_t q[6] = { 0x00, 0x40, 0x00, 0xC0, 0x00, 0x20 };     // +1 g, -1 g, +0,5 g
+    double ax, ay, az;
+    Imu::accelFromRegs(q, ax, ay, az);
+    CHECK(ax == 1.0 && ay == -1.0 && az == 0.5);
+    // SHTC3: ejemplo de CRC de Sensirion (0xBEEF -> 0x92) y una lectura
+    const uint8_t be[2] = { 0xBE, 0xEF };
+    CHECK(Shtc3::crc(be, 2) == 0x92);
+    uint8_t m[6] = { 0x66, 0x66, 0, 0x80, 0x00, 0 };                    // 25,0 °C y 50 %
+    m[2] = Shtc3::crc(m, 2); m[5] = Shtc3::crc(m + 3, 2);
+    double t, h;
+    CHECK(Shtc3::decode(m, t, h) && fabs(t - 25.0) < 0.01 && fabs(h - 50.0) < 1e-9);
+    m[5] ^= 1;
+    CHECK(!Shtc3::decode(m, t, h));
+    // Batería
+    CHECK(Battery::percent(3000) == 0 && Battery::percent(4200) == 100 && Battery::percent(3700) == 30);
+    CHECK(Battery::percent(3720) == 35 && Battery::percent(4115) == 95);
+    Battery::Axp a;
+    a.decode(0x28, 0x20, 0x0F, 0x6E);
+    CHECK(a.bat && a.usb && a.charging && a.mv == 3950);
+    a.decode(0x20, 0x40, 0x0F, 0x6E);
+    CHECK(!a.bat && a.usb && !a.charging && a.mv == 0);
+}
+
 int main() {
     testRotctld();
     testGs232();
@@ -1197,6 +1240,7 @@ int main() {
     testHalfDuplex();
     testMoveLog();
     testRtc();
+    testBox();
     printf("%d comprobaciones, %d fallos\n", checks, fails);
     return fails ? 1 : 0;
 }

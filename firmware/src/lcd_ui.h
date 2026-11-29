@@ -94,6 +94,7 @@ namespace Lcd {
         int         dimS = 300;                     // lcd.dimS: segundos sin tocar hasta atenuar (0 = nunca)
         int         btMode = 0, btRun = 0;          // bt.mode guardado y el arrancado (distintos = falta reiniciar)
         bool        hasBle = false, hasSpp = false; // la placa tiene BLE / Bluetooth clásico
+        std::string bat, env, tilt;                 // caja: batería, temperatura / humedad, inclinación (vacío = no hay)
         std::string clock;                          // «NTP hace 5 min · RTC al día» (vacío = no se muestra)
         std::string sd;                             // microSD del registro: "1820 MB libres · 245 líneas", "sin tarjeta" (vacío = sin microSD)
         // CAT (emisora)
@@ -1125,7 +1126,9 @@ namespace Lcd {
             const LcdFont &S = *L.S, &M = *L.M;
             // Hasta abajo: en apaisada, las dos columnas; en vertical, la de información a su medida y Acerca de debajo
             const int bottom = L.H - (int)(8 * L.k);
-            const int nl = 10 + (!s.clock.empty()) + (!s.sd.empty()) + (L.land && s.sd.empty() ? 1 : 0);
+            const int extra = (!s.clock.empty()) + (!s.sd.empty()) + (!s.bat.empty()) + (!s.env.empty()) + (!s.tilt.empty());
+            const bool split = L.land && extra < 3;     // con muchas filas, rotctld y JSON en una
+            const int nl = 10 + extra + (split ? 1 : 0);
             const int top = L.hdrH + (int)(6 * L.k), pad = (int)(6 * L.k);
             ic_ = L.infoCard; ac_ = L.aboutCard;
             ic_.y = ac_.y = top;
@@ -1152,7 +1155,7 @@ namespace Lcd {
             infoLine(fb, y, "IP", s.ip);
             std::string p;
             if (s.rotctld) { snprintf(t, sizeof t, "%d", s.rotctld); p = t; } else p = "apagado";
-            if (L.land && s.sd.empty()) {               // con la microSD, rotctld y JSON en una línea para que quepa
+            if (split) {                                // con muchas filas, rotctld y JSON en una línea para que quepa
                 infoLine(fb, y, "rotctld", p);
                 snprintf(t, sizeof t, "%d", s.apiPort);
                 infoLine(fb, y, "JSON", s.apiPort ? t : "");
@@ -1164,6 +1167,9 @@ namespace Lcd {
             snprintf(t, sizeof t, "%luh %02lum · %s", (unsigned long)(s.upS / 3600), (unsigned long)(s.upS / 60 % 60), s.faultText.c_str());
             infoLine(fb, y, "Encendido", t);
             if (!s.clock.empty()) infoLine(fb, y, "Reloj", s.clock);
+            if (!s.bat.empty()) infoLine(fb, y, "Batería", s.bat);
+            if (!s.env.empty()) infoLine(fb, y, "Caja", s.env);
+            if (!s.tilt.empty()) infoLine(fb, y, "Inclinación", s.tilt);
             if (!s.sd.empty()) infoLine(fb, y, "microSD", s.sd);
 
             // Acerca de (como el tracker y la WebUI)

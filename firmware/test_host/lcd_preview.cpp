@@ -209,9 +209,11 @@ static void run(int W, int H, const std::string& out, int theme = Lcd::THEME_APP
     CHECK(ui.page == Lcd::Ui::INFO);
     if (L.W >= 800) s.sd = "1820 MB libres · 245 líneas";     // LCD-7 / 7B: microSD del registro
     s.clock = L.W >= 800 ? "NTP hace 12 min" : "NTP hace 12 min · RTC";   // C5 / AMOLED: con el RTC
+    if (L.W < 800) { s.bat = "78 % · 3,95 V · carga"; s.tilt = "1,2° / -0,4° · base"; }   // C5 / AMOLED
+    if (L.W == 320) s.env = "31,2 °C · 45 %";                 // C5: SHTC3
     ui.draw(fb, s);
     writePpm(fb, p + "info.ppm");
-    s.sd.clear(); s.clock.clear();
+    s.sd.clear(); s.clock.clear(); s.bat.clear(); s.env.clear(); s.tilt.clear();
     // QR del donativo: tocarlo lo amplía; cualquier toque vuelve
     {
         int qx = 0, qy = 0;

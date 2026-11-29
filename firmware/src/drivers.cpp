@@ -14,6 +14,7 @@
 #include "lan.h"
 #include "rc_rotctl_client.h"
 #include "rc_halfduplex.h"
+#include "box.h"
 #include <time.h>
 #if ROTOR_HAS_WIFI
     #include <WiFi.h>
@@ -76,6 +77,7 @@ namespace Drv {
     static double readSensor(const AxisPins& p, bool ads) {
         if (p.sensor == 1) return ads ? Ads::value[p.adsChannel & 3] : NAN;
         if (p.sensor == 0) return Board::readAdc(p.adcPin);
+        if (p.sensor == 3) return Box::elevation();     // IMU de la placa en el brazo: grados del eje imu.axis
         return NAN;
     }
 
@@ -492,6 +494,13 @@ namespace Drv {
         direct.el.cfg.enabled = Cfg.elEnabled;
         direct.az.cfg.sensorless = Cfg.azPins.sensor == 2;
         direct.el.cfg.sensorless = Cfg.elPins.sensor == 2;
+        if (Cfg.elPins.sensor == 3) {                       // IMU: la lectura ya son grados; sin calibrar, tal cual
+            RotorConfig d;
+            Config::defaults(d);
+            if (Cfg.el.rawA == d.el.rawA && Cfg.el.rawB == d.el.rawB) {
+                direct.el.cfg.rawA = 0; direct.el.cfg.degA = 0; direct.el.cfg.rawB = 90; direct.el.cfg.degB = 90;
+            }
+        }
         direct.parkAz = Cfg.parkAz;
         direct.parkEl = Cfg.parkEl;
         direct.reportMech = Cfg.reportMech;

@@ -14,6 +14,7 @@
 #include "cat.h"
 #include "lan.h"
 #include "sdlog.h"
+#include "box.h"
 #if ROTOR_ESP32
     #include <esp_ota_ops.h>
 #endif
@@ -105,7 +106,9 @@ void RotorApiHost::info(JsonObject o) {
     caps["lan"] = ROTOR_HAS_LAN != 0;                   // red local (src/lan.cpp): viento, posicion y rumbo
     caps["sky"] = true;                                 // seguir el sol o la luna (orden "track")
     caps["att"] = true;                                 // compensacion de actitud (orden "att"; escora / cabeceo / giro del mastil)
-    caps["sd"] = ROTOR_HAS_SD != 0;                     // microSD con el registro de movimientos (src/sdlog.cpp)
+    caps["sd"] = ROTOR_HAS_SD != 0;
+    caps["imu"] = Box::imuOk();                         // inclinómetro de la placa (direct.el.sensor 3, imu.use)
+    caps["can"] = Cfg.canOn;                     // microSD con el registro de movimientos (src/sdlog.cpp)
     o["ip"] = Net::ip();
     o["rotctld"] = Cfg.rotctld ? Cfg.rotctldPort : 0;
     o["rigctld"] = (Cat::engine() && Cfg.rigctld) ? Cfg.rigctldPort : 0;
@@ -116,6 +119,11 @@ void RotorApiHost::info(JsonObject o) {
 #if ROTOR_HAS_SD
     SdLog::info(o["sd"].to<JsonObject>());
 #endif
+    {
+        JsonDocument b;
+        Box::info(b.to<JsonObject>());
+        if (b.size()) o["box"] = b;                     // sensores de la caja: IMU, temperatura y humedad, batería
+    }
 }
 
 void RotorApiHost::posExtra(JsonObject o) {

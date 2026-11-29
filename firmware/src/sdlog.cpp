@@ -14,8 +14,19 @@
 #include <vector>
 
 #if ROTOR_HAS_SD
-    #include <SD.h>
-    #include <SPI.h>
+    // SD_BUS 1: SPI propio, CS en el expansor (LCD-7 / 7B). 2: el SPI de la pantalla, CS en GPIO 9 (C5-LCD-3.5; la tarjeta
+    // necesita el interruptor 2 de JP8 en ON). 3: SDMMC de 1 bit CLK 4 / CMD 5 / D0 6 (AMOLED-2.41).
+    #ifndef SD_BUS
+        #define SD_BUS 1
+    #endif
+    #if SD_BUS == 3
+        #include <SD_MMC.h>
+        #define CARD SD_MMC
+    #else
+        #include <SD.h>
+        #include <SPI.h>
+        #define CARD SD
+    #endif
     #include "exio.h"
     #ifndef SD_SCK
         #define SD_SCK 12
@@ -29,19 +40,33 @@
     #ifndef SD_CS_EXIO
         #define SD_CS_EXIO 4                // CS de la tarjeta en el expansor (CH422G / CH32V003): bajo = elegida
     #endif
+    #ifndef SD_CS_GPIO
+        #define SD_CS_GPIO 9                // SD_BUS 2: CS de la tarjeta en el bus de la pantalla
+    #endif
+    #ifndef SDMMC_CLK
+        #define SDMMC_CLK 4
+    #endif
+    #ifndef SDMMC_CMD
+        #define SDMMC_CMD 5
+    #endif
+    #ifndef SDMMC_D0
+        #define SDMMC_D0 6
+    #endif
 #endif
 
 namespace SdLog {
 #if ROTOR_HAS_SD
     static const char* DIR = "/rotor";
+#if SD_BUS == 1
     static SPIClass*   spi = nullptr;
+#endif
     static bool        mounted = false;
     static uint32_t    nextMount = 0, lastSnap = 0, lastFlush = 0, lastClean = 0;
     static RC::MoveLog mlog;
     static std::string buf;
     static String      curFile;
     static uint32_t    lines = 0, errors = 0, freeMB = 0;
-    static void updateFree() { freeMB = (uint32_t)((SD.totalBytes() - SD.usedBytes()) >> 20); }   // FAT: puede tardar, solo al montar y al escribir
+    static void updateFree() { freeMB = (uint32_t)((CARD.totalBytes() - CARD.usedBytes()) >> 20); }   // FAT: puede tardar, solo al montar y al escribir
 
     static bool timeOk() { return time(nullptr) > 1700000000; }
 
@@ -67,6 +92,7 @@ namespace SdLog {
     }
 
     static void mount() {
+    #if SD_BUS == 1
         if (!spi) {
             spi = new SPIClass(FSPI);
             spi->begin(SD_SCK, SD_MISO, SD_MOSI, Cfg.logCs);
@@ -74,17 +100,24 @@ namespace SdLog {
         Exio::output(SD_CS_EXIO);
         Exio::write(SD_CS_EXIO, false);                     // la única en el bus: se queda elegida
         mounted = SD.begin((uint8_t)Cfg.logCs, *spi, 20000000, "/sd", 5, false);
-        if (!mounted) { SD.end(); return; }
-        if (!SD.exists(DIR)) SD.mkdir(DIR);
+    #elif SD_BUS == 2
+        mounted = SD.begin(SD_CS_GPIO, SPI, 20000000, "/sd", 5, false);   // SPI: el de la pantalla, ya en marcha (LcdHw)
+    #else
+        static bool pins = false;
+        if (!pins) { SD_MMC.setPins(SDMMC_CLK, SDMMC_CMD, SDMMC_D0); pins = true; }
+        mounted = SD_MMC.begin("/sd", true, false, SDMMC_FREQ_DEFAULT, 5);   // 1 bit
+    #endif
+        if (!mounted) { CARD.end(); return; }
+        if (!CARD.exists(DIR)) CARD.mkdir(DIR);
         updateFree();
-        logf("sd: %s, %lu MB libres\n", SD.cardType() == CARD_SDHC ? "SDHC" : "SD", (unsigned long)freeMB);
+        logf("sd: %s, %lu MB libres\n", CARD.cardType() == CARD_SDHC ? "SDHC" : "SD", (unsigned long)freeMB);
     }
 
     // Borra los días de hace más de log.keepDays (nombres AAAA-MM-DD.csv: se comparan como texto)
     static void clean() {
         if (!Cfg.logKeepDays || !timeOk()) return;
         const String cut = dayFile(time(nullptr) - (time_t)Cfg.logKeepDays * 86400).substring(7);   // sin "/rotor/"
-        File d = SD.open(DIR);
+        File d = CARD.open(DIR);
         if (!d) return;
         std::vector<String> old;
         for (File f = d.openNextFile(); f; f = d.openNextFile()) {
@@ -93,16 +126,16 @@ namespace SdLog {
             f.close();
         }
         d.close();
-        for (const String& n : old) SD.remove(String(DIR) + "/" + n);
+        for (const String& n : old) CARD.remove(String(DIR) + "/" + n);
         if (!old.empty()) logf("sd: %u días antiguos borrados\n", (unsigned)old.size());
     }
 
     static void flush() {
         if (buf.empty() || !mounted) return;
         const String path = timeOk() ? dayFile(time(nullptr)) : String("/rotor/nodate.csv");
-        const bool fresh = !SD.exists(path);
-        File f = SD.open(path, FILE_APPEND);
-        if (!f) { mounted = false; errors++; SD.end(); nextMount = millis() + 30000; return; }   // tarjeta quitada
+        const bool fresh = !CARD.exists(path);
+        File f = CARD.open(path, FILE_APPEND);
+        if (!f) { mounted = false; errors++; CARD.end(); nextMount = millis() + 30000; return; }   // tarjeta quitada
         if (fresh) f.print(RC::MoveLog::header());
         const size_t n = f.write((const uint8_t*)buf.data(), buf.size());
         f.close();
@@ -179,7 +212,7 @@ namespace SdLog {
             "<title>APRS LoRa+ Rotor · microSD</title><body style='font-family:sans-serif;background:#131A22;color:#ddd'>"
             "<h3>Registro de movimientos (microSD)</h3>";
         if (!mounted) { h += "<p>Sin tarjeta.</p>"; return; }
-        File d = SD.open(DIR);
+        File d = CARD.open(DIR);
         std::vector<String> names;
         if (d) {
             for (File f = d.openNextFile(); f; f = d.openNextFile()) {
@@ -202,7 +235,7 @@ namespace SdLog {
     bool webOpen(const String& name, fs::File& f) {
         if (!mounted || name.indexOf('/') >= 0 || name.indexOf("..") >= 0 || !name.endsWith(".csv")) return false;
         flush();
-        f = SD.open(String(DIR) + "/" + name, FILE_READ);
+        f = CARD.open(String(DIR) + "/" + name, FILE_READ);
         return (bool)f;
     }
 #else

@@ -23,13 +23,17 @@
 #include "rc_poshold.h"
 #include "rc_ubx.h"
 #include "rtc.h"
+#include "can.h"
+#include "n2k.h"
 
 using namespace plotter;
 
 namespace Lan {
 
     static bool       on = false;
-    static bool       gpsOn = false;             // receptor u-blox conectado a un conector de la placa (NMEA por un UART)
+    static bool       gpsOn = false;
+    static bool       canOn = false;             // NMEA 2000 por el CAN de la placa (LCD-7 / 7B, src/can.cpp)
+    static N2kReader  n2k;             // receptor u-blox conectado a un conector de la placa (NMEA por un UART)
     static DataStore  store;
     static Nmea0183   tcpNmea, udpNmea, gpsNmea;
     static LineBuffer tcpLine, udpLine, gpsLine;
@@ -56,6 +60,7 @@ namespace Lan {
         posHold.startMs = Cfg.lanHoldStart; posHold.stopMs = Cfg.lanHoldStop; posHold.maxJumpM = Cfg.lanHoldM;
         gpsOn = Cfg.gpsOn;
         gpsBegin();
+        canOn = Can::begin();
         on = Cfg.wifiMode != 0 && (Cfg.lanKind != 0 || Cfg.lanUdp > 0 || !Cfg.owmKey.empty());
         if (!on) return;
         net::Config c;
@@ -159,11 +164,11 @@ namespace Lan {
     }
 
     bool position(double& lat, double& lon) {
-        if ((on || gpsOn) && heldValid) { lat = heldLat; lon = heldLon; return true; }   // posicion (red o GPS local) con el filtro de parado
+        if ((on || gpsOn || canOn) && heldValid) { lat = heldLat; lon = heldLon; return true; }   // posicion (red o GPS local) con el filtro de parado
         lat = Cfg.lat; lon = Cfg.lon;
         return Cfg.lat != 0 || Cfg.lon != 0;
     }
-    bool held() { return (on || gpsOn) && heldValid && posHold.held(); }
+    bool held() { return (on || gpsOn || canOn) && heldValid && posHold.held(); }
 
     // Viento a la proteccion: el mayor de aparente y real (en un barco, lo que llega a la antena es el aparente), cada segundo.
     // Medido por la red manda sobre el tiempo de la app; el anemómetro de la caja, sobre todo.
@@ -179,7 +184,8 @@ namespace Lan {
         Drv::setAnemoLocal(Cfg.lanWind && measured);
         if (!Cfg.lanWind || Cfg.anemoPin >= 0 || (!haveA && !haveT)) return;
         const double kn = haveA && haveT ? std::max(aws, tws) : haveA ? aws : tws;
-        const char* src = measured ? (Cfg.lanKind == net::TCP_SIGNALK ? "signalk" : "lan") : "owm";
+        const bool fromCan = store.source(haveA ? Key::Aws : Key::Tws, now) == Source::Can;
+        const char* src = measured ? (fromCan ? "n2k" : Cfg.lanKind == net::TCP_SIGNALK ? "signalk" : "lan") : "owm";
         const uint32_t ageS = measured ? 0 : store.ageMs(Key::Tws, now) / 1000;
         if (g.update(kn * KN_MS, std::isnan(gust) ? -1.0 : gust * KN_MS, std::isnan(twd) ? -1 : (int)lround(twd), ageS, src, now)) {
             Drv::rotor().stop();
@@ -187,9 +193,18 @@ namespace Lan {
         }
     }
 
+    static void onFrame(uint32_t id, const uint8_t* d, int len, void*) {
+        n2k.feedFrame(id, d, len, Source::Can, millis(), store);
+    }
+
     void loop() {
-        if (!on && !gpsOn) return;
+        if (!on && !gpsOn && !canOn) return;
         const uint32_t now = millis();
+        if (canOn) {
+            Can::poll(onFrame, nullptr);
+            int64_t t;
+            if (n2k.takeUtc(t)) tsync::offer(plotter::TimeSource::Gps, t);   // 126992 / 129029: hora del GPS del barco
+        }
         readLines(now);
         static uint32_t last = 0;
         if (now - last < 1000) return;
@@ -211,6 +226,8 @@ namespace Lan {
         if (ts.source != plotter::TimeSource::None) tm["age"] = ts.ageS;
         if (ts.ntp) tm["ntp"] = ts.ntpServer;
         Rtc::info(tm);
+        Can::info(o);
+        if (canOn) { const N2kStats& st = n2k.stats(); JsonObject c = o["can"]; c["msgs"] = st.messages; c["known"] = st.known; }
         if (gpsOn) {                                              // receptor u-blox local
             JsonObject g = o["gps"].to<JsonObject>();
             g["lines"] = gpsLines;
@@ -252,8 +269,8 @@ namespace Lan {
     GpsView gpsView() {
         GpsView g;
         const uint32_t now = millis();
-        if (gpsOn || on) {
-            g.src = gpsOn ? "u-blox" : "red";
+        if (gpsOn || on || canOn) {
+            g.src = gpsOn ? "u-blox" : (canOn && store.source(Key::Lat, now) == Source::Can) ? "NMEA 2000" : "red";
             double la, lo, v;
             if (store.get(Key::Lat, now, la) && store.get(Key::Lon, now, lo)) {
                 if (heldValid) { la = heldLat; lo = heldLon; }          // la que usa la caja (con el filtro de parado)
