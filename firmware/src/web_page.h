@@ -30,12 +30,14 @@ header .brand-sub{font-weight:400;font-size:.68rem;color:#28b5e1}
 header .right{margin-left:auto;display:flex;align-items:center;gap:8px;color:#fff;font-size:12px}
 header #hdr{opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30vw}
 .thm{position:relative}
-.hb{background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer}
+/* el botón de aspecto y Guardar, del mismo tamaño */
+.hb,.save{box-sizing:border-box;height:36px;min-width:128px;padding:0 14px;border-radius:8px;font-size:14px;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.hb{background:transparent;border:1px solid rgba(255,255,255,.3);color:#fff;font-weight:600}
 .thm .menu{display:none;position:absolute;right:0;top:calc(100% + 6px);min-width:11rem;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:4px;box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:20}
 .thm .menu.open{display:block}
 .thm .menu button{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:7px;color:var(--fg);padding:8px 10px;font-size:14px;cursor:pointer}
 .thm .menu button:hover{background:var(--btn)}.thm .menu button.on{box-shadow:inset 3px 0 0 var(--acc)}
-.save{background:#3ce68a;color:#0b1a12;border:0;border-radius:8px;padding:8px 14px;font-weight:700;font-size:14px;cursor:pointer;opacity:.5}
+.save{background:#3ce68a;color:#0b1a12;border:1px solid #3ce68a;font-weight:700;opacity:.5}
 .save.hot{opacity:1;box-shadow:0 0 0 3px rgba(60,230,138,.3)}
 /* Categorias a la izquierda (como el tracker); en el movil, una fila arriba */
 .shell{display:flex;max-width:1280px;margin:auto}
@@ -756,7 +758,8 @@ for(const q of d.pts){if(q[1]==null){f=1;continue}const r=R*(.1+.9*(q[1]-lo)/(hi
 if(d.best!=null){const a=d.best*Math.PI/180;x.strokeStyle='#3ce68a';x.beginPath();x.moveTo(C,C);x.lineTo(C+Math.sin(a)*R,C-Math.cos(a)*R);x.stroke()}}
 // ---- Cabecera: aspecto
 (function(){const b=$('themeBtn'),m=$('themeMenu'),L={sistema:'Auto',claro:'Claro',oscuro:'Oscuro',rojo:'Nocturno',verde:'Táctico',azul:'Táctico'};
-const p=()=>{const k=TEMA.modo();b.textContent='◐ '+L[k];m.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===k))};
+const IC='<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg>';
+const p=()=>{const k=TEMA.modo();b.innerHTML=IC+'<span>'+L[k]+'</span>';m.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===k))};
 b.addEventListener('click',e=>{e.stopPropagation();m.classList.toggle('open')});m.addEventListener('click',e=>{const x=e.target.closest('button[data-t]');if(!x)return;TEMA.poner(x.dataset.t);p();m.classList.remove('open')});
 document.addEventListener('click',()=>m.classList.remove('open'));p();
 const sc=$('selCoord'),su=$('selUnits');sc.value=coordPref();su.value=unitPref();
