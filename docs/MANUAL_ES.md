@@ -214,7 +214,7 @@ En `http://aprs-rotor.local/` o la IP (placas) o en `http://IP:8080/` (Raspberry
 | **Viento** | protección por viento y anemómetro |
 | **Sensores** | IMU de la placa (C5, AMOLED), CAN NMEA 2000 (LCD-7 / 7B) y compensación de actitud |
 | **microSD** | registro de movimientos (placas con microSD) |
-| **Avanzado** | el JSON entero (*Leer*, *Guardar y reiniciar*), **Actualizar firmware** (placas) o **Actualizar software** (Raspberry) |
+| **Avanzado** | **Actualizar desde la red** (placas con WiFi y segunda ranura, todas las de pantalla: *Buscar actualización* mira la última versión publicada para la placa en el instalador web y *Instalar* la baja, comprueba su SHA-256, la graba y reinicia; necesita la red de casa con internet), el JSON entero (*Leer*, *Guardar y reiniciar*), **Actualizar firmware** con un `firmware.bin` (placas) o **Actualizar software** (Raspberry) |
 
 **Información**: los datos de *⚙ > Información* de la pantalla (placa, mando, red, puertos, reloj, microSD, batería, sensores, CAN…) y **Acerca de** con el donativo.
 

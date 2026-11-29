@@ -54,6 +54,7 @@ public:
     RC::RigMemory*  rigMemory() override;
     void            saveRigMemory() override;
     bool            lcdSet(int bright, int dimS, int mode) override;
+    bool            fw(const char* op, JsonObject o) override;
     RC::SignalSweep* sweeper() override;
 };
 extern RotorApiHost ApiHost;

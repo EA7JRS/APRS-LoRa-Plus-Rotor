@@ -403,6 +403,9 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 </section>
 
 <section class="pg" id="pg-adv"><h2>Avanzado</h2>
+<div class="c" data-need="fwnet"><h3>Actualizar desde la red</h3>
+<div class="row"><button onclick="fwOp('check')">Buscar actualización</button><button id="fwInst" style="display:none" onclick="fwInstall()"></button><span id="fwSt" class="mut"></span></div>
+<p class="mut">Busca la última versión publicada para esta placa (instalador web de APRS LoRa+), la baja, comprueba su SHA-256, la graba y reinicia. Hace falta que la caja esté en una red con internet (modo Cliente). El rotor se para mientras se graba.</p></div>
 <div class="c"><div class="row"><button onclick="loadCfg()">Leer</button><button onclick="saveCfg()">Guardar y reiniciar</button><a id="fwUpd" href="/update" style="display:none"><button type="button">Actualizar firmware</button></a><button id="updRow" style="display:none" onclick="doUpdate()">Actualizar software</button><span class="mut" id="updMsg"></span></div>
 <textarea id="cfg" spellcheck="false"></textarea>
 <p class="mut">La configuración entera (referencia en docs/CONFIG.md). Las contraseñas aparecen: no compartas esta página.</p></div>
@@ -449,7 +452,7 @@ function loc6(la,lo){lo+=180;la+=90;var A=65,a=97;return String.fromCharCode(A+M
 function show(pg){if(!$('pg-'+pg))pg='main';document.querySelectorAll('.pg').forEach(x=>x.classList.toggle('on',x.id==='pg-'+pg));document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));try{history.replaceState(null,'','#'+pg)}catch(e){}
 if(pg=='con')netRender();if(pg=='adv')loadCfg();else if(pg=='ant'&&PI)antLoad();else if(pg=='mem')memLoad();else if(pg=='info')infoRender();if(pg=='main')setTimeout(paint,0)}
 document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>show(b.dataset.pg)));
-function needs(){const c=(INFO&&INFO.caps)||{};const ok={cat:!!c.cat,cal:!!c.cal,ant:!!c.cat||PI,sd:!!c.sd,imuHw:!!c.imuHw,canHw:!!c.canHw};
+function needs(){const c=(INFO&&INFO.caps)||{};const ok={cat:!!c.cat,cal:!!c.cal,ant:!!c.cat||PI,sd:!!c.sd,imuHw:!!c.imuHw,canHw:!!c.canHw,fwnet:!!c.fwnet};
 document.querySelectorAll('[data-plat],[data-need]').forEach(e=>{const p=!e.dataset.plat||(e.dataset.plat=='pi')==PI,n=!e.dataset.need||ok[e.dataset.need];e.style.display=p&&n?'':'none'});
 $('lcdc').style.display=c.lcd?'':'none';if($('fwUpd'))$('fwUpd').style.display=PI?'none':'';$('updRow').style.display=c.update?'':'none';
 const bs=$('btSel');if(bs&&!PI){[...bs.options].forEach(o=>{o.hidden=(o.value=='1'&&!c.ble)||(o.value=='2'&&!c.spp)})}}
@@ -491,6 +494,15 @@ $('lcD').addEventListener('change',()=>lcdSend({dimS:+$('lcD').value}));$('lcM')
 // Avanzado: el JSON entero
 async function loadCfg(){try{$('cfg').value=JSON.stringify(await cfgGet(),null,1)}catch(e){}}
 async function saveCfg(){let c;try{c=JSON.parse($('cfg').value)}catch(e){return alert('JSON no válido')}if(!confirm('¿Guardar la configuración y reiniciar?'))return;modal('Guardando…');const e=await cfgPut(c);if(e){modal('No se ha guardado: '+e.m,true);return}DIRTY={};saveState();modal('Guardado. El equipo se reinicia…');waitBack()}
+// Actualizar el firmware desde la red (orden "fw"): buscar, instalar y seguir el progreso
+const FWT={idle:'',checking:'Buscando…',uptodate:'Ya tienes la última',available:'Hay una versión nueva',downloading:'Bajando',verifying:'Comprobando…',done:'Instalada. Reiniciando…',error:'Error'};
+async function fwOp(op){let r;try{r=await api([op?{c:'fw',op}:{c:'fw'}])}catch(e){return}const f=r[0]||{};
+if(f.e=='err'){$('fwSt').textContent=({'busy or no network':'Ocupado o sin red de casa (modo Cliente con internet)','nothing to install':'Nada que instalar'}[f.m]||f.m);return}
+$('fwSt').textContent=FWT[f.st]+(f.st=='downloading'?' '+(f.pct||0)+' %':'')+' · instalada '+f.cur+(f.new?' · publicada '+f.new:'')+(f.msg?' · '+f.msg:'');
+const b=$('fwInst');b.style.display=f.st=='available'?'':'none';b.textContent='Instalar '+(f.new||'');window.FWNEW=f.new;
+if(f.st=='done'){modal('Firmware '+(f.new||'')+' instalado. Reiniciando…');waitBack();return}
+if(f.st=='checking'||f.st=='downloading'||f.st=='verifying')setTimeout(()=>fwOp(''),1500)}
+function fwInstall(){if(confirm('¿Instalar la versión '+(window.FWNEW||'')+' y reiniciar? El rotor se para mientras se graba.'))fwOp('install')}
 async function doUpdate(){if(!confirm('¿Actualizar el software desde GitHub y reiniciar? Tarda 1-2 minutos.'))return;$('updMsg').textContent='Actualizando…';await cmd({c:'update'});modal('Actualizando y reiniciando…');waitBack()}
 // ---- Mando
 function go(){const a=parseFloat($('gaz').value),e=parseFloat($('gel').value);if(isNaN(a))return;const o={c:'pos',az:a};if(!isNaN(e))o.el=e;cmd(o)}

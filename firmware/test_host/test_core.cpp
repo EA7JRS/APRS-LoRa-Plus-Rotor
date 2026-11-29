@@ -13,6 +13,7 @@
 #include "rc_control.h"
 #include "rc_aprs.h"
 #include "rc_api.h"
+#include "rc_version.h"
 #include "rc_cat.h"
 #include "rc_rigctld.h"
 #include "rc_wind.h"
@@ -1338,6 +1339,15 @@ struct CatHost2 : CatHost {
     }
 };
 
+static void testVersion() {
+    CHECK(RC::versionCmp("5.5.3", "5.5.1") > 0);
+    CHECK(RC::versionCmp("5.5.1", "5.5.3") < 0);
+    CHECK(RC::versionCmp("5.10.0", "5.9.9") > 0);
+    CHECK(RC::versionCmp("5.5", "5.5.0") == 0);
+    CHECK(RC::versionCmp("v5.6.0", "5.5.9") > 0);
+    CHECK(RC::versionCmp("", "5.5.3") < 0);
+}
+
 static void testCatApi2() {
     CatHost2 h;
     ApiSession s;
@@ -1367,6 +1377,7 @@ static void testCatApi2() {
     o.clear(); s.handle("{\"c\":\"lcd\",\"bright\":50}", h, o); CHECK(o[0].find("no lcd") != std::string::npos);
     o.clear(); s.handle("{\"c\":\"lcd\",\"bright\":5}", h, o); CHECK(o[0].find("bright 10-100") != std::string::npos);
     o.clear(); s.handle("{\"c\":\"lcd\",\"mode\":3}", h, o); CHECK(o[0].find("err") != std::string::npos);
+    o.clear(); s.handle("{\"c\":\"fw\",\"op\":\"check\"}", h, o); CHECK(o[0].find("no fw") != std::string::npos);   // sin OTA por la red
     o.clear(); s.handle("{\"c\":\"peak\",\"on\":true,\"span\":100}", h, o); CHECK(o[0].find("span 1-90") != std::string::npos);
     h.r.az = 100;
     o.clear(); s.handle("{\"c\":\"peak\",\"on\":true}", h, o);
@@ -1419,6 +1430,7 @@ int main() {
     testSweep();
     testIbp();
     testCatApi2();
+    testVersion();
     printf("%d comprobaciones, %d fallos\n", checks, fails);
     return fails ? 1 : 0;
 }

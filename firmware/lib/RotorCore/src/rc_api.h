@@ -69,6 +69,9 @@ namespace RC {
         // Pantalla de la placa (WebUI > Ajustes): brillo %, segundos hasta atenuar, tema 0 auto / 1 claro / 2 oscuro;
         // -1 = no cambiar. Se aplica al momento y se guarda sin reiniciar. false = no hay pantalla.
         virtual bool        lcdSet(int bright, int dimS, int mode) { (void)bright; (void)dimS; (void)mode; return false; }
+        // Actualizar el firmware desde la red: op "check" (buscar), "install" (instalar lo encontrado) o "" (estado).
+        // Rellena o con el estado; false = este equipo no puede (o la operación no se puede ahora: o["why"]).
+        virtual bool        fw(const char* op, JsonObject o) { (void)op; (void)o; return false; }
         virtual SignalSweep* sweeper() { return nullptr; }                  // barrido de señal / auto-pico con el S-meter
     };
 
@@ -285,6 +288,14 @@ namespace RC {
                 return;
             }
             if (c == "reboot") { ok(out, c); h.reboot(); return; }
+            if (c == "fw") {                                    // {"c":"fw","op":"check"|"install"} o {"c":"fw"} = estado
+                JsonDocument a;
+                JsonObject o = a.to<JsonObject>();
+                o["e"] = "fw";
+                if (!h.fw(in["op"] | "", o)) { err(out, c, o["why"] | "no fw"); return; }
+                out.push_back(dump(a));
+                return;
+            }
             if (c == "lcd") {                                   // {"c":"lcd","bright":60,"dimS":300,"mode":0}: pantalla, sin reiniciar
                 const int b = in["bright"] | -1, d = in["dimS"] | -1, m = in["mode"] | -1;
                 if ((b != -1 && (b < 10 || b > 100)) || d < -1 || d > 86400 || m < -1 || m > 2) { err(out, c, "bright 10-100 / dimS / mode 0-2"); return; }
