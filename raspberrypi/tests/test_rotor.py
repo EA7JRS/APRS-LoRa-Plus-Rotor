@@ -905,7 +905,7 @@ class TestCat(unittest.TestCase):
         self.assertEqual(sent(rig), ["M USB 500", "b CQ DE EA7JRS/P", "\\stop_morse", "W KY2; 0", "W KYA; 0", "W PB03; 0", "W PB00; 0", "W SC1; 0",
                                      "W SC0; 0", "\\set_powerstat 1", "\\set_powerstat 0", "E 12", "G TO_VFO", "G FROM_VFO", "G BAND_UP",
                                      "G BAND_DOWN", "W VM; 0", "dimmer 5", "G XCHG"])
-        bad = [rig.action("cw", "ñandú"), rig.action("cw", ""), rig.action("cw", "A" * 61), rig.action("cw", "CQ; PS0"), rig.action("cw", 5),
+        bad = [rig.action("cw", "ñandú"), rig.action("cw", ""), rig.action("cw", "A" * 51), rig.action("cw", "CQ; PS0"), rig.action("cw", 5),
                rig.action("kmem", 0), rig.action("kmem", 6), rig.action("kmsg", "1"), rig.action("voice", 6), rig.action("voice", True),
                rig.action("mem", 0), rig.action("dimmer", 16), rig.action("dimmer", None), rig.action("reboot"), rig.action("W PS0; 0")]
         self.assertFalse(any(bad))
@@ -922,6 +922,66 @@ class TestCat(unittest.TestCase):
         rig._modes = "AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FMN".split()                    # FT-891, Hamlib 4.5.5
         self.assertEqual(rig.modes(), ["AM", "CW", "USB", "LSB", "RTTY", "FM", "CWR", "RTTYR", "PKTLSB", "PKTUSB", "FM"])
         self.assertNotIn("DSB", C.SdrConnectRig("127.0.0.1", 1).modes())
+
+    def test_rigctl_extended(self):
+        """Protocolo extendido de rigctld, con las respuestas tal como las dan Hamlib 4.5.5 y 5.0.0~git (copiadas de los dos)."""
+        async def run(v5):
+            nul = "\x00" if v5 else "\n"                 # la 5.0 acaba las respuestas de «W» con un nulo y sin salto de línea
+            ans = {"l ?": "get_level: ?\nAF RFPOWER STRENGTH SWR \n" + ("\n" if v5 else "") + "RPRT 0\n",
+                   "L ?": "set_level: ?\nAF RFPOWER \nRPRT 0\n", "u ?": "get_func: ?\nNB MON \nRPRT 0\n", "U ?": "set_func: ?\nNB MON \nRPRT 0\n",
+                   "M ?": "set_mode: ?\nAM CW USB LSB FMN\nRPRT 0\n", "f": "get_freq:\nFrequency: 14200000\nRPRT 0\n",
+                   "m": "get_mode:\nMode: USB\nPassband: 2600\nRPRT 0\n", "t": "get_ptt:\nPTT: 0\nRPRT 0\n",
+                   "l STRENGTH": "get_level: STRENGTH\n-3\nRPRT 0\n", "i": "get_split_freq:\nTX Frequency: 7100000\nRPRT 0\n",
+                   "v": "get_vfo:\nRPRT -11\n", "j": "get_rit:\nRIT: 0\nRPRT 0\n" if v5 else "get_rit:\nRPRT -8\n",
+                   "r": ("get_rptr_shift:\nRepeater Shift: None\nRPRT 0\n" if v5 else "get_rptr_shift:\nRptr Shift: None\nRPRT 0\n"),
+                   "W DA; 11": "send_cmd_rx: DA; 11\nReply: DA08100808;" + nul + "RPRT 0\n"}
+            got = []
+
+            async def handler(reader, writer):
+                try:
+                    while True:
+                        line = (await reader.readline()).decode().strip()
+                        if not line:
+                            break
+                        got.append(line)
+                        c = line[1:] if line.startswith("+") else line
+                        if c in ans:
+                            writer.write(ans[c].encode())
+                        elif c.startswith("W "):
+                            writer.write(f"send_cmd_rx: {c[2:]}\nReply: {nul}RPRT 0\n".encode())
+                        elif c.startswith("l "):
+                            writer.write(f"get_level: {c[2:]}\n0.5\nRPRT 0\n".encode())
+                        elif c.startswith("u "):
+                            writer.write(f"get_func: {c[2:]}\n1\nRPRT 0\n".encode())
+                        else:
+                            writer.write(f"{c}\nRPRT {0 if c[0].isupper() or c[0] == 'b' else -11}\n".encode())
+                        await writer.drain()
+                except (ConnectionError, asyncio.IncompleteReadError):
+                    pass
+            srv = await asyncio.start_server(handler, "127.0.0.1", 0)
+            rig = C.RigctlClientRig("127.0.0.1", srv.sockets[0].getsockname()[1], "FT-891", 50)
+            rig.extended, rig.act = True, C.ACT_HAMLIB + C.ACT_FT891
+            task = asyncio.create_task(rig.run())
+            for _ in range(60):
+                await asyncio.sleep(0.05)
+                if rig.st.link and "AF" in rig.x.lv and rig.x.fn and (rig.x.has_rit or not v5) and rig.x.has_rptr:
+                    break
+            self.assertTrue(all(g.startswith("+") for g in got))
+            self.assertEqual((rig.st.freq, rig.st.mode, rig.st.bw, rig.st.ptt, rig.st.tx_freq), (14200000, "USB", 2600, False, 7100000))
+            self.assertEqual(rig.st.smeter, C.smeter_from_db(-3))
+            self.assertEqual(rig.modes(), ["AM", "CW", "USB", "LSB", "FM"])
+            self.assertEqual((rig.x.set_lv, rig.x.set_fn, rig.x.lv.get("AF")), (["AF", "RFPOWER"], ["NB", "MON"], 0.5))
+            self.assertEqual(rig.x.has_rit, v5)                              # la 4.5.5 no lee el RIT del FT-891; la 5.0 sí
+            got.clear()
+            self.assertTrue(rig.action("kmem", 2) and rig.action("dimmer", 5) and rig.set_freq(7100000))
+            await asyncio.sleep(0.4)
+            self.assertEqual([g for g in got if g[1] in "WF"], ["+W KY2; 0", "+W DA; 11", "+W DA08050808; 0", "+F 7100000"])
+            self.assertTrue(rig.st.link)                                     # y sigue en sincronía
+            self.assertEqual(rig.st.mode, "USB")
+            task.cancel()
+            srv.close()
+        asyncio.run(run(False))
+        asyncio.run(run(True))
 
     def test_rig_list(self):
         """La lista de emisoras se saca de «rigctl -l» tal como la escribe Hamlib."""

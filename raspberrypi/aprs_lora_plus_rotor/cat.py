@@ -134,9 +134,10 @@ def serial_ports() -> list[str]:
 
 
 def cw_text(text: str) -> str:
-    """El texto que se manda a manipular: mayúsculas, solo signos de telegrafía, 60 caracteres como mucho."""
+    """El texto que se manda a manipular: mayúsculas, solo signos de telegrafía, 50 caracteres como mucho (lo que cabe en
+    una memoria del manipulador de las Yaesu, que es donde Hamlib lo graba antes de reproducirlo)."""
     t = " ".join(str(text).upper().split())
-    return t if t and len(t) <= 60 and all(c in CW_CHARS for c in t) else ""
+    return t if t and len(t) <= 50 and all(c in CW_CHARS for c in t) else ""
 
 
 class RigExt:
@@ -250,6 +251,7 @@ class RigctlClientRig(Rig):
         self._meter_i = 0
         self.act: tuple[str, ...] = ()  # acciones que se ofrecen (las pone Cat según el tipo y el modelo)
         self._modes: list[str] = []     # los modos que dice tener la emisora («M ?»)
+        self.extended = False           # protocolo extendido: sí con el rigctld de Hamlib; no con SDR++ o gqrx, que no lo tienen
 
     def modes(self) -> list[str]:
         return [norm_mode(m) for m in self._modes]
@@ -411,7 +413,7 @@ class RigctlClientRig(Rig):
         for q in ("l ?", "L ?", "u ?", "U ?", "M ?"):
             res = await self._query(r, w, q, q)
             out.append(res[0].split() if res and not res[0].startswith("RPRT") else [])
-            if q[0] in "LUM" and res and not res[0].startswith("RPRT"):
+            if not self.extended and q[0] in "LUM" and res and not res[0].startswith("RPRT"):
                 # rigctld (visto en Hamlib 4.5.5) contesta a «L ?» y «U ?» con la lista y, además, «RPRT 0», por ser órdenes
                 # de escritura. Si esa línea se queda sin leer, todas las respuestas siguientes van una por detrás.
                 try:
@@ -457,7 +459,41 @@ class RigctlClientRig(Rig):
                 self.x.ro, self.x.has_ro = int(float(v)), True
             return
 
+    _RPRT = re.compile(r"RPRT (-?\d+)\s*$")
+    _LABEL = re.compile(r"^[A-Za-z][A-Za-z ]*: ?")
+
+    async def _cmd_ext(self, r, w, line: str) -> list[str]:
+        """Una orden por el protocolo extendido de rigctld («+orden»): la respuesta acaba siempre en «RPRT n», así que no
+        hay que saber cuántas líneas trae. Hace falta porque el protocolo corto cambia entre versiones de Hamlib: la 4.5.5
+        contesta a «l ?» con una línea y la 5.0 con dos, y la 5.0 acaba las de «W» con un carácter nulo y sin salto de línea.
+        Da los valores sin su rótulo («Frequency: 14200000» -> «14200000»), o [«RPRT n»] si la orden falla."""
+        w.write(("+" + line + "\n").encode())
+        await w.drain()
+        vals: list[str] = []
+        first = True
+        while True:
+            raw = await asyncio.wait_for(r.readline(), 6)
+            if not raw:
+                raise ConnectionError("rigctld cerró la conexión")
+            s = raw.decode(errors="replace").replace("\x00", "\n")
+            for part in s.split("\n"):
+                part = part.strip()
+                m = self._RPRT.search(part)
+                if m:
+                    head = part[:m.start()].strip()
+                    if head and not first:
+                        vals.append(self._LABEL.sub("", head, 1))
+                    code = int(m.group(1))
+                    return (vals or ["RPRT 0"]) if code == 0 else [f"RPRT {code}"]
+                if first:                               # la primera línea repite la orden
+                    first = False
+                    continue
+                if part:
+                    vals.append(self._LABEL.sub("", part, 1).strip())
+
     async def _cmd(self, r, w, line: str, n: int = 1) -> list[str]:
+        if self.extended:
+            return await self._cmd_ext(r, w, line)
         w.write((line + "\n").encode())
         await w.drain()
         out = []
@@ -1173,6 +1209,7 @@ class Cat:
             self.rig = RigctlClientRig("127.0.0.1", int(cfg["internalPort"]),
                                        f"{model or 'Hamlib ' + str(cfg['model'])} · Hamlib {cfg['model']} · {cfg['speed']}",
                                        int(cfg.get("pollMs", 300)))
+            self.rig.extended = True
             self.rig.act = ACT_HAMLIB + (ACT_FT891 if int(cfg.get("model") or 0) == HAMLIB_FT891 else ())
         elif t == "rigctl":
             port = int(cfg.get("port") or 4532)

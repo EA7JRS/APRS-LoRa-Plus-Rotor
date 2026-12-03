@@ -198,7 +198,7 @@ Además de los mandos, la tarjeta **Funciones de la emisora** de *Radio (CAT)*:
 
 | Función | Cómo va | Con qué emisoras |
 |---|---|---|
-| Enviar texto en CW, y parar | `b texto` y `\stop_morse` de rigctld | Las que Hamlib sabe manipular |
+| Enviar texto en CW (50 caracteres), y parar | `b texto` y `\stop_morse` de rigctld. **En las Yaesu, Hamlib graba el texto en la memoria 1 del manipulador (`KM1…`), sustituyendo lo que hubiera, y la reproduce** | Las que Hamlib sabe manipular |
 | Memoria de la emisora: ir a un canal, memoria → VFO, VFO → memoria (pide confirmar) | `E n`, `G TO_VFO`, `G FROM_VFO` | Hamlib |
 | Banda − / + | `G BAND_DOWN` / `G BAND_UP` | Hamlib |
 | Escanear y parar | `g VFO 0` / `g STOP 0`; en el FT-891, `SC1;` / `SC0;` | Hamlib |
@@ -213,7 +213,9 @@ Mandos nuevos (salen si la emisora los contesta): nivel del supresor de ruido, d
 
 **Con el FT-891** (USB: dos puertos serie, el CAT es el «Enhanced»; menú `05-06 CAT RATE`): modos LSB, USB, CW, CW-R, AM, FM, RTTY, RTTY-R, DIG y DIG-L; no tiene FM ancha, AM síncrona ni DSB, ni orden de antena. El botón A / B intercambia los VFO (`G XCHG`): Hamlib no le fija el VFO. El USB de la emisora no lleva audio; con la interfaz **SCU-17** de Yaesu sí hay una tarjeta de sonido USB («USB Audio CODEC») y el PTT va por RTS y la FSK por DTR de su segundo puerto (opciones de Hamlib `ptt_type=RTS,ptt_pathname=…`). El rotor no lleva todavía el audio a la WebUI.
 
-**Probado** con el `rigctld` de Hamlib 4.5.5 y un FT-891 simulado en un pseudo-terminal (`raspberrypi/tests/tools/ft891_falso.py`) que contesta según la guía: todas las órdenes llegan con la forma correcta. **Sin probar con un FT-891 de verdad.** En esa prueba salió un fallo que ya estaba: rigctld contesta a «L ?» y «U ?» con la lista **y** «RPRT 0», y esa línea sin leer dejaba todas las respuestas una por detrás (modo y frecuencia cruzados con cualquier emisora por Hamlib). Corregido.
+**Versiones de Hamlib.** El rotor habla con su `rigctld` por el **protocolo extendido** (`+orden`, cada respuesta acaba en `RPRT n`), porque el corto cambia entre versiones: la 4.5.5 contesta a `l ?` con una línea y la 5.0 con dos, y la 5.0 acaba las respuestas de `W` con un carácter nulo y sin salto de línea. Con un `rigctld` de la red (SDR++, gqrx), que no tiene el extendido, sigue el corto.
+
+**Probado** con el `rigctld` de Hamlib 4.5.5 y el de la 5.0.0~git (e08e3978, 08-2026) y un FT-891 simulado en un pseudo-terminal (`raspberrypi/tests/tools/ft891_falso.py`) que contesta según la guía: todas las órdenes llegan con la forma correcta. **Sin probar con un FT-891 de verdad.** En esas pruebas salió un fallo que ya estaba: con el protocolo corto las respuestas se quedaban una por detrás (modo y frecuencia cruzados con cualquier emisora por Hamlib), de forma distinta en cada versión. Corregido con el protocolo extendido. El envío de texto en CW no se pudo comprobar con la emisora simulada.
 
 ## Bandas, memorias, barrido de señal e IBP
 

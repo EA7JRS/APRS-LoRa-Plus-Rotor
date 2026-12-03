@@ -851,7 +851,7 @@ function actCw(){const t=$('acw').value.trim();if(t)act('cw',t)}
 function actMem(){const n=+$('amem').value;if(n>=1)act('mem',n)}
 function catAct(){const e=$('cact'),a=cat&&cat.act;if(!a||!a.length){e.style.display='none';return}e.style.display='';
 const sig=a.join()+'|'+cat.txok;if(sig==aSig)return;aSig=sig;const A=n=>a.indexOf(n)>=0,tx=cat.txok?'':' disabled',n5=[1,2,3,4,5];let h='';
-if(A('cw'))h+='<div class="row"><input id="acw" maxlength="60" placeholder="Texto en CW (letras, cifras y / ? . , = -)" style="flex:1;min-width:200px"'+tx+'><button onclick="actCw()"'+tx+'>Enviar CW</button>'+(A('cwstop')?'<button onclick="act(\'cwstop\')">Parar</button>':'')+'</div>';
+if(A('cw'))h+='<div class="row"><input id="acw" maxlength="50" placeholder="Texto en CW (letras, cifras y / ? . , = -)" style="flex:1;min-width:200px"'+tx+'><button onclick="actCw()"'+tx+'>Enviar CW</button>'+(A('cwstop')?'<button onclick="act(\'cwstop\')">Parar</button>':'')+'</div>';
 if(A('kmem'))h+='<div class="row"><span class="mut">Memorias del manipulador </span>'+n5.map(i=>'<button onclick="act(\'kmem\','+i+')"'+tx+'>'+i+'</button>').join('')+'</div>';
 if(A('kmsg'))h+='<div class="row"><span class="mut">Mensajes de CW </span>'+n5.map(i=>'<button onclick="act(\'kmsg\','+i+')"'+tx+'>'+i+'</button>').join('')+'</div>';
 if(A('voice'))h+='<div class="row"><span class="mut">Mensajes de voz </span>'+n5.map(i=>'<button onclick="act(\'voice\','+i+')"'+tx+'>'+i+'</button>').join('')+'<button onclick="act(\'voice\',0)">Parar</button></div>';
@@ -859,7 +859,7 @@ if(A('mem'))h+='<div class="row"><span class="mut">Memoria de la emisora </span>
 if(A('scan')||A('bandup'))h+='<div class="row">'+(A('scan')?'<button onclick="act(\'scan\',true)">Escanear</button><button onclick="act(\'scan\',false)">Parar escaneo</button>':'')+(A('banddown')?'<button onclick="act(\'banddown\')">Banda −</button>':'')+(A('bandup')?'<button onclick="act(\'bandup\')">Banda +</button>':'')+'</div>';
 if(A('dimmer'))h+='<div class="row"><span class="mut">Luz de la pantalla </span><input type="range" min="1" max="15" value="8" style="flex:1;max-width:260px" onchange="act(\'dimmer\',+this.value)"></div>';
 if(A('power'))h+='<div class="row"><button onclick="act(\'power\',true)">Encender la emisora</button><button class="stop" onclick="if(confirm(\'¿Apagar la emisora?\'))act(\'power\',false)">Apagar</button></div>';
-$('cactb').innerHTML=h;$('cactn').textContent=cat.txok?'Enviar CW, las memorias del manipulador y los mensajes hacen emitir.':'Lo que hace emitir (CW, memorias del manipulador y mensajes) está apagado: se permite con cat.ptt, como el PTT.'}
+$('cactb').innerHTML=h;$('cactn').textContent=(A('kmem')?'En las Yaesu, «Enviar CW» graba el texto en la memoria 1 del manipulador (sustituye lo que hubiera) y lo reproduce desde ahí. ':'')+(cat.txok?'Enviar CW, las memorias del manipulador y los mensajes hacen emitir.':'Lo que hace emitir (CW, memorias del manipulador y mensajes) está apagado: se permite con cat.ptt, como el PTT.')}
 // Mandos de la emisora (Hamlib): niveles, funciones, RIT / XIT, repetidor y medidores. Se pintan cuando cambia lo que hay y
 // después solo se actualizan los valores (sin tocar el que se está moviendo).
 const XL={RFPOWER:['Potencia','p'],AF:['Volumen (AF)','p'],RF:['Ganancia RF','p'],SQL:['Silenciador','p'],MICGAIN:['Micrófono','p'],COMP:['Compresor','p'],NR:['Reducción de ruido','p'],VOXGAIN:['VOX','p'],
