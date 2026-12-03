@@ -18,7 +18,62 @@ En la **Raspberry Pi** la sección `cat` es distinta (ver abajo): `hamlib` arran
 
 ### SDRplay RSPdx-R2
 
-El RSPdx-R2 no tiene puerto CAT: lo maneja el programa que lo usa. **SDRconnect** trae una API WebSocket (puerto 5454; activarla en sus ajustes) y la caja la usa: frecuencia del VFO (si se sale de la banda que se ve, mueve también el centro), demodulador (NFM, WFM, AM, USB, LSB, CW), nivel de señal (S-meter aproximado: dBm + 73 = S9). Es receptor: no hay PTT ni frecuencia de subida. SDRconnect puede ir sin pantalla en una Raspberry Pi 4/5 y la misma Pi llevar el demonio del rotor (`cat.type: "sdrconnect"`, `host: "127.0.0.1"`). Con **SDR++** o **gqrx** se usa el protocolo 6 (rigctl). SDRuno no sirve: su CAT es un puerto COM virtual del PC.
+El RSPdx-R2 no tiene puerto CAT: lo maneja el programa que lo usa. **SDRconnect** trae una API WebSocket (puerto 5454; con pantalla se activa en sus ajustes, y sin pantalla es el programa `SDRconnect_headless`: véase [más abajo](#sdrconnect-en-linux-sin-pantalla-dos-programas-y-dos-puertos)) y la caja la usa: frecuencia del VFO (si se sale de la banda que se ve, mueve también el centro), demodulador (NFM, WFM, AM, USB, LSB, CW), nivel de señal (S-meter aproximado: dBm + 73 = S9). Es receptor: no hay PTT ni frecuencia de subida. SDRconnect puede ir sin pantalla en una Raspberry Pi 4/5 y la misma Pi llevar el demonio del rotor (`cat.type: "sdrconnect"`, `host: "127.0.0.1"`). Con **SDR++** o **gqrx** se usa el protocolo 6 (rigctl). SDRuno no sirve: su CAT es un puerto COM virtual del PC.
+
+### SDRconnect en Linux sin pantalla: dos programas y dos puertos
+
+En Linux, SDRconnect instala dos programas distintos, y solo uno sirve para el CAT:
+
+| Programa | Puerto | Qué es | ¿Sirve para el CAT? |
+|---|---|---|---|
+| `SDRconnect --server` | 50000 | Modo servidor: para que **otro SDRconnect** se conecte a distancia. Protocolo propio | **No** |
+| `SDRconnect_headless --websocket_port=5454` | 5454 | La **API WebSocket**, sin pantalla | **Sí** |
+| `SDRconnect` (con pantalla) | 5454 | La API se activa en *Preferences > WebSocket Server* | Sí |
+
+Las opciones de `SDRconnect_headless` (las da `--help`): `--websocket_port=<puerto>`, `--websocket_user=<usuario> --websocket_pass=<clave>`, `--websocket_pfxfile` / `--websocket_pfxpassword` (certificado) y `--websocket_configfile`. El rotor no manda usuario ni clave y no usa certificado: no los ponga.
+
+```bash
+cd /opt/sdrconnect && ./SDRconnect_headless --websocket_port=5454
+ss -ltnp | grep 5454        # en otra terminal: debe salir SDRconnect_headless
+```
+
+Al arrancar dice `Websocket port set 5454` y `Websocket Server listening on 0.0.0.0`: escucha en todas las direcciones del equipo y sin contraseña. Si el rotor va en el mismo equipo (`host` `127.0.0.1`), **no abra el 5454 en el cortafuegos**.
+
+En el rotor: CAT de tipo SDRconnect, equipo `127.0.0.1` (o la dirección del equipo de SDRconnect) y puerto `5454` (o `0`, que es el de serie).
+
+**Si sale `catset: rejected`** con un SDRplay, el rotor no tiene enlace con la API. Las tres causas vistas:
+
+| Qué pasa | Cómo se ve | Arreglo |
+|---|---|---|
+| El CAT apunta al 50000 (modo servidor) | En el registro de SDRconnect, un cliente de la dirección del rotor entra y sale cada pocos segundos (`Client connected` / `Client disconnected`) | Puerto 5454 y `SDRconnect_headless` |
+| Solo está el modo servidor | `ss -ltnp \| grep -i sdrconnect` enseña el 50000 y no el 5454 | Arrancar `SDRconnect_headless` |
+| SDRconnect está parado | `ss` no enseña ninguno de los dos | Otro programa tiene el SDRplay: véase abajo |
+
+**Un SDRplay, un programa.** El receptor solo lo puede abrir un programa a la vez: `SDRconnect --server`, `SDRconnect_headless`, SDR++ y los receptores de [Navtex](https://github.com/EA7JRS/Navtex) y [Wefax](https://github.com/EA7JRS/Wefax) (que usan la API de SDRplay directamente) se lo quitan unos a otros. El instalador de Navtex deja su receptor 1 incompatible con los servicios `sdrconnect` y `sdrpp-server`: arrancar uno para el otro. Para tener a la vez el CAT del rotor y NAVTEX o radiofacsímil hace falta un segundo receptor (RTL-SDR, HackRF o KiwiSDR) para estos.
+
+Como servicio, un ejemplo (ajuste el usuario; **sin probar todavía como servicio**):
+
+```ini
+# /etc/systemd/system/sdrconnect-api.service
+[Unit]
+Description=SDRconnect headless (API WebSocket para el CAT)
+After=network.target sdrplay.service
+Wants=sdrplay.service
+# el mismo SDRplay: uno para a los otros
+Conflicts=sdrconnect.service sdrpp-server.service navtex-receiver@1.service
+
+[Service]
+User=ea7jrs
+WorkingDirectory=/opt/sdrconnect
+ExecStart=/opt/sdrconnect/SDRconnect_headless --websocket_port=5454
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Comprobado el 03-12-2026 en un Intel NUC con Debian 13 y un RSPdx-R2: los dos programas, las opciones de `SDRconnect_headless`, que el modo servidor solo abre el 50000 y que `--websocket_port=5454` abre la API. **Sin confirmar todavía** el CAT del rotor de punta a punta contra `SDRconnect_headless` (si hay que mandarle alguna orden para que empiece a recibir).
 
 ## Conexión (UART de las placas)
 

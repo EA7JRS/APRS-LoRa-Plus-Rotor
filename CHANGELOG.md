@@ -2,6 +2,10 @@
 
 Mismo número de versión en todos los repositorios del proyecto (tracker, rotor, app, gateway).
 
+## Sin publicar
+
+- **Documentación:** SDRconnect en Linux sin pantalla ([docs/CAT.md](docs/CAT.md)): el modo servidor (`SDRconnect --server`, puerto 50000) no vale para el CAT; la API WebSocket es `SDRconnect_headless --websocket_port=5454`. Causas de `catset: rejected` con un SDRplay y ejemplo de servicio. Fila nueva en la solución de problemas de los manuales.
+
 ## 5.5.3
 
 Mismo número que el tracker y la app Android (la 5.5.2 del rotor no se publicó).

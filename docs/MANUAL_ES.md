@@ -422,6 +422,7 @@ Más detalles en [RASPBERRY_PI.md](RASPBERRY_PI.md) y [RASPBERRY_HATS.md](RASPBE
 | La app no manda órdenes | PIN distinto del de la caja; *Send PIN* |
 | GPredict no conecta | Puerto 4533, `net.rotctld: true`, misma red, cortafuegos |
 | La emisora no responde (CAT) | Baudios iguales en la caja y la emisora (CI-V: no «Auto»), dirección CI-V, RX/TX cruzados, masa común; con SDRconnect, su API activada y el puerto 5454 |
+| `catset: rejected` con un SDRplay | El rotor no tiene enlace con la API WebSocket de SDRconnect: el CAT apunta al 50000 (ese es el modo servidor, `SDRconnect --server`, y no vale), no está arrancado `SDRconnect_headless --websocket_port=5454`, u otro programa tiene el SDRplay (Navtex, Wefax, SDR++). Detalle en [CAT.md](CAT.md#sdrconnect-en-linux-sin-pantalla-dos-programas-y-dos-puertos) |
 | El tracker no mueve el rotor | *Antenna rotor* activado, transporte y host correctos; prueba `rotctl -m 2 -r IP:4533 p` desde un PC |
 | APRS responde `ERR no time` | Sin hora para el TOTP: la placa necesita WiFi con NTP |
 | He olvidado el PIN | Instala de nuevo con el instalador web eligiendo **borrar** (vuelve a la configuración de fábrica) |
