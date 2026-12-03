@@ -667,6 +667,33 @@ async def ws_read(r, max_bytes: int = 1 << 16) -> tuple[int, bytes]:
     return op, p
 
 
+SDR_NOTES = "/tmp/aprs-lora-plus-sdr"
+
+
+def sdr_held_by(kind: str = "sdrplay", notes: str = SDR_NOTES, proc: str = "/proc") -> list[str]:
+    """Qué programas dicen tener un receptor de esa clase. Navtex y Wefax dejan una nota mientras lo tienen
+    (<programa>.<pid>, con «sdrplay» o «rtlsdr» y el número de serie); la de un proceso que ya no existe no cuenta.
+    Es una pista para el aviso de la página, no un bloqueo."""
+    out: list[str] = []
+    try:
+        names = sorted(os.listdir(notes))
+    except OSError:
+        return out
+    for fn in names:
+        prog, _, pid = fn.rpartition(".")
+        if not prog or not pid.isdigit() or not os.path.isdir(os.path.join(proc, pid)):
+            continue
+        try:
+            with open(os.path.join(notes, fn), "r", encoding="ascii", errors="replace") as f:
+                first = f.readline(100).split()
+        except OSError:
+            continue
+        prog = re.sub(r"[^A-Za-z0-9 +_.-].*", "", prog)[:30].strip()      # acaba en una página: solo letras y poco más
+        if first and first[0] == kind and prog and prog not in out:
+            out.append(prog)
+    return out
+
+
 class SdrConnectRig(Rig):
     """SDRconnect de SDRplay: API WebSocket 1.0.x (JSON event_type / property / device / value). Solo recibe."""
 
@@ -807,6 +834,10 @@ class SdrConnectRig(Rig):
         d: dict = {}
         if self.started is not None:
             d["run"] = self.started
+            if not self.started:
+                held = sdr_held_by("sdrplay")
+                if held:
+                    d["busy"] = ", ".join(held)        # parado y otro programa dice tener el SDRplay
         if self.antennas:
             d["ants"], d["ant"] = self.antennas, self.antenna
         if self.lna is not None and self.lna_min is not None and self.lna_max is not None:

@@ -2048,5 +2048,42 @@ class TestAttitude(unittest.TestCase):
         self.assertIn("rollSign", config.validate({**c, "att": dict(c["att"], rollSign=2)}))
 
 
+class TestSdrHeldBy(unittest.TestCase):
+    def test_notes(self):
+        with tempfile.TemporaryDirectory() as d:
+            notes, proc = os.path.join(d, "n"), os.path.join(d, "p")
+            os.mkdir(notes); os.mkdir(proc)
+            self.assertEqual(C.sdr_held_by("sdrplay", notes + "x", proc), [])          # sin carpeta: nadie
+            for pid in ("4001", "4003"):
+                os.mkdir(os.path.join(proc, pid))
+            def note(name, text):
+                with open(os.path.join(notes, name), "w") as f:
+                    f.write(text)
+            note("Navtex.4001", "sdrplay 24020AC370\n")
+            note("Wefax.4002", "sdrplay 24020AC370\n")                                  # su proceso ya no existe
+            note("Wefax.4003", "rtlsdr 00000001\n")
+            note("<b>x.4001", "sdrplay 1\n")                                            # nada raro llega a la página
+            note("sinpid", "sdrplay 1\n")
+            self.assertEqual(C.sdr_held_by("sdrplay", notes, proc), ["Navtex"])
+            self.assertEqual(C.sdr_held_by("rtlsdr", notes, proc), ["Wefax"])
+
+    def test_event_names_who_holds_it(self):
+        r = C.SdrConnectRig("127.0.0.1")
+        r.started = False
+        old = C.SDR_NOTES
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "Navtex.%d" % os.getpid()), "w") as f:
+                f.write("sdrplay X\n")
+            orig = C.sdr_held_by
+            C.sdr_held_by = lambda kind="sdrplay": orig(kind, d)
+            try:
+                self.assertEqual(r.extra_event().get("busy"), "Navtex")
+                r.started = True
+                self.assertNotIn("busy", r.extra_event())                              # en marcha: lo tiene SDRconnect
+            finally:
+                C.sdr_held_by = orig
+        self.assertEqual(old, C.SDR_NOTES)
+
+
 if __name__ == "__main__":
     unittest.main()

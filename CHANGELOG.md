@@ -4,6 +4,7 @@ Mismo número de versión en todos los repositorios del proyecto (tracker, rotor
 
 ## Sin publicar
 
+- **SDRconnect: quién tiene el SDRplay** (Raspberry / Linux, WebUI): con el receptor parado, si Navtex (1.11.0) o Wefax (0.8.0) dicen tener el SDRplay, la tarjeta Radio lo nombra («receptor parado: puede tenerlo Navtex»). Evento `cat`, campo `busy`. Ellos, a su vez, nombran a SDRconnect cuando no pueden abrir el equipo. Sin probar en el NUC.
 - **SDRconnect: sonido y filtros** (Raspberry / Linux, WebUI): silenciador y su umbral, reducción de ruido y su fuerza, AGC de audio, filtros de audio, limitador, silencio, volumen, deénfasis de FM, estéreo en WFM, corte de graves y relación señal / ruido. Sin NB ni notch: la API de SDRconnect no los tiene. Sin probar con un SDRconnect de verdad.
 - **La WebUI enseña solo los modos que tiene cada equipo** (Raspberry / Linux): con Hamlib, los que contesta la emisora (`M ?`); con SDRconnect, sus siete demoduladores. El botón DSB sigue para los equipos que lo tienen (en Hamlib 4.5.5: Ten-Tec RX-340 y RX-331, HiQSDR y DttSP). El evento `cat` lleva `modes`.
 - **Corregido (Raspberry / Linux, Hamlib): respuestas descuadradas con rigctld.** Cada respuesta iba una por detrás (el modo salía «RPRT0», la frecuencia en el PTT…), y de forma distinta según la versión de Hamlib. Ahora se usa el protocolo extendido de rigctld, que acaba cada respuesta en «RPRT n». Probado con Hamlib 4.5.5 y 5.0.0~git; con un rigctld de la red (SDR++, gqrx) sigue el protocolo corto.
