@@ -42,7 +42,7 @@ def passband(m: str) -> int:
         return 15000
     if m == "WFM":
         return 230000
-    if m == "AM":
+    if m in ("AM", "AMS", "DSB"):
         return 6000
     if m in ("CW", "CWR"):
         return 500
@@ -531,8 +531,10 @@ class SdrConnectRig(Rig):
 
     def set_mode(self, mode: str) -> bool:
         m = norm_mode(mode)
-        d = {"FM": "NFM", "PKTFM": "NFM", "WFM": "WFM", "AM": "AM", "USB": "USB", "PKTUSB": "USB",
-             "LSB": "LSB", "PKTLSB": "LSB", "CW": "CW", "CWR": "CW"}.get(m)
+        # nombres de Hamlib -> demoduladores de SDRconnect (AMS = AM síncrona, «SAM»). RTTY no lo tiene: banda lateral
+        d = {"FM": "NFM", "PKTFM": "NFM", "WFM": "WFM", "AM": "AM", "AMS": "SAM", "SAM": "SAM", "DSB": "DSB",
+             "USB": "USB", "PKTUSB": "USB", "RTTYR": "USB", "LSB": "LSB", "PKTLSB": "LSB", "RTTY": "LSB",
+             "CW": "CW", "CWR": "CW"}.get(m)
         if not d or not self._w:
             return False
         self._send(self.msg("set_property", "demodulator", d))
@@ -568,7 +570,11 @@ class SdrConnectRig(Rig):
             elif prop == "device_sample_rate":
                 self.sample_rate = float(v)
             elif prop == "demodulator":
-                self.st.mode = {"NFM": "FM", "SAM": "AM", "DSB": "AM"}.get(v, v)
+                # lo que se pidió manda mientras SDRconnect siga en el demodulador que le corresponde (DIG = USB, RTTY = LSB…)
+                mine = {"NFM": "FM", "SAM": "AMS"}.get(v, v)
+                same = {"PKTFM": "FM", "PKTUSB": "USB", "RTTYR": "USB", "PKTLSB": "LSB", "RTTY": "LSB", "CWR": "CW"}
+                if same.get(self.st.mode) != mine:
+                    self.st.mode = mine
             elif prop == "signal_power" and v:
                 self.dbm = float(v)
                 self.st.smeter = smeter_from_db(self.dbm + 73.0)

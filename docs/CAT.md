@@ -18,7 +18,7 @@ En la **Raspberry Pi** la sección `cat` es distinta (ver abajo): `hamlib` arran
 
 ### SDRplay RSPdx-R2
 
-El RSPdx-R2 no tiene puerto CAT: lo maneja el programa que lo usa. **SDRconnect** trae una API WebSocket (puerto 5454; con pantalla se activa en sus ajustes, y sin pantalla es el programa `SDRconnect_headless`: véase [más abajo](#sdrconnect-en-linux-sin-pantalla-dos-programas-y-dos-puertos)) y la caja la usa: frecuencia del VFO (si se sale de la banda que se ve, mueve también el centro), demodulador (NFM, WFM, AM, USB, LSB, CW), nivel de señal (S-meter aproximado: dBm + 73 = S9). Es receptor: no hay PTT ni frecuencia de subida. SDRconnect puede ir sin pantalla en una Raspberry Pi 4/5 y la misma Pi llevar el demonio del rotor (`cat.type: "sdrconnect"`, `host: "127.0.0.1"`). Con **SDR++** o **gqrx** se usa el protocolo 6 (rigctl). SDRuno no sirve: su CAT es un puerto COM virtual del PC.
+El RSPdx-R2 no tiene puerto CAT: lo maneja el programa que lo usa. **SDRconnect** trae una API WebSocket (puerto 5454; con pantalla se activa en sus ajustes, y sin pantalla es el programa `SDRconnect_headless`: véase [más abajo](#sdrconnect-en-linux-sin-pantalla-dos-programas-y-dos-puertos)) y la caja la usa: frecuencia del VFO (si se sale de la banda que se ve, mueve también el centro), demodulador (NFM, WFM, AM, SAM, DSB, USB, LSB, CW), nivel de señal (S-meter aproximado: dBm + 73 = S9). Es receptor: no hay PTT ni frecuencia de subida. SDRconnect puede ir sin pantalla en una Raspberry Pi 4/5 y la misma Pi llevar el demonio del rotor (`cat.type: "sdrconnect"`, `host: "127.0.0.1"`). Con **SDR++** o **gqrx** se usa el protocolo 6 (rigctl). SDRuno no sirve: su CAT es un puerto COM virtual del PC.
 
 ### SDRconnect en Linux sin pantalla: dos programas y dos puertos
 

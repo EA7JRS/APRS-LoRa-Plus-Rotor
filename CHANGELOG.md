@@ -4,6 +4,7 @@ Mismo número de versión en todos los repositorios del proyecto (tracker, rotor
 
 ## Sin publicar
 
+- **Más modos en la WebUI del CAT**: a LSB, USB, CW, FM, AM y DIG se añaden CW-R, SAM (AM síncrona), DSB, WFM, RTTY, RTTY-R, DIG-L y DIG-FM. Con SDRconnect (Raspberry / Linux), SAM y DSB van a sus demoduladores y RTTY / DIG a la banda lateral que les toca; lo que el equipo no tiene se rechaza. Las pantallas táctiles siguen con los seis de antes.
 - **CAT con SDRconnect sin pantalla** (Raspberry / Linux): `SDRconnect_headless` deja el receptor elegido pero parado; el demonio lo arranca al conectar (`device_stream_enable`, una vez por conexión; `cat.start: false` lo evita) y, mientras no sepa el centro, la primera sintonía mueve también el centro. 125 pruebas. Sin confirmar todavía con un SDRconnect de verdad que la orden arranque el receptor.
 - **Documentación:** SDRconnect en Linux sin pantalla ([docs/CAT.md](docs/CAT.md)): el modo servidor (`SDRconnect --server`, puerto 50000) no vale para el CAT; la API WebSocket es `SDRconnect_headless --websocket_port=5454`. Causas de `catset: rejected` con un SDRplay y ejemplo de servicio. Fila nueva en la solución de problemas de los manuales.
 

@@ -868,6 +868,14 @@ class TestCat(unittest.TestCase):
             await asyncio.sleep(0.2)
             self.assertEqual((props["device_vfo_frequency"], props["device_center_frequency"], props["demodulator"]),
                              ("7200000", "7000000", "NFM"))
+            for hamlib, sdrc, shown in (("AMS", "SAM", "AMS"), ("DSB", "DSB", "DSB"), ("WFM", "WFM", "WFM"), ("PKTUSB", "USB", "PKTUSB"),
+                                        ("RTTY", "LSB", "RTTY"), ("CWR", "CW", "CWR"), ("FM", "NFM", "FM")):
+                self.assertTrue(rig.set_mode(hamlib))
+                await asyncio.sleep(0.15)
+                rig._send(rig.msg("get_property", "demodulator"))            # lo que contesta SDRconnect no pisa lo pedido
+                await asyncio.sleep(0.15)
+                self.assertEqual((props["demodulator"], rig.st.mode), (sdrc, shown))
+            self.assertFalse(rig.set_mode("C4FM"))                           # lo que SDRconnect no tiene, se rechaza
             rig.set_freq(14074000)                                           # fuera: también el centro
             await asyncio.sleep(0.2)
             self.assertEqual((props["device_vfo_frequency"], props["device_center_frequency"]), ("14074000", "14074000"))
