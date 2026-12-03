@@ -486,9 +486,14 @@ class SdrConnectRig(Rig):
     receiver = True
     READ = ("device_vfo_frequency", "demodulator", "device_center_frequency", "device_sample_rate", "signal_power")
 
-    def __init__(self, host: str, port: int = 5454, name: str = ""):
+    def __init__(self, host: str, port: int = 5454, name: str = "", autostart: bool = True):
         super().__init__()
         self.host, self.port, self.name = host, int(port), name
+        # SDRconnect sin pantalla (SDRconnect_headless) arranca con el receptor elegido pero parado: nadie pulsa «Play».
+        # Con autostart, si al conectar dice que está parado, se le manda que empiece (una vez por conexión).
+        self.autostart = bool(autostart)
+        self.started: bool | None = None                # lo que dice SDRconnect; None = aún no lo ha dicho
+        self._start_sent = False
         self.center = 0
         self.sample_rate = 0.0
         self.dbm = -200.0
@@ -506,7 +511,8 @@ class SdrConnectRig(Rig):
         if not self._w:
             return False
         hz = int(hz)
-        if self.sample_rate > 0 and self.center > 0 and abs(hz - self.center) > self.sample_rate * 0.4:
+        # sin saber aún el centro o el ancho (receptor recién arrancado), se mueve también el centro
+        if self.sample_rate <= 0 or self.center <= 0 or abs(hz - self.center) > self.sample_rate * 0.4:
             self._send(self.msg("set_property", "device_center_frequency", str(hz)))
             self.center = hz
         self._send(self.msg("set_property", "device_vfo_frequency", str(hz)))
@@ -542,6 +548,18 @@ class SdrConnectRig(Rig):
         if not prop:
             return
         v = "" if v is None else str(v)
+        if prop == "started":
+            was, self.started = self.started, v.strip().lower() == "true"
+            if self.started:
+                if was is not True:                     # acaba de arrancar: ahora sí hay frecuencia, centro y ancho que leer
+                    for p in self.READ:
+                        self._send(self.msg("get_property", p))
+            elif self.autostart and not self._start_sent:
+                self._start_sent = True
+                log.info("SDRconnect: el receptor está parado; se le manda arrancar")
+                self._send(self.msg("device_stream_enable", "", "true"))
+                self._send(self.msg("get_property", "started"))
+            return
         try:
             if prop == "device_vfo_frequency" and float(v) > 0:
                 self.st.freq = int(round(float(v)))
@@ -575,6 +593,8 @@ class SdrConnectRig(Rig):
                 self._w = w
                 self.st.link = True
                 log.info("SDRconnect conectado a %s:%s", self.host, self.port)
+                self.started, self._start_sent = None, False
+                self._send(self.msg("get_property", "started"))
                 for p in self.READ:
                     self._send(self.msg("get_property", p))
                 poller = asyncio.create_task(self._poll())
@@ -610,6 +630,8 @@ class SdrConnectRig(Rig):
             if i % 4 == 0:
                 self._send(self.msg("get_property", "device_vfo_frequency"))
                 self._send(self.msg("get_property", "demodulator"))
+            if i % 20 == 0:                             # cada 10 s: ¿sigue en marcha?
+                self._send(self.msg("get_property", "started"))
             if self._w:
                 await self._w.drain()
 
@@ -846,7 +868,8 @@ class Cat:
             self.rig = RigctlClientRig(cfg["host"], port, f"{model or 'SDR'} · rigctl {cfg['host']}:{port}", int(cfg.get("pollMs", 300)))
         elif t == "sdrconnect":
             port = int(cfg.get("port") or 5454)
-            self.rig = SdrConnectRig(cfg["host"], port, f"{model or 'SDRplay'} · SDRconnect {cfg['host']}:{port}")
+            self.rig = SdrConnectRig(cfg["host"], port, f"{model or 'SDRplay'} · SDRconnect {cfg['host']}:{port}",
+                                     autostart=cfg.get("start", True) is not False)
         if self.rig:
             self.rig.allow_ptt = bool(cfg.get("ptt")) and not self.rig.receiver
 

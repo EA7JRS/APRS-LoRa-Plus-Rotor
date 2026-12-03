@@ -876,6 +876,55 @@ class TestCat(unittest.TestCase):
             srv.close()
         asyncio.run(run())
 
+    def test_sdrconnect_headless(self):
+        """SDRconnect sin pantalla: el receptor está elegido pero parado, y es el rotor quien lo arranca (una sola vez)."""
+        async def run(autostart):
+            props = {"device_vfo_frequency": "0", "device_center_frequency": "0", "device_sample_rate": "0", "started": "false"}
+            got = []
+
+            async def handler(reader, writer):
+                await reader.readuntil(b"\r\n\r\n")
+                writer.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+                try:
+                    while True:
+                        op, p = await C.ws_read(reader)
+                        d = json.loads(p)
+                        got.append(d)
+                        if d["event_type"] == "device_stream_enable" and d["value"] == "true":
+                            props.update(started="true", device_sample_rate="2000000")       # al arrancar ya sabe su ancho
+                        elif d["event_type"] == "set_property":
+                            props[d["property"]] = d["value"]
+                        elif d["event_type"] == "get_property":
+                            # como contesta SDRconnect 1.0.4: JSON en varias líneas, con el campo device
+                            r = json.dumps({"event_type": "get_property_response", "property": d["property"],
+                                            "value": props.get(d["property"], ""), "device": "primary"}, indent=2).encode()
+                            writer.write(bytes([0x81, 126]) + len(r).to_bytes(2, "big") + r)
+                            await writer.drain()
+                except (asyncio.IncompleteReadError, ConnectionError):
+                    pass
+            srv = await asyncio.start_server(handler, "127.0.0.1", 0)
+            rig = C.SdrConnectRig("127.0.0.1", srv.sockets[0].getsockname()[1], "RSPdx-R2", autostart=autostart)
+            task = asyncio.create_task(rig.run())
+            for _ in range(40):
+                await asyncio.sleep(0.05)
+                if rig.started is not None and (rig.started or not autostart):
+                    break
+            starts = [d for d in got if d["event_type"] == "device_stream_enable"]
+            if autostart:
+                self.assertTrue(rig.started)
+                self.assertEqual([(d["value"], d["device"]) for d in starts], [("true", "primary")])     # una vez, no en bucle
+            else:
+                self.assertIs(rig.started, False)
+                self.assertEqual(starts, [])                                 # con start: false no se toca
+            # sin centro conocido, la primera sintonía mueve también el centro
+            self.assertTrue(rig.set_freq(14200000))
+            await asyncio.sleep(0.2)
+            self.assertEqual((props["device_vfo_frequency"], props["device_center_frequency"]), ("14200000", "14200000"))
+            task.cancel()
+            srv.close()
+        asyncio.run(run(True))
+        asyncio.run(run(False))
+
     def test_api_and_config(self):
         h, s = Host(), api.ApiSession()
         self.assertIn("no cat", s.handle('{"c":"cat"}', h)[0])

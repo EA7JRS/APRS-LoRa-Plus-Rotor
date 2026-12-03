@@ -51,7 +51,7 @@ En el rotor: CAT de tipo SDRconnect, equipo `127.0.0.1` (o la dirección del equ
 
 **Un SDRplay, un programa.** El receptor solo lo puede abrir un programa a la vez: `SDRconnect --server`, `SDRconnect_headless`, SDR++ y los receptores de [Navtex](https://github.com/EA7JRS/Navtex) y [Wefax](https://github.com/EA7JRS/Wefax) (que usan la API de SDRplay directamente) se lo quitan unos a otros. El instalador de Navtex deja su receptor 1 incompatible con los servicios `sdrconnect` y `sdrpp-server`: arrancar uno para el otro. Para tener a la vez el CAT del rotor y NAVTEX o radiofacsímil hace falta un segundo receptor (RTL-SDR, HackRF o KiwiSDR) para estos.
 
-Como servicio, un ejemplo (ajuste el usuario; **sin probar todavía como servicio**):
+Como servicio (ajuste el usuario). No lleva `enable` a propósito: así no arranca solo y no le quita el SDRplay a otro programa sin que usted lo decida (`sudo systemctl start sdrconnect-api`):
 
 ```ini
 # /etc/systemd/system/sdrconnect-api.service
@@ -64,6 +64,7 @@ Conflicts=sdrconnect.service sdrpp-server.service navtex-receiver@1.service
 
 [Service]
 User=ea7jrs
+Environment=HOME=/home/ea7jrs
 WorkingDirectory=/opt/sdrconnect
 ExecStart=/opt/sdrconnect/SDRconnect_headless --websocket_port=5454
 Restart=always
@@ -73,7 +74,11 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
-Comprobado el 03-12-2026 en un Intel NUC con Debian 13 y un RSPdx-R2: los dos programas, las opciones de `SDRconnect_headless`, que el modo servidor solo abre el 50000 y que `--websocket_port=5454` abre la API. **Sin confirmar todavía** el CAT del rotor de punta a punta contra `SDRconnect_headless` (si hay que mandarle alguna orden para que empiece a recibir).
+**El receptor arranca parado.** `SDRconnect_headless` elige el receptor (la API contesta `active_device` «RSPdxR2 (serie)») pero no lo pone en marcha (`started` «false»): sin pantalla nadie pulsa «Play». Desde la versión siguiente a la 5.5.3, el demonio de la Raspberry / Linux lo arranca él: al conectar pregunta `started` y, si está parado, manda `device_stream_enable` una vez. Se apaga con `cat.start: false` (por ejemplo, con SDRconnect con pantalla, si no quiere que el rotor lo ponga en marcha). Las placas ESP32 no lo hacen todavía.
+
+**Ojo con Ctrl+C.** Lanzado a mano, `SDRconnect_headless` se cierra al pulsar Ctrl+C en su terminal, y el rotor se queda sin enlace (`SDRconnect: 0 bytes read…` en su registro). Para probar, use dos terminales; para dejarlo, el servicio de arriba.
+
+Comprobado el 03-12-2026 en un Intel NUC con Debian 13 y un RSPdx-R2 (API 1.0.4): los dos programas, las opciones de `SDRconnect_headless`, que el modo servidor solo abre el 50000, que `--websocket_port=5454` abre la API, el servicio de arriba, y que el rotor enlaza con ella y se mantiene. **Sin confirmar todavía** en ese equipo que la orden `device_stream_enable` ponga el receptor en marcha (está escrita según la especificación de la API y probada contra un servidor simulado).
 
 ## Conexión (UART de las placas)
 
