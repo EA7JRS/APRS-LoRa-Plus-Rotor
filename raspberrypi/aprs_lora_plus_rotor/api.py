@@ -323,6 +323,15 @@ class ApiSession:
             if m.dirty:
                 h.save_rig_memory()
             out.append(dumps(m.event(g.st)))
+        elif c == "riglist":                            # emisoras del Hamlib de este equipo y puertos serie, para elegir en la WebUI
+            from . import cat as _cat
+            cfg = getattr(h, "cfg", None)
+            exe = ""
+            try:
+                exe = str((cfg.data.get("cat") or {}).get("rigctld") or "") if cfg else ""
+            except AttributeError:
+                pass
+            out.append(dumps({"e": "riglist", "rigs": _cat.hamlib_rigs(exe), "ports": _cat.serial_ports()}))
         elif c == "sweep":                              # barrido de señal: {"on":true,"from","to","step","el"} / {"on":false} / {} = resultado
             if not (h.cat and h.cat.rig):
                 err(c, "no cat")
@@ -537,6 +546,13 @@ class ApiSession:
             good &= g.set_rf_gain(d["lna"])
         if isinstance(d.get("prof"), str):
             good &= g.apply_profile(d["prof"])
+        # Acciones de la emisora: telegrafía, mensajes, memorias propias, escaneo, encendido... (cat.ACT_*)
+        if isinstance(d.get("act"), str):
+            from .cat import ACT_TX
+            if d["act"] in ACT_TX and not h.cat.ptt_allowed():
+                err(c, "ptt not allowed")                   # hacen emitir: como el PTT, solo si cat.ptt lo permite
+                return
+            good &= g.action(d["act"], d.get("arg"))
         if isinstance(d.get("ptt"), bool):
             if d["ptt"] and not h.cat.ptt_allowed():
                 err(c, "ptt not allowed")

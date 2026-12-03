@@ -15,10 +15,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import glob
 import json
 import logging
 import os
+import re
 import shutil
+import subprocess
 import time
 
 from . import rigtools
@@ -72,9 +75,68 @@ def doppler_tx(f: int, rr: float) -> int:
 
 
 # Mandos de Hamlib que se leen y se pueden cambiar (como RC::RigExt de rc_cat.h)
-EXT_LEVELS = ("RFPOWER", "AF", "RF", "SQL", "MICGAIN", "COMP", "NR", "AGC", "PREAMP", "ATT", "KEYSPD", "IF", "NOTCHF", "VOXGAIN")
-EXT_METERS = ("SWR", "ALC", "RFPOWER_METER")
-EXT_FUNCS = ("NB", "NR", "ANF", "MN", "COMP", "VOX", "TUNER", "LOCK", "RIT", "XIT")
+EXT_LEVELS = ("RFPOWER", "AF", "RF", "SQL", "MICGAIN", "COMP", "NR", "AGC", "PREAMP", "ATT", "KEYSPD", "IF", "NOTCHF", "VOXGAIN",
+              "NB", "MONITOR_GAIN", "CWPITCH", "BKINDL", "VOXDELAY", "ANTIVOX", "KEYER", "CONTOUR", "CONTOUR_FREQ", "APF_FREQ")
+EXT_METERS = ("SWR", "ALC", "RFPOWER_METER", "COMP_METER", "ID_METER")
+EXT_FUNCS = ("NB", "NR", "ANF", "MN", "COMP", "VOX", "TUNER", "LOCK", "RIT", "XIT", "FBKIN", "MON", "APF")
+
+# Acciones de la emisora (catset con "act"): las de Hamlib valen para cualquier emisora que las tenga; las «en bruto» son
+# órdenes del CAT de Yaesu que Hamlib no tiene, y solo se ofrecen con el FT-891 (modelo 1036 de Hamlib), contrastadas con su
+# «CAT Operation Reference Book» (1909-C): KY (memorias del manipulador), PB (mensajes de voz), SC (escaneo), VM (tecla V/M)
+# y DA (luz de la pantalla). Van por «W orden 0» de rigctld (sin esperar respuesta); «w» se queda esperando y no vale.
+ACT_HAMLIB = ("cw", "cwstop", "scan", "power", "mem", "m2v", "v2m", "bandup", "banddown")
+ACT_FT891 = ("kmem", "kmsg", "voice", "vm", "dimmer")
+ACT_TX = ("cw", "kmem", "kmsg", "voice")               # las que hacen emitir: solo con cat.ptt permitido
+CW_CHARS = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /?.,=-+@")
+HAMLIB_FT891 = 1036
+
+
+_RIGS: dict[str, list] = {}
+
+
+def parse_rig_list(text: str) -> list[list]:
+    """La lista de «rigctl -l»: [número, fabricante, modelo]. Las columnas van separadas por dos o más espacios."""
+    out = []
+    for line in text.splitlines():
+        p = [x for x in re.split(r"\s{2,}", line.strip()) if x]
+        if len(p) >= 3 and p[0].isdigit():
+            out.append([int(p[0]), p[1][:24], p[2][:28]])
+    return out
+
+
+def hamlib_rigs(rigctld: str = "") -> list[list]:
+    """Las emisoras que conoce el Hamlib instalado en este equipo (el «rigctl» que acompaña al rigctld que se usa).
+    Lista vacía si no hay Hamlib. Se pregunta una vez y se recuerda."""
+    exe = ""
+    if rigctld and os.path.basename(rigctld).startswith("rigctld"):
+        cand = os.path.join(os.path.dirname(rigctld), "rigctl")
+        exe = cand if os.path.isfile(cand) else ""
+    exe = exe or shutil.which("rigctl") or ""
+    if not exe:
+        return []
+    if exe not in _RIGS:
+        try:
+            r = subprocess.run([exe, "-l"], capture_output=True, text=True, timeout=10, check=False)
+            _RIGS[exe] = sorted(parse_rig_list(r.stdout), key=lambda x: (x[1].lower(), x[2].lower()))
+        except (OSError, subprocess.SubprocessError):
+            return []
+    return _RIGS[exe]
+
+
+def serial_ports() -> list[str]:
+    """Puertos serie del equipo: primero por su nombre fijo (/dev/serial/by-id), que no cambia al enchufar otra cosa."""
+    out = sorted(glob.glob("/dev/serial/by-id/*"))
+    seen = {os.path.realpath(p) for p in out}
+    for p in sorted(glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*")):
+        if os.path.realpath(p) not in seen:
+            out.append(p)
+    return out[:40]
+
+
+def cw_text(text: str) -> str:
+    """El texto que se manda a manipular: mayúsculas, solo signos de telegrafía, 60 caracteres como mucho."""
+    t = " ".join(str(text).upper().split())
+    return t if t and len(t) <= 60 and all(c in CW_CHARS for c in t) else ""
 
 
 class RigExt:
@@ -152,6 +214,8 @@ class Rig:
     def set_rf_gain(self, v: int) -> bool: return False               # paso de ganancia de RF del receptor
     def apply_profile(self, name: str) -> bool: return False          # perfil de equipo guardado en el programa del receptor
     def extra_event(self) -> dict: return {}                          # lo propio del equipo, para el evento cat
+    def actions(self) -> list[str]: return []                         # acciones que admite (catset act)
+    def action(self, name: str, arg=None) -> bool: return False
 
     def set_vfo(self, v: str) -> bool:
         return True if v == self.st.vfo else self.toggle_vfo()
@@ -183,6 +247,68 @@ class RigctlClientRig(Rig):
         self._get_fn: list[str] = []
         self._ext_i = 0
         self._meter_i = 0
+        self.act: tuple[str, ...] = ()  # acciones que se ofrecen (las pone Cat según el tipo y el modelo)
+
+    def actions(self) -> list[str]:
+        return list(self.act)
+
+    def set_bandwidth(self, hz: int) -> bool:
+        if not self.st.mode:
+            return False
+        self.st.bw = int(hz)
+        self._send(f"M {self.st.mode} {int(hz)}")           # Hamlib lo lleva al ancho más cercano que tenga la emisora
+        return True
+
+    def action(self, name: str, arg=None) -> bool:
+        if name not in self.act:
+            return False
+        n = arg if isinstance(arg, int) and not isinstance(arg, bool) else None
+        if name == "cw":
+            t = cw_text(arg if isinstance(arg, str) else "")
+            if not t:
+                return False
+            self._send("b " + t)
+        elif name == "cwstop":
+            self._send("\\stop_morse")
+        elif name == "scan":
+            if "vm" in self.act:                            # FT-891, SC: 1 hacia arriba, 0 para (Hamlib no sabe pararlo)
+                self._send("W SC1; 0" if arg else "W SC0; 0")
+            else:
+                self._send("g VFO 0" if arg else "g STOP 0")
+        elif name == "power":
+            self._send("\\set_powerstat 1" if arg else "\\set_powerstat 0")
+        elif name == "mem":                                 # canal de memoria de la propia emisora
+            if n is None or not 1 <= n <= 999:
+                return False
+            self._send(f"E {n}")
+        elif name in ("m2v", "v2m", "bandup", "banddown"):
+            self._send("G " + {"m2v": "TO_VFO", "v2m": "FROM_VFO", "bandup": "BAND_UP", "banddown": "BAND_DOWN"}[name])
+        elif name == "vm":                                  # FT-891, VM: la tecla [V/M], entre VFO y memoria
+            self._send("W VM; 0")
+        elif name in ("kmem", "kmsg"):                      # FT-891, KY: 1-5 memorias del manipulador, 6-A mensajes
+            if n is None or not 1 <= n <= 5:
+                return False
+            self._send("W KY" + ("12345"[n - 1] if name == "kmem" else "6789A"[n - 1]) + "; 0")
+        elif name == "voice":                               # FT-891, PB: mensajes de voz 1-5; 0 para
+            if n is None or not 0 <= n <= 5:
+                return False
+            self._send(f"W PB0{n}; 0")
+        elif name == "dimmer":                              # FT-891, DA: luz de la pantalla 1-15 (contraste y demás, como estén)
+            if n is None or not 1 <= n <= 15:
+                return False
+            self._send(f"dimmer {n}")
+        else:
+            return False
+        return True
+
+    async def _dimmer(self, r, w, n: int):
+        """DA lleva cuatro valores (contraste, luz, LCD, TX / BUSY): se leen y solo se cambia la luz."""
+        res = await self._cmd(r, w, "W DA; 11")             # «DA» + ocho cifras + «;»
+        a = res[0].strip() if res else ""
+        if len(a) >= 10 and a.startswith("DA") and a[2:10].isdigit():
+            await self._cmd(r, w, f"W DA{a[2:4]}{n:02d}{a[6:10]}; 0")
+        else:
+            log.info("rigctl: la emisora no contesta a DA (%s)", a[:20])
 
     def _send(self, line: str):
         if self._q.qsize() < 32:
@@ -211,6 +337,9 @@ class RigctlClientRig(Rig):
         return True
 
     def toggle_vfo(self) -> bool:
+        if "vm" in self.act:                                # FT-891: Hamlib no le fija el VFO; sí intercambia A y B (SV)
+            self._send("G XCHG")
+            return True
         self.st.vfo = "B" if self.st.vfo == "A" else "A"
         self._send("V VFOB" if self.st.vfo == "B" else "V VFOA")
         return True
@@ -277,13 +406,20 @@ class RigctlClientRig(Rig):
         for q in ("l ?", "L ?", "u ?", "U ?"):
             res = await self._query(r, w, q, q)
             out.append(res[0].split() if res and not res[0].startswith("RPRT") else [])
+            if q[0] in "LU" and res and not res[0].startswith("RPRT"):
+                # rigctld (visto en Hamlib 4.5.5) contesta a «L ?» y «U ?» con la lista y, además, «RPRT 0», por ser órdenes
+                # de escritura. Si esa línea se queda sin leer, todas las respuestas siguientes van una por detrás.
+                try:
+                    await asyncio.wait_for(r.readline(), 0.4)
+                except asyncio.TimeoutError:
+                    pass                                    # un servidor que no la manda
         self._get_lv, self.x.set_lv, self._get_fn, self.x.set_fn = out
 
     async def _ext_poll(self, r, w):
         """Lee un mando por vuelta (al emitir, los medidores)."""
         if self.st.ptt:
-            for _ in range(3):
-                n = EXT_METERS[self._meter_i % 3]
+            for _ in range(len(EXT_METERS)):
+                n = EXT_METERS[self._meter_i % len(EXT_METERS)]
                 self._meter_i += 1
                 if n in self._get_lv and ("l " + n) not in self._no:
                     res = await self._query(r, w, "l " + n, "l " + n)
@@ -321,7 +457,7 @@ class RigctlClientRig(Rig):
         await w.drain()
         out = []
         while len(out) < n:
-            raw = await asyncio.wait_for(r.readline(), 3)
+            raw = await asyncio.wait_for(r.readline(), 6)     # un mando que la emisora no contesta tarda ~2,6 s en dar error
             if not raw:
                 raise ConnectionError("rigctld cerró la conexión")
             s = raw.decode(errors="replace").strip()
@@ -350,7 +486,11 @@ class RigctlClientRig(Rig):
                 await self._discover(r, w)
                 while True:
                     while not self._q.empty():
-                        res = await self._cmd(r, w, self._q.get_nowait())
+                        line = self._q.get_nowait()
+                        if line.startswith("dimmer "):
+                            await self._dimmer(r, w, int(line[7:]))
+                            continue
+                        res = await self._cmd(r, w, line)
                         if res and res[-1] != "RPRT 0":
                             log.info("rigctl: %s", res[-1])
                     f = await self._query(r, w, "f", "f")
@@ -359,6 +499,8 @@ class RigctlClientRig(Rig):
                     m = await self._query(r, w, "m", "m", 2)
                     if m:
                         self.st.mode = norm_mode(m[0])
+                        if len(m) > 1 and m[1].strip().isdigit() and int(m[1]) > 0:
+                            self.st.bw = int(m[1])              # ancho del filtro que dice la emisora
                     t = await self._query(r, w, "t", "t")
                     if t:
                         self.st.ptt = t[0].strip() not in ("0", "")
@@ -938,6 +1080,7 @@ class Cat:
             self.rig = RigctlClientRig("127.0.0.1", int(cfg["internalPort"]),
                                        f"{model or 'Hamlib ' + str(cfg['model'])} · Hamlib {cfg['model']} · {cfg['speed']}",
                                        int(cfg.get("pollMs", 300)))
+            self.rig.act = ACT_HAMLIB + (ACT_FT891 if int(cfg.get("model") or 0) == HAMLIB_FT891 else ())
         elif t == "rigctl":
             port = int(cfg.get("port") or 4532)
             self.rig = RigctlClientRig(cfg["host"], port, f"{model or 'SDR'} · rigctl {cfg['host']}:{port}", int(cfg.get("pollMs", 300)))
@@ -991,6 +1134,10 @@ class Cat:
         if x:
             d["x"] = x.event()
         d.update(r.extra_event())
+        a = r.actions()
+        if a:
+            d["act"] = a
+            d["txok"] = self.ptt_allowed()
         b = rigtools.band_of(s.freq)
         if b >= 0:
             d["band"] = rigtools.BANDS[b][0]

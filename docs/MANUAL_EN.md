@@ -292,6 +292,8 @@ On the Raspberry Pi, `cat.type: "hamlib"` runs Hamlib's real `rigctld` with any 
 
 **Bands and memories**: every ham band (160 m … 23 cm) remembers its last frequency and mode; going back to it restores them (`cat.bands`). Up to **20 memories** with name, frequency, mode, uplink (split) and CTCSS tone (`cat.mem`). On the screen, tapping the frequency opens the **keypad** (MHz) with the band buttons; *⚙ > Memorias* has the list (tap = tune; *Borrar* = delete), *Guardar* (save), *Split*, the **CTCSS tone** (− / +, the 50-tone table) and the **filter** (SDRconnect). Same in the WebUI and the app (`catset` `band` / `bw` and `mem` commands).
 
+**Raspberry / Linux with Hamlib**: the radio is picked from the list of the installed Hamlib (search box in *Emisora (CAT)*), and *Radio (CAT)* also has **Funciones de la emisora** (radio functions): CW text, the radio's own memories, scan, power and, with the FT-891, keyer memories and voice messages. Details in [CAT.md](CAT.md#funciones-de-la-emisora-hamlib) (in Spanish).
+
 **Antenna** (*⚙ > Antena* on the screen, CAT card in the WebUI):
 - **Signal sweep**: the rotor turns (0-355° in 5° steps by default), waits at each point to settle, reads the S-meter (`lv`, dB over S9) and draws the **polar plot**; at the end it gives the maximum (refined with a parabola) and *Apuntar al máximo* points there. With a microSD, CSV in `/rotor/sweep-YYYYMMDD-HHMMSS.csv` (Raspberry Pi: `/var/lib/aprs-lora-plus-rotor/sweeps`). Shows where a signal comes from, or the antenna pattern with a beacon.
 - **Auto-peak ±10°**: the same sweep in 2° steps around where it points, ending at the maximum (`peak` command). On the Raspberry Pi with an SDR probe (`peak.host`) that one is used instead.

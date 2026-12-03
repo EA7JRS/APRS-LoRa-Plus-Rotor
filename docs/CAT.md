@@ -186,6 +186,33 @@ Con los **motores propios de las placas** también (sin Hamlib):
 
 Lo que la emisora contesta con «?» o NG se quita (ni se lee ni se ofrece). El ROE de los medidores es aproximado (tabla de Icom / Yaesu). Con SDRconnect, aún no. Órdenes de la API: `catset` con `lvl` + `v`, `fn` + `on`, `rit`, `xit`, `rs` + `ro` ([CONTROL_PROTOCOL.md](CONTROL_PROTOCOL.md)). **Sin probar con emisoras reales.**
 
+## Elegir la emisora y el puerto (Raspberry / Linux)
+
+En *Emisora (CAT)* de la WebUI, con el tipo **Hamlib**, hay un buscador **Elegir emisora** con la lista del Hamlib instalado en ese equipo (la de `rigctl -l`; 283 modelos en Hamlib 4.5.5): se escribe «yaesu 891» o «ic-7300», se elige y rellena el modelo y el nombre. Al lado, **Puertos serie del equipo** (primero por su nombre fijo, `/dev/serial/by-id/…`, que no cambia al enchufar otra cosa). Sin Hamlib instalado el buscador no sale y el número de modelo se escribe a mano. Después, *Guardar*.
+
+## Funciones de la emisora (Hamlib)
+
+Además de los mandos, la tarjeta **Funciones de la emisora** de *Radio (CAT)*:
+
+| Función | Cómo va | Con qué emisoras |
+|---|---|---|
+| Enviar texto en CW, y parar | `b texto` y `\stop_morse` de rigctld | Las que Hamlib sabe manipular |
+| Memoria de la emisora: ir a un canal, memoria → VFO, VFO → memoria (pide confirmar) | `E n`, `G TO_VFO`, `G FROM_VFO` | Hamlib |
+| Banda − / + | `G BAND_DOWN` / `G BAND_UP` | Hamlib |
+| Escanear y parar | `g VFO 0` / `g STOP 0`; en el FT-891, `SC1;` / `SC0;` | Hamlib |
+| Encender y apagar (pide confirmar) | `\set_powerstat` | Las que lo admiten |
+| Memorias del manipulador y mensajes de CW 1–5 | `KY1`–`KY5`, `KY6`–`KYA` | **FT-891** |
+| Mensajes de voz 1–5, y parar | `PB01`–`PB05`, `PB00` | **FT-891** |
+| Tecla V/M, luz de la pantalla | `VM`, `DA` (se lee y solo se cambia la luz) | **FT-891** |
+
+Lo que hace emitir (texto en CW, memorias del manipulador, mensajes) va con la misma llave que el PTT: solo con `cat.ptt: true`. Las órdenes propias del FT-891 (modelo 1036 de Hamlib) son las de su «CAT Operation Reference Book» (1909-C) y van por `W orden 0` de rigctld.
+
+Mandos nuevos (salen si la emisora los contesta): nivel del supresor de ruido, del monitor y anti-VOX, tono de CW, retardo del break-in y del VOX, manipulador electrónico, contour y su frecuencia, frecuencia del APF; funciones break-in, monitor y APF; medidores de compresión y de corriente. El **ancho del filtro** se lee de la emisora y se cambia desde *Memorias > Filtro* (Hamlib lo lleva al más cercano que tenga).
+
+**Con el FT-891** (USB: dos puertos serie, el CAT es el «Enhanced»; menú `05-06 CAT RATE`): modos LSB, USB, CW, CW-R, AM, FM, RTTY, RTTY-R, DIG y DIG-L; no tiene FM ancha, AM síncrona ni DSB, ni orden de antena. El botón A / B intercambia los VFO (`G XCHG`): Hamlib no le fija el VFO. El USB de la emisora no lleva audio; con la interfaz **SCU-17** de Yaesu sí hay una tarjeta de sonido USB («USB Audio CODEC») y el PTT va por RTS y la FSK por DTR de su segundo puerto (opciones de Hamlib `ptt_type=RTS,ptt_pathname=…`). El rotor no lleva todavía el audio a la WebUI.
+
+**Probado** con el `rigctld` de Hamlib 4.5.5 y un FT-891 simulado en un pseudo-terminal (`raspberrypi/tests/tools/ft891_falso.py`) que contesta según la guía: todas las órdenes llegan con la forma correcta. **Sin probar con un FT-891 de verdad.** En esa prueba salió un fallo que ya estaba: rigctld contesta a «L ?» y «U ?» con la lista **y** «RPRT 0», y esa línea sin leer dejaba todas las respuestas una por detrás (modo y frecuencia cruzados con cualquier emisora por Hamlib). Corregido.
+
 ## Bandas, memorias, barrido de señal e IBP
 
 - **Bandas**: 15 de aficionado (160 m … 23 cm, límites amplios de las tres regiones). Cada una recuerda su última frecuencia y modo (`cat.bands`, se guarda al cambiar de banda); sin nada guardado, la de partida de la Región 1 (14.200 USB, 145.500 FM…). Orden `catset` `band`.

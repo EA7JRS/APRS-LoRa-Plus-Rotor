@@ -884,6 +884,54 @@ class TestCat(unittest.TestCase):
             srv.close()
         asyncio.run(run())
 
+    def test_rig_actions(self):
+        """Acciones de la emisora por Hamlib: qué se manda a rigctld (formas comprobadas con el rigctld de Hamlib 4.5.5 y un
+        FT-891 simulado según su «CAT Operation Reference Book»), y qué se rechaza."""
+        def sent(rig):
+            out = []
+            while not rig._q.empty():
+                out.append(rig._q.get_nowait())
+            return out
+        rig = C.RigctlClientRig("127.0.0.1", 1, "FT-891")
+        self.assertEqual(rig.actions(), [])
+        self.assertFalse(rig.action("cw", "CQ"))                             # sin acciones declaradas, nada
+        rig.act = C.ACT_HAMLIB + C.ACT_FT891
+        rig.st.mode = "USB"
+        ok = [rig.set_bandwidth(500), rig.action("cw", "cq  de ea7jrs/p"), rig.action("cwstop"), rig.action("kmem", 2), rig.action("kmsg", 5),
+              rig.action("voice", 3), rig.action("voice", 0), rig.action("scan", True), rig.action("scan", False), rig.action("power", True),
+              rig.action("power", False), rig.action("mem", 12), rig.action("m2v"), rig.action("v2m"), rig.action("bandup"), rig.action("banddown"),
+              rig.action("vm"), rig.action("dimmer", 5), rig.toggle_vfo()]
+        self.assertTrue(all(ok))
+        self.assertEqual(sent(rig), ["M USB 500", "b CQ DE EA7JRS/P", "\\stop_morse", "W KY2; 0", "W KYA; 0", "W PB03; 0", "W PB00; 0", "W SC1; 0",
+                                     "W SC0; 0", "\\set_powerstat 1", "\\set_powerstat 0", "E 12", "G TO_VFO", "G FROM_VFO", "G BAND_UP",
+                                     "G BAND_DOWN", "W VM; 0", "dimmer 5", "G XCHG"])
+        bad = [rig.action("cw", "ñandú"), rig.action("cw", ""), rig.action("cw", "A" * 61), rig.action("cw", "CQ; PS0"), rig.action("cw", 5),
+               rig.action("kmem", 0), rig.action("kmem", 6), rig.action("kmsg", "1"), rig.action("voice", 6), rig.action("voice", True),
+               rig.action("mem", 0), rig.action("dimmer", 16), rig.action("dimmer", None), rig.action("reboot"), rig.action("W PS0; 0")]
+        self.assertFalse(any(bad))
+        self.assertEqual(sent(rig), [])                                      # nada de lo rechazado llega a la emisora
+        self.assertEqual(C.cw_text(" cq   test \n"), "CQ TEST")
+        other = C.RigctlClientRig("127.0.0.1", 1, "IC-7300")                 # otra emisora: solo lo que hace Hamlib
+        other.act = C.ACT_HAMLIB
+        self.assertFalse(other.action("kmem", 1) or other.action("voice", 1) or other.action("vm") or other.action("dimmer", 5))
+        self.assertTrue(other.action("scan", True) and other.action("scan", False) and other.toggle_vfo())
+        self.assertEqual(sent(other), ["g VFO 0", "g STOP 0", "V VFOB"])
+        self.assertTrue(set(C.ACT_TX) <= set(C.ACT_HAMLIB + C.ACT_FT891))
+
+    def test_rig_list(self):
+        """La lista de emisoras se saca de «rigctl -l» tal como la escribe Hamlib."""
+        txt = (" Rig #  Mfg                    Model                   Version         Status      Macro\n"
+               "     1  Hamlib                 Dummy                   20230311.0      Stable      RIG_MODEL_DUMMY\n"
+               "  1036  Yaesu                  FT-891                  20230328.7      Stable      RIG_MODEL_FT891\n"
+               "  3073  Icom                   IC-7300                 20230109.10     Stable      RIG_MODEL_IC7300\n"
+               "  2029  Kenwood                TS-480                  20230318.3      Stable      RIG_MODEL_TS480\n"
+               "  4004  Icom                   IC-PCR1500              20220909.0      Beta        RIG_MODEL_PCR1500\n")
+        self.assertEqual(C.parse_rig_list(txt), [[1, "Hamlib", "Dummy"], [1036, "Yaesu", "FT-891"], [3073, "Icom", "IC-7300"],
+                                                 [2029, "Kenwood", "TS-480"], [4004, "Icom", "IC-PCR1500"]])
+        self.assertEqual(C.parse_rig_list("nada\n\n  x  y  z\n"), [])
+        self.assertEqual(C.hamlib_rigs("/no/existe/rigctld") if not __import__("shutil").which("rigctl") else [], [])
+        self.assertIsInstance(C.serial_ports(), list)
+
     def test_sdrconnect_headless(self):
         """SDRconnect sin pantalla: el receptor está elegido pero parado, y es el rotor quien lo arranca (una sola vez)."""
         async def run(autostart):

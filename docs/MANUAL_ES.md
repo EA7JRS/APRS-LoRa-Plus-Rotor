@@ -319,6 +319,8 @@ En la Raspberry Pi, `cat.type: "hamlib"` usa el `rigctld` real de Hamlib con cua
 
 **Bandas y memorias**: cada banda de aficionado (160 m … 23 cm) recuerda su última frecuencia y modo; al volver a ella, se pone lo que había (`cat.bands`). Hasta **20 memorias** con nombre, frecuencia, modo, subida (*split*) y tono CTCSS (`cat.mem`). En la pantalla: tocar la frecuencia abre el **teclado** (MHz) con los botones de banda; *⚙ > Memorias* tiene la lista (tocar = sintonizar; *Borrar*), *Guardar*, *Split*, el **tono CTCSS** (− / +, la tabla de 50) y el **filtro** (SDRconnect). En la WebUI y la app, lo mismo (órdenes `catset` `band` / `bw` y `mem`).
 
+**Raspberry / Linux con Hamlib**: la emisora se elige de la lista del Hamlib instalado (buscador en *Emisora (CAT)*), y *Radio (CAT)* tiene además **Funciones de la emisora**: texto en CW, memorias propias, escaneo, encendido y, con el FT-891, memorias del manipulador y mensajes de voz. Detalle en [CAT.md](CAT.md#funciones-de-la-emisora-hamlib).
+
 **Antena** (*⚙ > Antena* en la pantalla, tarjeta CAT de la WebUI):
 - **Barrido de señal**: el rotor gira (de serie 0-355° en pasos de 5°), espera en cada punto a que se asiente, mide el S-meter (`lv`, dB sobre S9) y dibuja el **diagrama polar**; al final dice el máximo (afinado con una parábola) y *Apuntar al máximo* lleva la antena allí. Con microSD, CSV en `/rotor/sweep-AAAAMMDD-HHMMSS.csv` (Raspberry: `/var/lib/aprs-lora-plus-rotor/sweeps`). Sirve para ver de dónde viene una señal o el diagrama de la antena con una baliza.
 - **Auto-pico ±10°**: el mismo barrido en pasos de 2° alrededor de donde apunta, y termina en el máximo (orden `peak`). En la Raspberry con sonda del SDR (`peak.host`) usa esa en su lugar.

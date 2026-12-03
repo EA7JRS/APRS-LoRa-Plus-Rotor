@@ -202,6 +202,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="row"><button id="cvfo" onclick="cmd({c:'catset',vfo:'swap'})">A / B</button><button id="ctrk" onclick="catTrk()">Seguir satélite</button><button id="cptt" class="stop">PTT</button></div></div>
 <div class="c" id="cx" style="display:none"><h3>Mandos de la emisora</h3><div class="fs" id="cxl"></div><div class="row" id="cxf" style="margin-top:10px"></div><div class="fs" id="cxo" style="margin-top:6px"></div>
 <div id="cxm" style="margin-top:10px"></div><p class="mut">Los que tiene la emisora (por Hamlib, CI-V de Icom, Yaesu o Kenwood / Elecraft): solo salen los que contesta. Se cambian al momento.</p></div>
+<div class="c" id="cact" style="display:none"><h3>Funciones de la emisora</h3><div id="cactb"></div><p class="mut" id="cactn"></p></div>
 <div class="c"><h3>Bandas</h3><div class="row" id="cbands"></div><p class="mut">Cada banda recuerda su última frecuencia y modo.</p></div>
 <p class="mut">El PTT solo emite mientras se mantiene pulsado y si está permitido (<code>cat.ptt</code>). El Doppler lo da la app o el tracker (<code>cattrack</code>); GPredict puede usar rigctld.</p>
 </section>
@@ -416,7 +417,8 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="c" data-plat="pi"><div class="fs">
 <label class="f">Tipo <select data-k="cat.type"><option value="none">Sin CAT</option><option value="hamlib">Hamlib (rigctld local)</option><option value="rigctl">rigctld de la red (SDR++, gqrx)</option><option value="sdrconnect">SDRconnect (SDRplay)</option></select></label>
 <label class="f">Nombre <input data-k="cat.name"></label><label class="f">Modelo Hamlib (rigctl -l) <input data-k="cat.model" type="number"></label>
-<label class="f">Puerto <input data-k="cat.device"></label><label class="f">Baudios <input data-k="cat.speed" type="number"></label><label class="f">CI-V <input data-k="cat.civ"></label>
+<label class="f" id="rigpick" style="display:none">Elegir emisora (Hamlib de este equipo) <span class="row" style="margin:0"><input id="rigq" placeholder="Buscar: yaesu 891, ic-7300…" style="flex:1;min-width:120px" oninput="rigFill()"><select id="rigsel" style="flex:2;min-width:180px" onchange="rigPick()"></select></span></label>
+<label class="f">Puerto <input data-k="cat.device"></label><label class="f" id="portpick" style="display:none">Puertos serie del equipo <select id="portsel" onchange="portPick()"></select></label><label class="f">Baudios <input data-k="cat.speed" type="number"></label><label class="f">CI-V <input data-k="cat.civ"></label>
 <label class="f">Equipo en red <input data-k="cat.host"></label><label class="f">Puerto en red <input data-k="cat.port" type="number"></label><label class="f">Consulta cada ms <input data-k="cat.pollMs" type="number"></label>
 <label class="f">Opciones Hamlib (<code>-C</code>) <input data-k="cat.conf"></label><label class="f">Puerto interno <input data-k="cat.internalPort" type="number"></label><label class="f">Programa rigctld <input data-k="cat.rigctld"></label></div></div>
 <div class="c"><h3>PTT, Doppler y rigctld</h3><div class="fs">
@@ -596,7 +598,7 @@ function loc6(la,lo){lo+=180;la+=90;var A=65,a=97;return String.fromCharCode(A+M
 // ---- Paginas (categorias a la izquierda, como el tracker y el menu ⚙ de la pantalla)
 function show(pg){if(pg==='aprsp')pg='sta';const sp=pg==='split'&&!(INFO&&INFO.caps&&!INFO.caps.cat);if(!sp&&!$('pg-'+pg))pg='main';document.body.classList.toggle('split',sp);
 document.querySelectorAll('.pg').forEach(x=>x.classList.toggle('on',sp?(x.id==='pg-main'||x.id==='pg-cat'):x.id==='pg-'+pg));if(!sp&&pg==='split')pg='main';document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.pg===pg));try{history.replaceState(null,'','#'+pg)}catch(e){}
-if(pg=='con')netRender();if(pg=='adv')loadCfg();else if(pg=='ant'&&PI)antLoad();else if(pg=='mem')memLoad();else if(pg=='info')infoRender();if(pg=='main'||sp)setTimeout(paint,0)}
+if(pg=='con')netRender();if(pg=='adv')loadCfg();else if(pg=='ant'&&PI)antLoad();else if(pg=='mem')memLoad();else if(pg=='rig'&&PI)rigLoad();else if(pg=='info')infoRender();if(pg=='main'||sp)setTimeout(paint,0)}
 // Pantalla completa (botón ⛶ de la cabecera, en todas las páginas). Safari del iPad con el prefijo webkit; el del iPhone no la tiene.
 const FS={el:()=>document.fullscreenElement||document.webkitFullscreenElement,on:()=>{const d=document.documentElement;return d.requestFullscreen?d.requestFullscreen():d.webkitRequestFullscreen&&d.webkitRequestFullscreen()},
 off:()=>document.exitFullscreen?document.exitFullscreen():document.webkitExitFullscreen&&document.webkitExitFullscreen()};
@@ -821,23 +823,52 @@ async function satUpdate(){$('satMeta').textContent='Actualizando TLE…';await 
 const SMC=['#4FC3E0','#52D4C0','#5BDFA0','#72E688','#96EA74','#D4E650','#F2DE3E','#FFCF33','#FF9A2E','#FF5A3C','#FF4636','#FF3A33','#FF3030','#FF2A2A','#FF2424'];
 function smSet(v,sfx){sfx=sfx||'';const A=$('smA'+sfx),B=$('smB'+sfx);if(!A.children.length){for(let i=0;i<15;i++){const e=document.createElement('i');e.style.background=SMC[i];(i<9?A:B).appendChild(e)}}
 const lit=v<0?0:Math.min(15,v);[...A.children,...B.children].forEach((e,i)=>e.style.opacity=i<lit?1:.15);const t=$('csm'+sfx);t.textContent=v<0?'S—':(v<=9?'S'+v:'S9+'+(lit-9)*10);t.style.color=lit?SMC[lit-1]:'#4A5D70'}
-let cat=null,mems=null,swd=null;const MODES=[['LSB','LSB'],['USB','USB'],['CW','CW'],['CW-R','CWR'],['AM','AM'],['SAM','AMS'],['DSB','DSB'],['FM','FM'],['WFM','WFM'],['RTTY','RTTY'],['RTTY-R','RTTYR'],['DIG','PKTUSB'],['DIG-L','PKTLSB'],['DIG-FM','PKTFM']];const BWS=[500,1800,2400,2700,3000,6000,8000,10000,12500,15000,25000,50000,200000];
+let cat=null,mems=null,swd=null;const MODES=[['LSB','LSB'],['USB','USB'],['CW','CW'],['CW-R','CWR'],['AM','AM'],['SAM','AMS'],['DSB','DSB'],['FM','FM'],['WFM','WFM'],['RTTY','RTTY'],['RTTY-R','RTTYR'],['DIG','PKTUSB'],['DIG-L','PKTLSB'],['DIG-FM','PKTFM']];const BWS=[200,300,500,1200,1800,2400,2700,3000,3200,6000,8000,10000,12500,15000,25000,50000,200000];
 const fq=f=>String(Math.round(f||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 function catInit(){cat={};$('pcat').style.display='';$('pcmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');$('cmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');
 const p=$('cptt');p.addEventListener('pointerdown',()=>cmd({c:'catset',ptt:true}));p.addEventListener('pointerup',()=>cmd({c:'catset',ptt:false}));p.addEventListener('pointerleave',e=>{if(e.buttons)cmd({c:'catset',ptt:false})});
 catPoll();setInterval(catPoll,1000);memLoad();swPoll();setInterval(()=>{if(!swd||swd.run)swPoll()},2000)}
 async function catPoll(){try{const r=await api([{c:'cat'}]);if(r[0].e!='cat')return;cat=r[0];$('crig').textContent=cat.rig||'';$('cf').textContent=cat.l&&cat.f?fq(cat.f):'---.---.---';
 $('cm').textContent=' '+(cat.m||'')+(cat.v?' · VFO '+cat.v:'');$('cp').innerHTML=cat.ptt?' <b class="bad">TX</b>':' RX';$('cl').innerHTML=cat.l?'':' <span class="bad">sin enlace</span>';
-smSet(cat.sm);smSet(cat.sm,'2');catExt(cat.x);$('pcrig').textContent=cat.rig||'';$('pcf').textContent=cat.l&&cat.f?fq(cat.f):'---.---.---';$('pcm').textContent=' '+(cat.m||'')+(cat.band?' · '+cat.band:'')+(cat.v?' · VFO '+cat.v:'');$('pcp').innerHTML=cat.ptt?' <b class="bad">TX</b>':(cat.l?' RX':' <span class="bad">sin enlace</span>');$('pcstep').textContent='paso '+($('cst').selectedOptions[0]||{}).text;$('ctx').textContent=cat.tf?'↑ '+fq(cat.tf):'';$('ctn').textContent=cat.tn?(cat.tf?' · ':'')+'CTCSS '+cat.tn.toFixed(1)+' Hz':'';
+smSet(cat.sm);smSet(cat.sm,'2');catExt(cat.x);catAct();$('pcrig').textContent=cat.rig||'';$('pcf').textContent=cat.l&&cat.f?fq(cat.f):'---.---.---';$('pcm').textContent=' '+(cat.m||'')+(cat.band?' · '+cat.band:'')+(cat.v?' · VFO '+cat.v:'');$('pcp').innerHTML=cat.ptt?' <b class="bad">TX</b>':(cat.l?' RX':' <span class="bad">sin enlace</span>');$('pcstep').textContent='paso '+($('cst').selectedOptions[0]||{}).text;$('ctx').textContent=cat.tf?'↑ '+fq(cat.tf):'';$('ctn').textContent=cat.tn?(cat.tf?' · ':'')+'CTCSS '+cat.tn.toFixed(1)+' Hz':'';
 const t=cat.tr||{};$('ctr').textContent=t.on&&t.en?' · siguiendo '+(t.n||'')+' (Doppler '+(t.dop/1000).toFixed(1)+' kHz)':'';$('ctrk').textContent=t.en?'Seguir satélite: sí':'Seguir satélite: no';
 $('cptt').disabled=!cat.pa;document.querySelectorAll('[data-cm]').forEach(b=>b.style.outline=b.dataset.cm==cat.m?'2px solid var(--sel)':'');catX()}catch(e){}}
+// Elegir la emisora de la lista del Hamlib instalado (rigctl -l) y el puerto serie de los que hay. Solo Raspberry / Linux.
+let RIGS=null;
+function setK(k,v){const el=document.querySelector('[data-plat="pi"] [data-k="'+k+'"]')||document.querySelector('[data-k="'+k+'"]');if(!el)return;el.value=v;el.dispatchEvent(new Event('input'))}
+async function rigLoad(){if(RIGS)return;try{const r=await api([{c:'riglist'}]);const l=r.find(x=>x.e=='riglist');if(!l)return;RIGS=l.rigs||[];
+if(RIGS.length){$('rigpick').style.display='';rigFill()}
+const ps=l.ports||[];if(ps.length){$('portpick').style.display='';const s=$('portsel');s.textContent='';const o0=document.createElement('option');o0.value='';o0.textContent='— elegir —';s.appendChild(o0);ps.forEach(p=>{const o=document.createElement('option');o.value=p;o.textContent=p.replace('/dev/serial/by-id/','');s.appendChild(o)})}}catch(e){}}
+function rigFill(){const q=$('rigq').value.toLowerCase().split(/\s+/).filter(Boolean),s=$('rigsel');s.textContent='';const o0=document.createElement('option');o0.value='';
+const l=RIGS.filter(r=>{const t=(r[0]+' '+r[1]+' '+r[2]).toLowerCase();return q.every(w=>t.indexOf(w)>=0)});o0.textContent='— '+l.length+' de '+RIGS.length+' —';s.appendChild(o0);
+l.slice(0,400).forEach(r=>{const o=document.createElement('option');o.value=r[0];o.textContent=r[1]+' '+r[2]+' ('+r[0]+')';o.dataset.n=r[2];s.appendChild(o)})}
+function rigPick(){const o=$('rigsel').selectedOptions[0];if(!o||!o.value)return;setK('cat.model',o.value);setK('cat.name',o.dataset.n)}
+function portPick(){const v=$('portsel').value;if(v)setK('cat.device',v)}
+// Funciones de la emisora (catset act): telegrafía, mensajes, memorias propias, escaneo, encendido. Solo las que dice tener.
+let aSig='';
+function act(a,arg){const d={c:'catset',act:a};if(arg!==undefined)d.arg=arg;cmd(d)}
+function actCw(){const t=$('acw').value.trim();if(t)act('cw',t)}
+function actMem(){const n=+$('amem').value;if(n>=1)act('mem',n)}
+function catAct(){const e=$('cact'),a=cat&&cat.act;if(!a||!a.length){e.style.display='none';return}e.style.display='';
+const sig=a.join()+'|'+cat.txok;if(sig==aSig)return;aSig=sig;const A=n=>a.indexOf(n)>=0,tx=cat.txok?'':' disabled',n5=[1,2,3,4,5];let h='';
+if(A('cw'))h+='<div class="row"><input id="acw" maxlength="60" placeholder="Texto en CW (letras, cifras y / ? . , = -)" style="flex:1;min-width:200px"'+tx+'><button onclick="actCw()"'+tx+'>Enviar CW</button>'+(A('cwstop')?'<button onclick="act(\'cwstop\')">Parar</button>':'')+'</div>';
+if(A('kmem'))h+='<div class="row"><span class="mut">Memorias del manipulador </span>'+n5.map(i=>'<button onclick="act(\'kmem\','+i+')"'+tx+'>'+i+'</button>').join('')+'</div>';
+if(A('kmsg'))h+='<div class="row"><span class="mut">Mensajes de CW </span>'+n5.map(i=>'<button onclick="act(\'kmsg\','+i+')"'+tx+'>'+i+'</button>').join('')+'</div>';
+if(A('voice'))h+='<div class="row"><span class="mut">Mensajes de voz </span>'+n5.map(i=>'<button onclick="act(\'voice\','+i+')"'+tx+'>'+i+'</button>').join('')+'<button onclick="act(\'voice\',0)">Parar</button></div>';
+if(A('mem'))h+='<div class="row"><span class="mut">Memoria de la emisora </span><input id="amem" type="number" min="1" max="99" style="width:80px" placeholder="1-99"><button onclick="actMem()">Ir</button>'+(A('vm')?'<button onclick="act(\'vm\')">V / M</button>':'')+(A('m2v')?'<button onclick="act(\'m2v\')">Memoria → VFO</button>':'')+(A('v2m')?'<button onclick="if(confirm(\'Se escribirá el VFO en la memoria elegida de la emisora. ¿Seguir?\'))act(\'v2m\')">VFO → memoria</button>':'')+'</div>';
+if(A('scan')||A('bandup'))h+='<div class="row">'+(A('scan')?'<button onclick="act(\'scan\',true)">Escanear</button><button onclick="act(\'scan\',false)">Parar escaneo</button>':'')+(A('banddown')?'<button onclick="act(\'banddown\')">Banda −</button>':'')+(A('bandup')?'<button onclick="act(\'bandup\')">Banda +</button>':'')+'</div>';
+if(A('dimmer'))h+='<div class="row"><span class="mut">Luz de la pantalla </span><input type="range" min="1" max="15" value="8" style="flex:1;max-width:260px" onchange="act(\'dimmer\',+this.value)"></div>';
+if(A('power'))h+='<div class="row"><button onclick="act(\'power\',true)">Encender la emisora</button><button class="stop" onclick="if(confirm(\'¿Apagar la emisora?\'))act(\'power\',false)">Apagar</button></div>';
+$('cactb').innerHTML=h;$('cactn').textContent=cat.txok?'Enviar CW, las memorias del manipulador y los mensajes hacen emitir.':'Lo que hace emitir (CW, memorias del manipulador y mensajes) está apagado: se permite con cat.ptt, como el PTT.'}
 // Mandos de la emisora (Hamlib): niveles, funciones, RIT / XIT, repetidor y medidores. Se pintan cuando cambia lo que hay y
 // después solo se actualizan los valores (sin tocar el que se está moviendo).
 const XL={RFPOWER:['Potencia','p'],AF:['Volumen (AF)','p'],RF:['Ganancia RF','p'],SQL:['Silenciador','p'],MICGAIN:['Micrófono','p'],COMP:['Compresor','p'],NR:['Reducción de ruido','p'],VOXGAIN:['VOX','p'],
 AGC:['AGC','s',[[0,'Apagado'],[1,'Muy rápido'],[2,'Rápido'],[5,'Medio'],[3,'Lento'],[6,'Auto']]],PREAMP:['Preamplificador','s',[[0,'No'],[10,'10 dB'],[20,'20 dB']]],ATT:['Atenuador','s',[[0,'No'],[6,'6 dB'],[10,'10 dB'],[12,'12 dB'],[18,'18 dB'],[20,'20 dB']]],
-KEYSPD:['Manipulador ppm','n'],IF:['IF shift Hz','n'],NOTCHF:['Notch Hz','n']};
-const XF={NB:'NB',NR:'NR',ANF:'Notch auto',MN:'Notch manual',COMP:'Compresor',VOX:'VOX',TUNER:'Acoplador',LOCK:'Bloqueo'};
-const XM={RFPOWER_METER:['Potencia',1],SWR:['ROE',0],ALC:['ALC',1]};
+KEYSPD:['Manipulador ppm','n'],IF:['IF shift Hz','n'],NOTCHF:['Notch Hz','n'],
+NB:['Supresor de ruido (nivel)','p'],MONITOR_GAIN:['Monitor (nivel)','p'],ANTIVOX:['Anti-VOX','p'],CWPITCH:['Tono de CW Hz','n'],BKINDL:['Retardo del break-in','n'],VOXDELAY:['Retardo del VOX','n'],
+KEYER:['Manipulador electrónico','s',[[0,'No'],[1,'Sí']]],CONTOUR:['Contour','s',[[0,'No'],[1,'Sí']]],CONTOUR_FREQ:['Contour Hz','n'],APF_FREQ:['APF Hz','n']};
+const XF={NB:'NB',NR:'NR',ANF:'Notch auto',MN:'Notch manual',COMP:'Compresor',VOX:'VOX',TUNER:'Acoplador',LOCK:'Bloqueo',FBKIN:'Break-in',MON:'Monitor',APF:'APF'};
+const XM={RFPOWER_METER:['Potencia',1],SWR:['ROE',0],ALC:['ALC',1],COMP_METER:['Compresión',1],ID_METER:['Corriente',1]};
 let xSig='';
 function catExt(x){const e=$('cx');if(!x){e.style.display='none';return}e.style.display='';const lv=Object.fromEntries(x.lv||[]),fn=Object.fromEntries(x.fn||[]),set=x.set||[];
 const sig=JSON.stringify([Object.keys(lv).sort(),Object.keys(fn).sort(),set]);
@@ -870,7 +901,7 @@ document.querySelectorAll('[data-cb]').forEach(b=>b.style.outline=b.dataset.cb==
 if(cat.ants&&cat.ants.length){$('cantr').style.display='';const k=cat.ants.join('|');if($('cants').dataset.k!==k){$('cants').dataset.k=k;$('cants').textContent='';cat.ants.forEach(a=>{const b=document.createElement('button');b.textContent=a;b.dataset.ca=a;b.onclick=()=>cmd({c:'catset',ant:a});$('cants').appendChild(b)})}document.querySelectorAll('[data-ca]').forEach(b=>b.style.outline=b.dataset.ca==cat.ant?'2px solid var(--sel)':'')}else $('cantr').style.display='none';
 if(cat.lnaR){$('clnar').style.display='';$('clna').textContent=' '+cat.lna+' ';$('clnat').textContent=' de '+cat.lnaR[0]+' a '+cat.lnaR[1]}else $('clnar').style.display='none';
 if(cat.run!==undefined){$('cprofr').style.display='';$('crun').textContent=cat.run?' receptor en marcha':' receptor parado'}else $('cprofr').style.display='none';
-if(cat.bw){$('cbwr').style.display='';if(!$('cbw').childElementCount)$('cbw').innerHTML=BWS.map(v=>`<option value="${v}">${(v/1000).toLocaleString('es')} kHz</option>`).join('');$('cbw').value=cat.bw}
+if(cat.bw){$('cbwr').style.display='';if(!$('cbw').childElementCount)$('cbw').innerHTML=BWS.map(v=>`<option value="${v}">${(v/1000).toLocaleString('es')} kHz</option>`).join('');if(![...$('cbw').options].some(o=>+o.value==cat.bw)){const o=document.createElement('option');o.value=cat.bw;o.textContent=(cat.bw/1000).toLocaleString('es')+' kHz';$('cbw').appendChild(o)}$('cbw').value=cat.bw}
 if(!window.ibpOn)$('ibpst').textContent=cat.ibp?'En el aire: '+cat.ibp:'Sintoniza 14.100 / 18.110 / 21.150 / 24.930 / 28.200'}
 async function memLoad(){if(!INFO||!INFO.caps||!INFO.caps.cat)return;try{const r=await api([{c:'mem'}]);if(r[0].e=='mem'){mems=r[0];memShow()}}catch(e){}}
 async function memOp(o){try{const r=await api([Object.assign({c:'mem'},o)]);const e=r.find(x=>x.e=='err');if(e){toast('mem: '+e.m);return}mems=r[0];memShow()}catch(e){}}
