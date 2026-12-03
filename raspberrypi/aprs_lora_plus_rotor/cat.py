@@ -215,6 +215,7 @@ class Rig:
     def apply_profile(self, name: str) -> bool: return False          # perfil de equipo guardado en el programa del receptor
     def extra_event(self) -> dict: return {}                          # lo propio del equipo, para el evento cat
     def actions(self) -> list[str]: return []                         # acciones que admite (catset act)
+    def modes(self) -> list[str]: return []                           # modos que tiene (nombres de Hamlib); vacío = no se sabe
     def action(self, name: str, arg=None) -> bool: return False
 
     def set_vfo(self, v: str) -> bool:
@@ -248,6 +249,10 @@ class RigctlClientRig(Rig):
         self._ext_i = 0
         self._meter_i = 0
         self.act: tuple[str, ...] = ()  # acciones que se ofrecen (las pone Cat según el tipo y el modelo)
+        self._modes: list[str] = []     # los modos que dice tener la emisora («M ?»)
+
+    def modes(self) -> list[str]:
+        return [norm_mode(m) for m in self._modes]
 
     def actions(self) -> list[str]:
         return list(self.act)
@@ -403,17 +408,17 @@ class RigctlClientRig(Rig):
     async def _discover(self, r, w):
         """Qué mandos tiene la emisora: l ? / L ? / u ? / U ? (una línea de nombres)."""
         out = []
-        for q in ("l ?", "L ?", "u ?", "U ?"):
+        for q in ("l ?", "L ?", "u ?", "U ?", "M ?"):
             res = await self._query(r, w, q, q)
             out.append(res[0].split() if res and not res[0].startswith("RPRT") else [])
-            if q[0] in "LU" and res and not res[0].startswith("RPRT"):
+            if q[0] in "LUM" and res and not res[0].startswith("RPRT"):
                 # rigctld (visto en Hamlib 4.5.5) contesta a «L ?» y «U ?» con la lista y, además, «RPRT 0», por ser órdenes
                 # de escritura. Si esa línea se queda sin leer, todas las respuestas siguientes van una por detrás.
                 try:
                     await asyncio.wait_for(r.readline(), 0.4)
                 except asyncio.TimeoutError:
                     pass                                    # un servidor que no la manda
-        self._get_lv, self.x.set_lv, self._get_fn, self.x.set_fn = out
+        self._get_lv, self.x.set_lv, self._get_fn, self.x.set_fn, self._modes = out
 
     async def _ext_poll(self, r, w):
         """Lee un mando por vuelta (al emitir, los medidores)."""
@@ -666,6 +671,9 @@ class SdrConnectRig(Rig):
     LOWCUT = {"AM": "am_lowcut_frequency", "AMS": "am_lowcut_frequency", "USB": "ssb_lowcut_frequency", "LSB": "ssb_lowcut_frequency",
               "CW": "ssb_lowcut_frequency", "CWR": "ssb_lowcut_frequency", "PKTUSB": "ssb_lowcut_frequency", "PKTLSB": "ssb_lowcut_frequency",
               "RTTY": "ssb_lowcut_frequency", "RTTYR": "ssb_lowcut_frequency", "FM": "nfm_lowcut_frequency", "PKTFM": "nfm_lowcut_frequency"}
+
+    def modes(self) -> list[str]:
+        return ["LSB", "USB", "CW", "AM", "AMS", "FM", "WFM"]         # los siete demoduladores de la API 1.0.4
 
     def _audio_props(self) -> list[str]:
         lc = self.LOWCUT.get(self.st.mode)
@@ -1219,6 +1227,9 @@ class Cat:
         if x:
             d["x"] = x.event()
         d.update(r.extra_event())
+        ms = r.modes()
+        if ms:
+            d["modes"] = ms
         a = r.actions()
         if a:
             d["act"] = a

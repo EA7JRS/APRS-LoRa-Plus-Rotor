@@ -917,6 +917,11 @@ class TestCat(unittest.TestCase):
         self.assertTrue(other.action("scan", True) and other.action("scan", False) and other.toggle_vfo())
         self.assertEqual(sent(other), ["g VFO 0", "g STOP 0", "V VFOB"])
         self.assertTrue(set(C.ACT_TX) <= set(C.ACT_HAMLIB + C.ACT_FT891))
+        # los modos: los que dice la emisora («M ?»); sin saberlos, la WebUI los enseña todos
+        self.assertEqual(rig.modes(), [])
+        rig._modes = "AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FMN".split()                    # FT-891, Hamlib 4.5.5
+        self.assertEqual(rig.modes(), ["AM", "CW", "USB", "LSB", "RTTY", "FM", "CWR", "RTTYR", "PKTLSB", "PKTUSB", "FM"])
+        self.assertNotIn("DSB", C.SdrConnectRig("127.0.0.1", 1).modes())
 
     def test_rig_list(self):
         """La lista de emisoras se saca de «rigctl -l» tal como la escribe Hamlib."""
