@@ -161,6 +161,7 @@ Columnas: `utc,event,az,el,taz,tel,fault`. Sucesos: `BOOT`, `MOVE` (objetivo nue
 | `model` | vacío | nombre que se ve (`IC-9700`); en Kenwood, si contiene 480 / 590 / 890 / 990, el tono CTCSS se numera desde 00 |
 | `host` / `port` | — / 0 | SDRconnect (5454) o rigctld (4532) de la red (5-6); 0 = el puerto por defecto |
 | `start` | `true` | Solo Raspberry / Linux, con SDRconnect: arrancar el receptor si SDRconnect lo tiene parado (lo normal con `SDRconnect_headless`) |
+| `antenna` / `profile` | — | Solo Raspberry / Linux, con SDRconnect: toma de antena (el nombre que da SDRconnect) y perfil de equipo (para el Bias-T) que se ponen al arrancar el receptor |
 | `pollMs` | 120 | pausa entre consultas |
 | `ptt` | false | permitir transmitir desde la pantalla, la WebUI, la app y rigctld |
 | `pttMaxS` | 180 | el PTT se suelta solo pasado este tiempo |

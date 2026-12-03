@@ -924,6 +924,28 @@ class TestCat(unittest.TestCase):
             else:
                 self.assertIs(rig.started, False)
                 self.assertEqual(starts, [])                                 # con start: false no se toca
+            if autostart:
+                # antenas, ganancia y perfil: lo que dice SDRconnect, nada inventado
+                self.assertFalse(rig.set_antenna("Antenna B"))               # aún no ha dicho qué tomas tiene
+                props.update(valid_antennas="Antenna A,Antenna B,Antenna C", active_antenna="Antenna A",
+                             lna_state="3", lna_state_min="0", lna_state_max="27")
+                for q in rig.DEVICE:
+                    rig._send(rig.msg("get_property", q))
+                await asyncio.sleep(0.2)
+                self.assertEqual(rig.extra_event(), {"run": True, "ants": ["Antenna A", "Antenna B", "Antenna C"], "ant": "Antenna A",
+                                                     "lna": 3, "lnaR": [0, 27]})
+                self.assertTrue(rig.set_antenna("Antenna B"))
+                self.assertFalse(rig.set_antenna("Antenna Z"))               # una que no existe, no
+                self.assertTrue(rig.set_rf_gain(10))
+                self.assertFalse(rig.set_rf_gain(28))                        # fuera de sus límites, no
+                await asyncio.sleep(0.2)
+                self.assertEqual((rig.antenna, rig.lna, props["active_antenna"], props["lna_state"]), ("Antenna B", 10, "Antenna B", "10"))
+                self.assertTrue(rig.apply_profile("HF con Bias-T"))
+                await asyncio.sleep(0.1)
+                self.assertEqual([d["value"] for d in got if d["event_type"] == "apply_device_profile"], ["HF con Bias-T"])
+                self.assertFalse(rig.apply_profile(""))
+            else:
+                self.assertEqual(rig.extra_event(), {"run": False})
             # sin centro conocido, la primera sintonía mueve también el centro
             self.assertTrue(rig.set_freq(14200000))
             await asyncio.sleep(0.2)

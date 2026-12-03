@@ -39,6 +39,7 @@ DEFAULTS: dict = {
             "internalPort": 4536, "rigctld": "", "host": "127.0.0.1", "port": 0, "pollMs": 300, "ptt": False,
             "pttMaxS": 180, "trackStep": 50, "server": True, "serverPort": 4532,
             "start": True,          # sdrconnect: arrancar el receptor si SDRconnect lo tiene parado (SDRconnect_headless)
+            "antenna": "", "profile": "",   # sdrconnect: toma de antena y perfil de equipo (Bias-T...) que se ponen al arrancar
             "bands": {}, "mem": []},   # bands: última frecuencia y modo de cada banda; mem: memorias (rigtools.py)
 }
 

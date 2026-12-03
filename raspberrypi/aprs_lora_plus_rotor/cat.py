@@ -148,6 +148,10 @@ class Rig:
     def set_rit(self, hz: int) -> bool: return False
     def set_xit(self, hz: int) -> bool: return False
     def set_rptr(self, shift: str, offs: int = -1) -> bool: return False
+    def set_antenna(self, name: str) -> bool: return False            # toma de antena (receptores con varias)
+    def set_rf_gain(self, v: int) -> bool: return False               # paso de ganancia de RF del receptor
+    def apply_profile(self, name: str) -> bool: return False          # perfil de equipo guardado en el programa del receptor
+    def extra_event(self) -> dict: return {}                          # lo propio del equipo, para el evento cat
 
     def set_vfo(self, v: str) -> bool:
         return True if v == self.st.vfo else self.toggle_vfo()
@@ -494,10 +498,57 @@ class SdrConnectRig(Rig):
         self.autostart = bool(autostart)
         self.started: bool | None = None                # lo que dice SDRconnect; None = aún no lo ha dicho
         self._start_sent = False
+        # Tomas de antena (RSPdx / RSPdx-R2: tres; RSP2, RSPduo...): los nombres los da SDRconnect, aquí no se inventan.
+        self.antennas: list[str] = []
+        self.antenna = ""
+        self.lna: int | None = None                     # paso de ganancia de RF (lna_state) y sus límites
+        self.lna_min: int | None = None
+        self.lna_max: int | None = None
+        self.want_antenna = ""                          # cat.antenna: la toma que se pone al arrancar
+        self.want_profile = ""                          # cat.profile: perfil de equipo que se aplica al arrancar
         self.center = 0
         self.sample_rate = 0.0
         self.dbm = -200.0
         self._w = None
+
+    DEVICE = ("valid_antennas", "active_antenna", "lna_state", "lna_state_min", "lna_state_max")
+
+    def set_antenna(self, name: str) -> bool:
+        name = str(name).strip()
+        # solo una de las que SDRconnect dice tener; sin lista (receptor parado) no se sabe cuáles hay
+        if not self._w or not name or name not in self.antennas:
+            return False
+        self._send(self.msg("set_property", "active_antenna", name))
+        self._send(self.msg("get_property", "active_antenna"))
+        return True
+
+    def set_rf_gain(self, v: int) -> bool:
+        if not self._w or self.lna_min is None or self.lna_max is None or not self.lna_min <= int(v) <= self.lna_max:
+            return False
+        self._send(self.msg("set_property", "lna_state", str(int(v))))
+        self._send(self.msg("get_property", "lna_state"))
+        return True
+
+    def apply_profile(self, name: str) -> bool:
+        """Perfil de equipo de SDRconnect (se crea en SDRconnect con pantalla). Es la única vía de la API para lo que no
+        tiene propiedad: Bias-T, filtros de rechazo, HDR."""
+        name = str(name).strip()
+        if not self._w or not name or len(name) > 60:
+            return False
+        self._send(self.msg("apply_device_profile", "", name))
+        for p in self.READ + self.DEVICE:
+            self._send(self.msg("get_property", p))
+        return True
+
+    def extra_event(self) -> dict:
+        d: dict = {}
+        if self.started is not None:
+            d["run"] = self.started
+        if self.antennas:
+            d["ants"], d["ant"] = self.antennas, self.antenna
+        if self.lna is not None and self.lna_min is not None and self.lna_max is not None:
+            d["lna"], d["lnaR"] = self.lna, [self.lna_min, self.lna_max]
+        return d
 
     @staticmethod
     def msg(event: str, prop: str, value: str = "") -> str:
@@ -553,8 +604,10 @@ class SdrConnectRig(Rig):
         if prop == "started":
             was, self.started = self.started, v.strip().lower() == "true"
             if self.started:
-                if was is not True:                     # acaba de arrancar: ahora sí hay frecuencia, centro y ancho que leer
-                    for p in self.READ:
+                if was is not True:                     # acaba de arrancar: ahora sí hay frecuencia, centro, ancho y antenas
+                    if self.want_profile:
+                        self._send(self.msg("apply_device_profile", "", self.want_profile))
+                    for p in self.READ + self.DEVICE:
                         self._send(self.msg("get_property", p))
             elif self.autostart and not self._start_sent:
                 self._start_sent = True
@@ -562,7 +615,20 @@ class SdrConnectRig(Rig):
                 self._send(self.msg("device_stream_enable", "", "true"))
                 self._send(self.msg("get_property", "started"))
             return
+        if prop == "valid_antennas":
+            self.antennas = [a.strip() for a in v.split(",") if a.strip()][:8]
+            if self.want_antenna and self.want_antenna in self.antennas and self.antenna != self.want_antenna:
+                self._send(self.msg("set_property", "active_antenna", self.want_antenna))
+                self._send(self.msg("get_property", "active_antenna"))
+            return
+        if prop == "active_antenna":
+            self.antenna = v.strip()
+            return
         try:
+            if prop in ("lna_state", "lna_state_min", "lna_state_max"):
+                if v != "":
+                    setattr(self, {"lna_state": "lna", "lna_state_min": "lna_min", "lna_state_max": "lna_max"}[prop], int(float(v)))
+                return
             if prop == "device_vfo_frequency" and float(v) > 0:
                 self.st.freq = int(round(float(v)))
             elif prop == "device_center_frequency" and float(v) > 0:
@@ -636,8 +702,11 @@ class SdrConnectRig(Rig):
             if i % 4 == 0:
                 self._send(self.msg("get_property", "device_vfo_frequency"))
                 self._send(self.msg("get_property", "demodulator"))
-            if i % 20 == 0:                             # cada 10 s: ¿sigue en marcha?
+            if i % 20 == 0:                             # cada 10 s: ¿sigue en marcha? ¿qué antena y ganancia tiene?
                 self._send(self.msg("get_property", "started"))
+                if self.started:
+                    for p in self.DEVICE:
+                        self._send(self.msg("get_property", p))
             if self._w:
                 await self._w.drain()
 
@@ -876,6 +945,8 @@ class Cat:
             port = int(cfg.get("port") or 5454)
             self.rig = SdrConnectRig(cfg["host"], port, f"{model or 'SDRplay'} · SDRconnect {cfg['host']}:{port}",
                                      autostart=cfg.get("start", True) is not False)
+            self.rig.want_antenna = str(cfg.get("antenna") or "").strip()[:40]
+            self.rig.want_profile = str(cfg.get("profile") or "").strip()[:60]
         if self.rig:
             self.rig.allow_ptt = bool(cfg.get("ptt")) and not self.rig.receiver
 
@@ -919,6 +990,7 @@ class Cat:
         x = r.ext()
         if x:
             d["x"] = x.event()
+        d.update(r.extra_event())
         b = rigtools.band_of(s.freq)
         if b >= 0:
             d["band"] = rigtools.BANDS[b][0]

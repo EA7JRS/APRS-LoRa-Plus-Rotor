@@ -530,6 +530,13 @@ class ApiSession:
         if isinstance(d.get("rs"), str):
             ro = _num(d.get("ro"))
             good &= g.set_rptr(d["rs"], int(ro) if ro is not None else -1)
+        # Receptores SDR: toma de antena, paso de ganancia de RF y perfil de equipo (lo que el programa del receptor admita)
+        if isinstance(d.get("ant"), str):
+            good &= g.set_antenna(d["ant"])
+        if isinstance(d.get("lna"), int) and not isinstance(d.get("lna"), bool):
+            good &= g.set_rf_gain(d["lna"])
+        if isinstance(d.get("prof"), str):
+            good &= g.apply_profile(d["prof"])
         if isinstance(d.get("ptt"), bool):
             if d["ptt"] and not h.cat.ptt_allowed():
                 err(c, "ptt not allowed")

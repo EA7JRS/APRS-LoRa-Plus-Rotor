@@ -211,7 +211,10 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="row"><input id="cmn" maxlength="16" placeholder="Nombre"><button onclick="memOp({op:'save',n:$('cmn').value})">Guardar lo actual</button></div></div>
 <div class="c"><h3>Split, tono y filtro</h3>
 <div class="row"><button id="csplit" onclick="cmd({c:'catset',split:!(cat&&cat.sp)})">Split</button><input id="ctone" type="number" step="0.1" min="0" max="254.1" placeholder="CTCSS Hz (0 = no)" style="width:150px"><button onclick="cmd({c:'catset',tone:+$('ctone').value||0})">Tono</button>
-<span id="cbwr" style="display:none"><span class="mut">Filtro </span><select id="cbw" onchange="cmd({c:'catset',bw:+this.value})"></select></span></div></div>
+<span id="cbwr" style="display:none"><span class="mut">Filtro </span><select id="cbw" onchange="cmd({c:'catset',bw:+this.value})"></select></span></div>
+<div class="row" id="cantr" style="display:none"><span class="mut">Antena </span><span id="cants"></span></div>
+<div class="row" id="clnar" style="display:none"><span class="mut">Ganancia RF (paso) </span><button onclick="cmd({c:'catset',lna:cat.lna-1})">−</button><b id="clna"></b><button onclick="cmd({c:'catset',lna:cat.lna+1})">+</button><span class="mut" id="clnat"></span></div>
+<div class="row" id="cprofr" style="display:none"><input id="cprof" maxlength="60" placeholder="Perfil de SDRconnect (Bias-T…)" style="width:230px"><button onclick="if($('cprof').value.trim())cmd({c:'catset',prof:$('cprof').value.trim()})">Aplicar perfil</button><span class="mut" id="crun"></span></div></div>
 </section>
 
 <section class="pg" id="pg-ant"><h2>Antena</h2>
@@ -864,6 +867,9 @@ function catTrk(){cmd({c:'cattrack',on:!(cat&&cat.tr&&cat.tr.en)})}
 function catX(){if(!cat)return;$('csplit').style.outline=cat.sp?'2px solid var(--sel)':'';
 if(mems&&mems.bands&&!$('cbands').childElementCount)$('cbands').innerHTML=mems.bands.map(b=>`<button data-cb="${b}" onclick="cmd({c:'catset',band:'${b}'})">${b}</button>`).join('');
 document.querySelectorAll('[data-cb]').forEach(b=>b.style.outline=b.dataset.cb==cat.band?'2px solid var(--sel)':'');
+if(cat.ants&&cat.ants.length){$('cantr').style.display='';const k=cat.ants.join('|');if($('cants').dataset.k!==k){$('cants').dataset.k=k;$('cants').textContent='';cat.ants.forEach(a=>{const b=document.createElement('button');b.textContent=a;b.dataset.ca=a;b.onclick=()=>cmd({c:'catset',ant:a});$('cants').appendChild(b)})}document.querySelectorAll('[data-ca]').forEach(b=>b.style.outline=b.dataset.ca==cat.ant?'2px solid var(--sel)':'')}else $('cantr').style.display='none';
+if(cat.lnaR){$('clnar').style.display='';$('clna').textContent=' '+cat.lna+' ';$('clnat').textContent=' de '+cat.lnaR[0]+' a '+cat.lnaR[1]}else $('clnar').style.display='none';
+if(cat.run!==undefined){$('cprofr').style.display='';$('crun').textContent=cat.run?' receptor en marcha':' receptor parado'}else $('cprofr').style.display='none';
 if(cat.bw){$('cbwr').style.display='';if(!$('cbw').childElementCount)$('cbw').innerHTML=BWS.map(v=>`<option value="${v}">${(v/1000).toLocaleString('es')} kHz</option>`).join('');$('cbw').value=cat.bw}
 if(!window.ibpOn)$('ibpst').textContent=cat.ibp?'En el aire: '+cat.ibp:'Sintoniza 14.100 / 18.110 / 21.150 / 24.930 / 28.200'}
 async function memLoad(){if(!INFO||!INFO.caps||!INFO.caps.cat)return;try{const r=await api([{c:'mem'}]);if(r[0].e=='mem'){mems=r[0];memShow()}}catch(e){}}

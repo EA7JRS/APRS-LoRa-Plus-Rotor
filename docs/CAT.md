@@ -76,6 +76,14 @@ WantedBy=multi-user.target
 
 **El receptor arranca parado.** `SDRconnect_headless` elige el receptor (la API contesta `active_device` «RSPdxR2 (serie)») pero no lo pone en marcha (`started` «false»): sin pantalla nadie pulsa «Play». Desde la versión siguiente a la 5.5.3, el demonio de la Raspberry / Linux lo arranca él: al conectar pregunta `started` y, si está parado, manda `device_stream_enable` una vez. Se apaga con `cat.start: false` (por ejemplo, con SDRconnect con pantalla, si no quiere que el rotor lo ponga en marcha). Las placas ESP32 no lo hacen todavía.
 
+**Antena, ganancia y Bias-T.** Con el receptor en marcha, la WebUI (Radio / CAT) enseña:
+
+- **Antena**: un botón por cada toma que dice SDRconnect (`valid_antennas`; el RSPdx-R2 tiene tres). Los nombres son los suyos. `cat.antenna` deja una puesta al arrancar (el nombre exacto que sale en el botón).
+- **Ganancia RF (paso)**: `lna_state`, entre los límites que da el receptor. En SDRplay un paso mayor es **menos** ganancia.
+- **Perfil**: la API de SDRconnect (1.0.4) **no tiene propiedad para el Bias-T**, ni para los filtros de rechazo ni el HDR. La única vía es un *perfil de equipo*: se crea en SDRconnect con pantalla, con el Bias-T como se quiera, y aquí se aplica por su nombre (`apply_device_profile`); `cat.profile` lo aplica al arrancar. En el RSPdx-R2 el Bias-T solo existe en la toma B. **No alimente una antena o un previo que no lo admita.**
+
+Las placas ESP32 y las pantallas táctiles no tienen estos mandos todavía. **Sin probar con un SDRconnect de verdad**: los nombres de las tomas y el efecto del perfil están por ver en el equipo; probado contra un servidor simulado.
+
 **Ojo con Ctrl+C.** Lanzado a mano, `SDRconnect_headless` se cierra al pulsar Ctrl+C en su terminal, y el rotor se queda sin enlace (`SDRconnect: 0 bytes read…` en su registro). Para probar, use dos terminales; para dejarlo, el servicio de arriba.
 
 Comprobado el 03-12-2026 en un Intel NUC con Debian 13 y un RSPdx-R2 (API 1.0.4): los dos programas, las opciones de `SDRconnect_headless`, que el modo servidor solo abre el 50000, que `--websocket_port=5454` abre la API, el servicio de arriba, y que el rotor enlaza con ella y se mantiene. **Sin confirmar todavía** en ese equipo que la orden `device_stream_enable` ponga el receptor en marcha (está escrita según la especificación de la API y probada contra un servidor simulado).
