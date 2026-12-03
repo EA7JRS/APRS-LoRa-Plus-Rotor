@@ -823,7 +823,7 @@ async function satUpdate(){$('satMeta').textContent='Actualizando TLE…';await 
 const SMC=['#4FC3E0','#52D4C0','#5BDFA0','#72E688','#96EA74','#D4E650','#F2DE3E','#FFCF33','#FF9A2E','#FF5A3C','#FF4636','#FF3A33','#FF3030','#FF2A2A','#FF2424'];
 function smSet(v,sfx){sfx=sfx||'';const A=$('smA'+sfx),B=$('smB'+sfx);if(!A.children.length){for(let i=0;i<15;i++){const e=document.createElement('i');e.style.background=SMC[i];(i<9?A:B).appendChild(e)}}
 const lit=v<0?0:Math.min(15,v);[...A.children,...B.children].forEach((e,i)=>e.style.opacity=i<lit?1:.15);const t=$('csm'+sfx);t.textContent=v<0?'S—':(v<=9?'S'+v:'S9+'+(lit-9)*10);t.style.color=lit?SMC[lit-1]:'#4A5D70'}
-let cat=null,mems=null,swd=null;const MODES=[['LSB','LSB'],['USB','USB'],['CW','CW'],['CW-R','CWR'],['AM','AM'],['SAM','AMS'],['DSB','DSB'],['FM','FM'],['WFM','WFM'],['RTTY','RTTY'],['RTTY-R','RTTYR'],['DIG','PKTUSB'],['DIG-L','PKTLSB'],['DIG-FM','PKTFM']];const BWS=[200,300,500,1200,1800,2400,2700,3000,3200,6000,8000,10000,12500,15000,25000,50000,200000];
+let cat=null,mems=null,swd=null;const MODES=[['LSB','LSB'],['USB','USB'],['CW','CW'],['CW-R','CWR'],['AM','AM'],['SAM','AMS'],['FM','FM'],['WFM','WFM'],['RTTY','RTTY'],['RTTY-R','RTTYR'],['DIG','PKTUSB'],['DIG-L','PKTLSB'],['DIG-FM','PKTFM']];const BWS=[200,300,500,1200,1800,2400,2700,3000,3200,6000,8000,10000,12500,15000,25000,50000,200000];
 const fq=f=>String(Math.round(f||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 function catInit(){cat={};$('pcat').style.display='';$('pcmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');$('cmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');
 const p=$('cptt');p.addEventListener('pointerdown',()=>cmd({c:'catset',ptt:true}));p.addEventListener('pointerup',()=>cmd({c:'catset',ptt:false}));p.addEventListener('pointerleave',e=>{if(e.buttons)cmd({c:'catset',ptt:false})});
@@ -866,8 +866,9 @@ const XL={RFPOWER:['Potencia','p'],AF:['Volumen (AF)','p'],RF:['Ganancia RF','p'
 AGC:['AGC','s',[[0,'Apagado'],[1,'Muy rápido'],[2,'Rápido'],[5,'Medio'],[3,'Lento'],[6,'Auto']]],PREAMP:['Preamplificador','s',[[0,'No'],[10,'10 dB'],[20,'20 dB']]],ATT:['Atenuador','s',[[0,'No'],[6,'6 dB'],[10,'10 dB'],[12,'12 dB'],[18,'18 dB'],[20,'20 dB']]],
 KEYSPD:['Manipulador ppm','n'],IF:['IF shift Hz','n'],NOTCHF:['Notch Hz','n'],
 NB:['Supresor de ruido (nivel)','p'],MONITOR_GAIN:['Monitor (nivel)','p'],ANTIVOX:['Anti-VOX','p'],CWPITCH:['Tono de CW Hz','n'],BKINDL:['Retardo del break-in','n'],VOXDELAY:['Retardo del VOX','n'],
+SQLT:['Umbral del silenciador','n'],AAGCT:['Umbral del AGC de audio','n'],LOWCUT:['Corte de graves Hz','n'],
 KEYER:['Manipulador electrónico','s',[[0,'No'],[1,'Sí']]],CONTOUR:['Contour','s',[[0,'No'],[1,'Sí']]],CONTOUR_FREQ:['Contour Hz','n'],APF_FREQ:['APF Hz','n']};
-const XF={NB:'NB',NR:'NR',ANF:'Notch auto',MN:'Notch manual',COMP:'Compresor',VOX:'VOX',TUNER:'Acoplador',LOCK:'Bloqueo',FBKIN:'Break-in',MON:'Monitor',APF:'APF'};
+const XF={NB:'NB',NR:'NR',ANF:'Notch auto',MN:'Notch manual',COMP:'Compresor',VOX:'VOX',TUNER:'Acoplador',LOCK:'Bloqueo',FBKIN:'Break-in',MON:'Monitor',APF:'APF',SQL:'Silenciador',AAGC:'AGC de audio',AFILT:'Filtros de audio',ALIM:'Limitador',MUTE:'Silencio',DEEMP:'Deénfasis FM',STEREO:'Estéreo WFM'};
 const XM={RFPOWER_METER:['Potencia',1],SWR:['ROE',0],ALC:['ALC',1],COMP_METER:['Compresión',1],ID_METER:['Corriente',1]};
 let xSig='';
 function catExt(x){const e=$('cx');if(!x){e.style.display='none';return}e.style.display='';const lv=Object.fromEntries(x.lv||[]),fn=Object.fromEntries(x.fn||[]),set=x.set||[];
@@ -900,7 +901,7 @@ if(mems&&mems.bands&&!$('cbands').childElementCount)$('cbands').innerHTML=mems.b
 document.querySelectorAll('[data-cb]').forEach(b=>b.style.outline=b.dataset.cb==cat.band?'2px solid var(--sel)':'');
 if(cat.ants&&cat.ants.length){$('cantr').style.display='';const k=cat.ants.join('|');if($('cants').dataset.k!==k){$('cants').dataset.k=k;$('cants').textContent='';cat.ants.forEach(a=>{const b=document.createElement('button');b.textContent=a;b.dataset.ca=a;b.onclick=()=>cmd({c:'catset',ant:a});$('cants').appendChild(b)})}document.querySelectorAll('[data-ca]').forEach(b=>b.style.outline=b.dataset.ca==cat.ant?'2px solid var(--sel)':'')}else $('cantr').style.display='none';
 if(cat.lnaR){$('clnar').style.display='';$('clna').textContent=' '+cat.lna+' ';$('clnat').textContent=' de '+cat.lnaR[0]+' a '+cat.lnaR[1]}else $('clnar').style.display='none';
-if(cat.run!==undefined){$('cprofr').style.display='';$('crun').textContent=cat.run?' receptor en marcha':' receptor parado'}else $('cprofr').style.display='none';
+if(cat.run!==undefined){$('cprofr').style.display='';$('crun').textContent=(cat.run?' receptor en marcha':' receptor parado')+(cat.snr!==undefined?' · S/N '+cat.snr+' dB':'')}else $('cprofr').style.display='none';
 if(cat.bw){$('cbwr').style.display='';if(!$('cbw').childElementCount)$('cbw').innerHTML=BWS.map(v=>`<option value="${v}">${(v/1000).toLocaleString('es')} kHz</option>`).join('');if(![...$('cbw').options].some(o=>+o.value==cat.bw)){const o=document.createElement('option');o.value=cat.bw;o.textContent=(cat.bw/1000).toLocaleString('es')+' kHz';$('cbw').appendChild(o)}$('cbw').value=cat.bw}
 if(!window.ibpOn)$('ibpst').textContent=cat.ibp?'En el aire: '+cat.ibp:'Sintoniza 14.100 / 18.110 / 21.150 / 24.930 / 28.200'}
 async function memLoad(){if(!INFO||!INFO.caps||!INFO.caps.cat)return;try{const r=await api([{c:'mem'}]);if(r[0].e=='mem'){mems=r[0];memShow()}}catch(e){}}

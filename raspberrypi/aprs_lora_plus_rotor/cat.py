@@ -648,12 +648,89 @@ class SdrConnectRig(Rig):
         self.lna_max: int | None = None
         self.want_antenna = ""                          # cat.antenna: la toma que se pone al arrancar
         self.want_profile = ""                          # cat.profile: perfil de equipo que se aplica al arrancar
+        self.x = RigExt()                               # sonido y filtros de SDRconnect
+        self.snr: float | None = None                   # relación señal / ruido que mide SDRconnect, dB
         self.center = 0
         self.sample_rate = 0.0
         self.dbm = -200.0
         self._w = None
 
     DEVICE = ("valid_antennas", "active_antenna", "lna_state", "lna_state_min", "lna_state_max")
+    # Sonido y filtros de SDRconnect que su API deja tocar (1.0.4). No hay supresor de ruido impulsivo (NB) ni filtros de
+    # rechazo (notch) en la API: esos solo se manejan desde SDRconnect con pantalla.
+    # nombre del mando en la WebUI -> propiedad de SDRconnect
+    FUNCS = {"SQL": "squelch_enable", "NR": "noise_reduction_enable", "AAGC": "agc_enable", "AFILT": "audio_filter",
+             "ALIM": "audio_limiters", "MUTE": "audio_mute", "DEEMP": "nfm_deemphasis_enable", "STEREO": "wfm_stereo_enable"}
+    LEVELS = {"AF": "audio_volume_percent", "NR": "noise_reduction_strength", "SQLT": "squelch_threshold", "AAGCT": "agc_threshold"}
+    PERCENT = ("AF", "NR")                              # van de 0 a 100 en SDRconnect y de 0 a 1 en la WebUI
+    LOWCUT = {"AM": "am_lowcut_frequency", "AMS": "am_lowcut_frequency", "USB": "ssb_lowcut_frequency", "LSB": "ssb_lowcut_frequency",
+              "CW": "ssb_lowcut_frequency", "CWR": "ssb_lowcut_frequency", "PKTUSB": "ssb_lowcut_frequency", "PKTLSB": "ssb_lowcut_frequency",
+              "RTTY": "ssb_lowcut_frequency", "RTTYR": "ssb_lowcut_frequency", "FM": "nfm_lowcut_frequency", "PKTFM": "nfm_lowcut_frequency"}
+
+    def _audio_props(self) -> list[str]:
+        lc = self.LOWCUT.get(self.st.mode)
+        return list(self.FUNCS.values()) + list(self.LEVELS.values()) + ([lc] if lc else []) + ["signal_snr"]
+
+    def ext(self) -> RigExt | None:
+        return self.x if self.x.any() else None
+
+    def set_func(self, name: str, on: bool) -> bool:
+        p = self.FUNCS.get(name)
+        if not self._w or not p or name not in self.x.fn:   # solo lo que SDRconnect ha contestado tener
+            return False
+        self.x.fn[name] = bool(on)
+        self._send(self.msg("set_property", p, "true" if on else "false"))
+        self._send(self.msg("get_property", p))
+        return True
+
+    def set_level(self, name: str, v: float) -> bool:
+        if name == "LOWCUT":
+            p = self.LOWCUT.get(self.st.mode)
+            if not self._w or not p or "LOWCUT" not in self.x.lv or not 0 <= v <= 5000:
+                return False
+            val = str(int(v))
+        else:
+            p = self.LEVELS.get(name)
+            if not self._w or not p or name not in self.x.lv or not -200 <= v <= 200:
+                return False
+            if name in self.PERCENT and not 0 <= v <= 1:
+                return False
+            val = str(int(round(v * 100))) if name in self.PERCENT else f"{v:g}"
+        self.x.lv[name] = float(v)
+        self._send(self.msg("set_property", p, val))
+        self._send(self.msg("get_property", p))
+        return True
+
+    def _audio_text(self, prop: str, v: str) -> bool:
+        """Una respuesta de sonido o filtros. True si era una de ellas."""
+        for name, p in self.FUNCS.items():
+            if p == prop:
+                if v.strip().lower() in ("true", "false"):
+                    self.x.fn[name] = v.strip().lower() == "true"
+                    if name not in self.x.set_fn:
+                        self.x.set_fn.append(name)
+                return True
+        try:
+            for name, p in self.LEVELS.items():
+                if p == prop:
+                    if v.strip() != "":
+                        self.x.lv[name] = float(v) / 100.0 if name in self.PERCENT else float(v)
+                        if name not in self.x.set_lv:
+                            self.x.set_lv.append(name)
+                    return True
+            if prop in self.LOWCUT.values():
+                if prop == self.LOWCUT.get(self.st.mode) and v.strip() != "":
+                    self.x.lv["LOWCUT"] = float(v)
+                    if "LOWCUT" not in self.x.set_lv:
+                        self.x.set_lv.append("LOWCUT")
+                return True
+            if prop == "signal_snr":
+                if v.strip() != "":
+                    self.snr = float(v)
+                return True
+        except ValueError:
+            return True
+        return False
 
     def set_antenna(self, name: str) -> bool:
         name = str(name).strip()
@@ -690,6 +767,8 @@ class SdrConnectRig(Rig):
             d["ants"], d["ant"] = self.antennas, self.antenna
         if self.lna is not None and self.lna_min is not None and self.lna_max is not None:
             d["lna"], d["lnaR"] = self.lna, [self.lna_min, self.lna_max]
+        if self.snr is not None and self.started:
+            d["snr"] = round(self.snr, 1)
         return d
 
     @staticmethod
@@ -725,7 +804,8 @@ class SdrConnectRig(Rig):
     def set_mode(self, mode: str) -> bool:
         m = norm_mode(mode)
         # nombres de Hamlib -> demoduladores de SDRconnect (AMS = AM síncrona, «SAM»). RTTY no lo tiene: banda lateral
-        d = {"FM": "NFM", "PKTFM": "NFM", "WFM": "WFM", "AM": "AM", "AMS": "SAM", "SAM": "SAM", "DSB": "DSB",
+        # (la API 1.0.4 da siete demoduladores: AM, USB, LSB, CW, SAM, NFM y WFM; no hay DSB)
+        d = {"FM": "NFM", "PKTFM": "NFM", "WFM": "WFM", "AM": "AM", "AMS": "SAM", "SAM": "SAM",
              "USB": "USB", "PKTUSB": "USB", "RTTYR": "USB", "LSB": "LSB", "PKTLSB": "LSB", "RTTY": "LSB",
              "CW": "CW", "CWR": "CW"}.get(m)
         if not d or not self._w:
@@ -749,13 +829,15 @@ class SdrConnectRig(Rig):
                 if was is not True:                     # acaba de arrancar: ahora sí hay frecuencia, centro, ancho y antenas
                     if self.want_profile:
                         self._send(self.msg("apply_device_profile", "", self.want_profile))
-                    for p in self.READ + self.DEVICE:
+                    for p in self.READ + self.DEVICE + tuple(self._audio_props()):
                         self._send(self.msg("get_property", p))
             elif self.autostart and not self._start_sent:
                 self._start_sent = True
                 log.info("SDRconnect: el receptor está parado; se le manda arrancar")
                 self._send(self.msg("device_stream_enable", "", "true"))
                 self._send(self.msg("get_property", "started"))
+            return
+        if self._audio_text(prop, v):
             return
         if prop == "valid_antennas":
             self.antennas = [a.strip() for a in v.split(",") if a.strip()][:8]
@@ -808,6 +890,7 @@ class SdrConnectRig(Rig):
                 self.st.link = True
                 log.info("SDRconnect conectado a %s:%s", self.host, self.port)
                 self.started, self._start_sent = None, False
+                self.x, self.snr = RigExt(), None
                 self._send(self.msg("get_property", "started"))
                 for p in self.READ:
                     self._send(self.msg("get_property", p))
@@ -847,8 +930,10 @@ class SdrConnectRig(Rig):
             if i % 20 == 0:                             # cada 10 s: ¿sigue en marcha? ¿qué antena y ganancia tiene?
                 self._send(self.msg("get_property", "started"))
                 if self.started:
-                    for p in self.DEVICE:
+                    for p in list(self.DEVICE) + self._audio_props():
                         self._send(self.msg("get_property", p))
+            elif i % 20 == 10 and self.started:         # entre medias, la relación señal / ruido
+                self._send(self.msg("get_property", "signal_snr"))
             if self._w:
                 await self._w.drain()
 

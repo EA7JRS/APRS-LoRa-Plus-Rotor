@@ -868,14 +868,14 @@ class TestCat(unittest.TestCase):
             await asyncio.sleep(0.2)
             self.assertEqual((props["device_vfo_frequency"], props["device_center_frequency"], props["demodulator"]),
                              ("7200000", "7000000", "NFM"))
-            for hamlib, sdrc, shown in (("AMS", "SAM", "AMS"), ("DSB", "DSB", "DSB"), ("WFM", "WFM", "WFM"), ("PKTUSB", "USB", "PKTUSB"),
+            for hamlib, sdrc, shown in (("AMS", "SAM", "AMS"), ("WFM", "WFM", "WFM"), ("PKTUSB", "USB", "PKTUSB"),
                                         ("RTTY", "LSB", "RTTY"), ("CWR", "CW", "CWR"), ("FM", "NFM", "FM")):
                 self.assertTrue(rig.set_mode(hamlib))
                 await asyncio.sleep(0.15)
                 rig._send(rig.msg("get_property", "demodulator"))            # lo que contesta SDRconnect no pisa lo pedido
                 await asyncio.sleep(0.15)
                 self.assertEqual((props["demodulator"], rig.st.mode), (sdrc, shown))
-            self.assertFalse(rig.set_mode("C4FM"))                           # lo que SDRconnect no tiene, se rechaza
+            self.assertFalse(rig.set_mode("C4FM") or rig.set_mode("DSB"))    # lo que SDRconnect no tiene, se rechaza
             rig.set_freq(14074000)                                           # fuera: también el centro
             await asyncio.sleep(0.2)
             self.assertEqual((props["device_vfo_frequency"], props["device_center_frequency"]), ("14074000", "14074000"))
@@ -988,6 +988,24 @@ class TestCat(unittest.TestCase):
                 self.assertFalse(rig.set_rf_gain(28))                        # fuera de sus límites, no
                 await asyncio.sleep(0.2)
                 self.assertEqual((rig.antenna, rig.lna, props["active_antenna"], props["lna_state"]), ("Antenna B", 10, "Antenna B", "10"))
+                # sonido y filtros: solo lo que SDRconnect contesta; los porcentajes van de 0 a 1 en la WebUI
+                self.assertFalse(rig.set_func("SQL", True) or rig.set_level("AF", 0.5))      # aún no ha dicho que los tenga
+                props.update(squelch_enable="false", squelch_threshold="-90", noise_reduction_enable="true", noise_reduction_strength="40",
+                             audio_volume_percent="65", agc_enable="true", ssb_lowcut_frequency="150", am_lowcut_frequency="60", signal_snr="23.4")
+                rig.st.mode = "USB"
+                for q in rig._audio_props():
+                    rig._send(rig.msg("get_property", q))
+                await asyncio.sleep(0.25)
+                self.assertEqual(rig.x.fn, {"SQL": False, "NR": True, "AAGC": True})
+                self.assertEqual(rig.x.lv, {"AF": 0.65, "NR": 0.4, "SQLT": -90.0, "LOWCUT": 150.0})
+                self.assertEqual(rig.extra_event()["snr"], 23.4)
+                self.assertTrue(rig.set_func("SQL", True) and rig.set_level("AF", 0.3) and rig.set_level("SQLT", -100) and rig.set_level("LOWCUT", 300)
+                                and rig.set_level("NR", 1))
+                self.assertFalse(rig.set_func("MUTE", True) or rig.set_func("NB", True) or rig.set_level("AF", 1.5) or rig.set_level("LOWCUT", 9000)
+                                 or rig.set_level("NOTCHF", 1000))
+                await asyncio.sleep(0.25)
+                self.assertEqual((props["squelch_enable"], props["audio_volume_percent"], props["squelch_threshold"], props["ssb_lowcut_frequency"],
+                                  props["noise_reduction_strength"], props["am_lowcut_frequency"]), ("true", "30", "-100", "300", "100", "60"))
                 self.assertTrue(rig.apply_profile("HF con Bias-T"))
                 await asyncio.sleep(0.1)
                 self.assertEqual([d["value"] for d in got if d["event_type"] == "apply_device_profile"], ["HF con Bias-T"])

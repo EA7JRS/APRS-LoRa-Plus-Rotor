@@ -4,6 +4,7 @@ Mismo número de versión en todos los repositorios del proyecto (tracker, rotor
 
 ## Sin publicar
 
+- **SDRconnect: sonido y filtros** (Raspberry / Linux, WebUI): silenciador y su umbral, reducción de ruido y su fuerza, AGC de audio, filtros de audio, limitador, silencio, volumen, deénfasis de FM, estéreo en WFM, corte de graves y relación señal / ruido. Sin NB ni notch: la API de SDRconnect no los tiene. Se quita el modo DSB, que SDRconnect tampoco tiene. Sin probar con un SDRconnect de verdad.
 - **Corregido (Raspberry / Linux, Hamlib): respuestas descuadradas con rigctld.** rigctld contesta a «L ?» y «U ?» con la lista y además «RPRT 0»; sin leer esa línea, cada respuesta iba una por detrás (el modo salía «RPRT0», la frecuencia en el PTT…). Visto con el rigctld de Hamlib 4.5.5.
 - **Elegir la emisora de la lista de Hamlib** (WebUI, Raspberry / Linux): buscador con los modelos de `rigctl -l` del equipo y lista de puertos serie; orden `riglist` de la API.
 - **Funciones de la emisora** (WebUI, Hamlib): enviar texto en CW, memorias de la emisora, banda − / +, escaneo, encender y apagar; y con el FT-891, memorias del manipulador, mensajes de CW y de voz, tecla V/M y luz de la pantalla (`catset` con `act` y `arg`; el evento `cat` lleva `act` y `txok`). Lo que emite pide `cat.ptt`.
