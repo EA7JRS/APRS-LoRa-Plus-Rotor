@@ -40,7 +40,7 @@ En las placas con pantalla, la caja se maneja desde la propia pantalla: esfera y
 | **Disposición vertical (LCD 3,5")** | |
 | <img src="docs/img/rotor_pantalla_vertical.png" alt="Disposición vertical" width="260"> | |
 
-Capturas de la **versión 5.5.3** generadas en el PC con `firmware/test_host/lcd_preview` (el dibujo real de la pantalla, datos de prueba); aún sin probar en placa. La misma esfera aparece en la WebUI, la app Android, APRS LoRa+ Display y sat-aprs.
+Capturas de la **versión 5.5.4** generadas en el PC con `firmware/test_host/lcd_preview` (el dibujo real de la pantalla, datos de prueba); aún sin probar en placa. La misma esfera aparece en la WebUI, la app Android, APRS LoRa+ Display y sat-aprs.
 
 ## Qué hace cada placa
 
@@ -58,6 +58,7 @@ Capturas de la **versión 5.5.3** generadas en el PC con `firmware/test_host/lcd
 | USB como controlador de Hamlib | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | USB gadget (Zero 2 W) |
 | Bandas (cada una recuerda frecuencia y modo), 20 memorias, split, CTCSS, filtro (SDRconnect) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ (`rigtools.py`) |
 | Barrido de señal con el S-meter (diagrama polar), auto-pico y balizas IBP del NCDXF | ✔ (sin CSV) | ✔ (sin CSV) | ✔ | ✔ | ✔ | ✔ (sin CSV) | ✔ (sin CSV) | ✔ |
+| Con SDRconnect: escuchar el receptor en el navegador, descodificador de CW / RTTY / BPSK31-63 y balizas FT8 / FT4 / WSPR / FST4W / CW con distancia y rumbo ([docs/CAT.md](docs/CAT.md)) | — | — | — | — | — | — | — | ✔ |
 | CAT de emisora / SDR (CI-V, Yaesu, Kenwood, SDRconnect, rigctl) + rigctld 4532 | ✔ | ✔ | ✔ (UART compartida con la pasarela) | ✔ | ✔ (UART compartida con la pasarela) | ✔ | UART | ✔ (rigctld de Hamlib: todas las emisoras) |
 | Red local: viento, posición y rumbo (gpsd, NMEA, Signal K, UDP, OpenWeatherMap) | ✔ | ✔ | ✔ | ✔ | ✔ | — | — | ✔ (`lan.py`) |
 | Seguir el sol o la luna (ruido solar, EME), declinación del WMM, fuerza Beaufort | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
@@ -90,7 +91,7 @@ Capturas de la **versión 5.5.3** generadas en el PC con `firmware/test_host/lcd
 
 ## Versión
 
-Todos los repositorios del proyecto llevan **el mismo número de versión**: el rotor es la **5.5.3**, como el tracker APRS LoRa+. Se publican juntos.
+Todos los repositorios del proyecto llevan **el mismo número de versión**: el rotor es la **5.5.4**, como el tracker APRS LoRa+. Se publican juntos.
 
 ## Instalar
 

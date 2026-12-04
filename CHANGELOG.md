@@ -2,7 +2,9 @@
 
 Mismo número de versión en todos los repositorios del proyecto (tracker, rotor, app, gateway).
 
-## Sin publicar
+## 5.5.4
+
+Mismo número que el tracker y el iGate / digipeater. Casi todo lo nuevo es de la caja en Raspberry / Linux; las placas ESP32 y Pico cambian de número y llevan la WebUI al día. Notas en [docs/releases/v5.5.4.md](docs/releases/v5.5.4.md).
 
 - **Balizas: FT8, FT4, WSPR, FST4W y telegrafía** (Raspberry / Linux, WebUI): tarjeta nueva en Radio (CAT) con la lista de lo oído (hora, modo, señal, frecuencia, mensaje) y, si el mensaje trae locator, distancia y rumbo desde la estación, con *Apuntar* para llevar ahí el rotor. La caja graba cada ranura del sonido del receptor y la pasa a un descodificador que `install.sh` compila en el propio equipo (ft8_lib, wsprd y el FST4W portado de WSJT-X para la app; `NO_DECODERS=1` lo salta). Las balizas de CW salen del descodificador de CW cuando se identifican dos veces con «DE». Orden `bcn` de la API. Solo recibe. Probado con señales de prueba generadas en el PC; **sin probar con señales del aire**.
 - **Descodificador de CW, RTTY y BPSK31 / 63** (Raspberry / Linux, WebUI): tarjeta nueva en Radio (CAT) que escribe en texto lo que se recibe, con una cascada de 0 a 3 kHz para tocar la señal y poner ahí el tono, *Al pico*, *Invertir* (RTTY) y la velocidad en CW. Módulo `decoder.py` (los módems de la app Android en Python, sin dependencias), orden y evento `dec`. El botón *Escuchar* pasa a la página Radio (CAT), donde dice la documentación (estaba en Memorias). 141 pruebas; probado con señales hechas para la prueba y con Chrome contra un SDRconnect de pega. **Sin probar con señales del aire.**
