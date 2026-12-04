@@ -199,7 +199,13 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="row mut"><span id="ctx"></span><span id="ctn"></span><span id="ctr"></span></div>
 <div class="row"><input id="cfi" type="number" step="0.000001" placeholder="MHz" style="width:140px"><button onclick="catF()">Sintonizar</button><button onclick="catT(-1)">−</button><select id="cst"><option value="10">10 Hz</option><option value="100">100 Hz</option><option value="1000" selected>1 kHz</option><option value="5000">5 kHz</option><option value="12500">12,5 kHz</option><option value="25000">25 kHz</option><option value="100000">100 kHz</option></select><button onclick="catT(1)">+</button></div>
 <div class="row" id="cmodes"></div>
-<div class="row"><button id="cvfo" onclick="cmd({c:'catset',vfo:'swap'})">A / B</button><button id="ctrk" onclick="catTrk()">Seguir satélite</button><button id="cptt" class="stop">PTT</button></div></div>
+<div class="row"><button id="cvfo" onclick="cmd({c:'catset',vfo:'swap'})">A / B</button><button id="ctrk" onclick="catTrk()">Seguir satélite</button><button id="cptt" class="stop">PTT</button></div><div class="row" id="caur" style="display:none"><button id="caub" onclick="auToggle()">Escuchar</button><label>Volumen <input id="cauv" type="range" min="0" max="100" value="60" style="width:120px" oninput="if(auGain)auGain.gain.value=this.value/100"></label><span class="mut" id="caus"></span></div></div>
+<div class="c" id="decc" style="display:none"><div class="row"><b>Descodificador</b><button id="decb" onclick="decToggle()">Encender</button>
+<select id="decm" onchange="decSet({mode:this.value})"><option value="cw">CW</option><option value="rtty">RTTY 45 / 170</option><option value="psk31">BPSK31</option><option value="psk63">BPSK63</option></select>
+<button id="decr" style="display:none" onclick="decSet({rev:!decSt.rev})">Invertir</button><button onclick="if(decSt.pk)decSet({hz:decSt.pk})" title="Pone el tono en la señal más fuerte">Al pico</button><button onclick="decSet({clear:true});$('dect').textContent=''">Borrar</button><span class="mut" id="decs"></span></div>
+<canvas id="decw" width="512" height="96" style="width:100%;max-width:768px;height:96px;background:#0d1219;border-radius:8px;cursor:crosshair;display:block" onclick="decClick(event)" title="Toca la señal para poner ahí el tono"></canvas>
+<pre id="dect" style="margin:8px 0 0;min-height:4.5em;max-height:14em;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;line-height:1.4"></pre>
+<p class="mut">Texto de lo que se recibe en CW, RTTY o PSK, sacado del sonido del receptor. La cascada va de 0 a 3 kHz: toca la señal para poner ahí el tono. Solo recibe.</p></div>
 <div class="c" id="cx" style="display:none"><h3>Mandos de la emisora</h3><div class="fs" id="cxl"></div><div class="row" id="cxf" style="margin-top:10px"></div><div class="fs" id="cxo" style="margin-top:6px"></div>
 <div id="cxm" style="margin-top:10px"></div><p class="mut">Los que tiene la emisora (por Hamlib, CI-V de Icom, Yaesu o Kenwood / Elecraft): solo salen los que contesta. Se cambian al momento.</p></div>
 <div class="c" id="cact" style="display:none"><h3>Funciones de la emisora</h3><div id="cactb"></div><p class="mut" id="cactn"></p></div>
@@ -215,8 +221,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <span id="cbwr" style="display:none"><span class="mut">Filtro </span><select id="cbw" onchange="cmd({c:'catset',bw:+this.value})"></select></span></div>
 <div class="row" id="cantr" style="display:none"><span class="mut">Antena </span><span id="cants"></span></div>
 <div class="row" id="clnar" style="display:none"><span class="mut">Ganancia RF (paso) </span><button onclick="cmd({c:'catset',lna:cat.lna-1})">−</button><b id="clna"></b><button onclick="cmd({c:'catset',lna:cat.lna+1})">+</button><span class="mut" id="clnat"></span></div>
-<div class="row" id="cprofr" style="display:none"><input id="cprof" maxlength="60" placeholder="Perfil de SDRconnect (Bias-T…)" style="width:230px"><button onclick="if($('cprof').value.trim())cmd({c:'catset',prof:$('cprof').value.trim()})">Aplicar perfil</button><span class="mut" id="crun"></span></div>
-<div class="row" id="caur" style="display:none"><button id="caub" onclick="auToggle()">Escuchar</button><label>Volumen <input id="cauv" type="range" min="0" max="100" value="60" style="width:120px" oninput="if(auGain)auGain.gain.value=this.value/100"></label><span class="mut" id="caus"></span></div></div>
+<div class="row" id="cprofr" style="display:none"><input id="cprof" maxlength="60" placeholder="Perfil de SDRconnect (Bias-T…)" style="width:230px"><button onclick="if($('cprof').value.trim())cmd({c:'catset',prof:$('cprof').value.trim()})">Aplicar perfil</button><span class="mut" id="crun"></span></div></div>
 </section>
 
 <section class="pg" id="pg-ant"><h2>Antena</h2>
@@ -829,6 +834,23 @@ const fq=f=>String(Math.round(f||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 function catInit(){cat={};$('pcat').style.display='';$('pcmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');$('cmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');
 const p=$('cptt');p.addEventListener('pointerdown',()=>cmd({c:'catset',ptt:true}));p.addEventListener('pointerup',()=>cmd({c:'catset',ptt:false}));p.addEventListener('pointerleave',e=>{if(e.buttons)cmd({c:'catset',ptt:false})});
 catPoll();setInterval(catPoll,1000);memLoad();swPoll();setInterval(()=>{if(!swd||swd.run)swPoll()},2000)}
+// Descodificador (caja en Raspberry / Linux): orden dec; el texto nuevo desde decSeq y las filas de la cascada desde decWs
+let decSt={},decSeq=-1,decWs=-1,decBusy=false;const DEC_BINS=192;
+function decModeFor(m){return m=='CW'||m=='CWR'?'cw':m=='RTTY'||m=='RTTYR'?'rtty':null}
+async function decSet(o){const r=await cmd(Object.assign({c:'dec',since:decSeq,ws:decWs},o));if(r&&r[0]&&r[0].e=='dec')decShow(r[0])}
+function decToggle(){const on=!decSt.on,o={on:on};if(on){const m=decModeFor(cat&&cat.m);if(m&&m!=decSt.mode)o.mode=m}decSet(o)}
+function decClick(ev){const c=$('decw'),b=c.getBoundingClientRect(),hz=Math.round((ev.clientX-b.left)/b.width*DEC_BINS*8000/512);if(hz>=100&&hz<=3800)decSet({hz:hz})}
+function decShow(d){decSt=d;$('decb').textContent=d.on?'Apagar':'Encender';if(document.activeElement!=$('decm'))$('decm').value=d.mode;$('decr').style.display=d.mode=='rtty'?'':'none';$('decr').style.outline=d.rev?'2px solid var(--sel)':'';
+$('decs').textContent=d.on?' tono '+Math.round(d.hz)+' Hz · calidad '+Math.round(d.q*100)+' %'+(d.wpm?' · '+d.wpm+' ppm':'')+(cat&&cat.au&&!cat.au.rx?' · sin sonido del receptor':''):'';
+const t=$('dect');if(d.all)t.textContent=d.t;else if(d.t){const abajo=t.scrollTop+t.clientHeight>=t.scrollHeight-8;t.textContent=(t.textContent+d.t).slice(-4000);if(abajo)t.scrollTop=t.scrollHeight}if(d.all)t.scrollTop=t.scrollHeight;decSeq=d.seq;
+if(d.wf&&d.wf.length)decWf(d.wf);decWs=d.ws;decMark()}
+function decWf(rows){const c=$('decw'),g=c.getContext('2d'),W=c.width,H=c.height,n=rows.length,px=2;g.drawImage(c,0,0,W,H-n*px,0,n*px,W,H-n*px);
+rows.slice().reverse().forEach((b64,i)=>{const r=atob(b64),im=g.createImageData(W,px);for(let x=0;x<W;x++){const v=r.charCodeAt(Math.floor(x*DEC_BINS/W)),k=Math.max(0,Math.min(1,(v-70)/150)),R=Math.round(255*Math.min(1,k*2.2-0.9)),G=Math.round(255*Math.min(1,Math.max(0,k*1.8-0.25))),B=Math.round(255*Math.max(0.08,Math.min(1,k*3)*(1-k*0.7)));
+for(let y=0;y<px;y++){const o=(y*W+x)*4;im.data[o]=Math.max(0,R);im.data[o+1]=G;im.data[o+2]=B;im.data[o+3]=255}}g.putImageData(im,0,i*px)})}
+function decMark(){const c=$('decw'),g=c.getContext('2d');if(!decSt.hz)return;const x=decSt.hz*512/8000*c.width/DEC_BINS;g.fillStyle='#FFB347';g.fillRect(Math.round(x),0,1,3)}
+async function decPoll(){if(!cat||cat.dc===undefined||decBusy)return;decBusy=true;try{const r=await api([{c:'dec',since:decSeq,ws:decWs}]);if(r[0]&&r[0].e=='dec')decShow(r[0])}catch(e){}decBusy=false}
+setInterval(()=>{if(cat&&cat.dc!==undefined&&(decSt.on||decSeq<0))decPoll()},500);
+
 // Sonido del equipo (caja en Raspberry / Linux): /audio.pcm da 48 kHz, 16 bits, un canal; se programa con un colchón de 0,25 s
 let auCtx=null,auAbort=null,auGain=null,auOn=false,auT=0;
 function auStop(){auOn=false;if(auAbort){try{auAbort.abort()}catch(e){}auAbort=null}if(auCtx){try{auCtx.close()}catch(e){}auCtx=null}auGain=null;$('caub').textContent='Escuchar'}
@@ -918,7 +940,7 @@ if(mems&&mems.bands&&!$('cbands').childElementCount)$('cbands').innerHTML=mems.b
 document.querySelectorAll('[data-cb]').forEach(b=>b.style.outline=b.dataset.cb==cat.band?'2px solid var(--sel)':'');
 if(cat.ants&&cat.ants.length){$('cantr').style.display='';const k=cat.ants.join('|');if($('cants').dataset.k!==k){$('cants').dataset.k=k;$('cants').textContent='';cat.ants.forEach(a=>{const b=document.createElement('button');b.textContent=a;b.dataset.ca=a;b.onclick=()=>cmd({c:'catset',ant:a});$('cants').appendChild(b)})}document.querySelectorAll('[data-ca]').forEach(b=>b.style.outline=b.dataset.ca==cat.ant?'2px solid var(--sel)':'')}else $('cantr').style.display='none';
 if(cat.lnaR){$('clnar').style.display='';$('clna').textContent=' '+cat.lna+' ';$('clnat').textContent=' de '+cat.lnaR[0]+' a '+cat.lnaR[1]}else $('clnar').style.display='none';
-if(cat.au){$('caur').style.display='';$('caus').textContent=cat.au.fail?' SDRconnect no manda el sonido':auOn?(cat.au.rx?' sonando · nivel '+(cat.au.pk||0)+' %':(cat.run===false?' el receptor está parado':' esperando el sonido…')):''}else{$('caur').style.display='none';if(auOn)auStop()}
+$('decc').style.display=cat.dc!==undefined?'':'none';if(cat.au){$('caur').style.display='';$('caus').textContent=cat.au.fail?' SDRconnect no manda el sonido':auOn?(cat.au.rx?' sonando · nivel '+(cat.au.pk||0)+' %':(cat.run===false?' el receptor está parado':' esperando el sonido…')):''}else{$('caur').style.display='none';if(auOn)auStop()}
 if(cat.run!==undefined){$('cprofr').style.display='';$('crun').textContent=(cat.run?' receptor en marcha':' receptor parado'+(cat.busy?': puede tenerlo '+cat.busy:''))+(cat.snr!==undefined?' · S/N '+cat.snr+' dB':'')}else $('cprofr').style.display='none';
 if(cat.bw){$('cbwr').style.display='';if(!$('cbw').childElementCount)$('cbw').innerHTML=BWS.map(v=>`<option value="${v}">${(v/1000).toLocaleString('es')} kHz</option>`).join('');if(![...$('cbw').options].some(o=>+o.value==cat.bw)){const o=document.createElement('option');o.value=cat.bw;o.textContent=(cat.bw/1000).toLocaleString('es')+' kHz';$('cbw').appendChild(o)}$('cbw').value=cat.bw}
 if(!window.ibpOn)$('ibpst').textContent=cat.ibp?'En el aire: '+cat.ibp:'Sintoniza 14.100 / 18.110 / 21.150 / 24.930 / 28.200'}

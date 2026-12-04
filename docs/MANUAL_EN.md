@@ -290,6 +290,8 @@ On the Raspberry Pi, `cat.type: "hamlib"` runs Hamlib's real `rigctld` with any 
 
 **Listen** (Raspberry / Linux, receiver through SDRconnect): the *Escuchar* button of Radio (CAT) brings the sound of the receiver to the browser, with a volume control and a level indicator; it is only asked for while somebody listens. Details in [CAT.md](CAT.md).
 
+**Decoder** (Raspberry / Linux): the *Descodificador* card of Radio (CAT) turns what is received in CW, RTTY and BPSK31 / 63 into text; touch the signal on its waterfall to set the tone there. Receive only.
+
 **PTT**: off by default (`cat.ptt: false`). When on, it only transmits while held and is released after `cat.pttMaxS` seconds. Receivers (SDRconnect, SDR++) have no PTT.
 
 **Bands and memories**: every ham band (160 m … 23 cm) remembers its last frequency and mode; going back to it restores them (`cat.bands`). Up to **20 memories** with name, frequency, mode, uplink (split) and CTCSS tone (`cat.mem`). On the screen, tapping the frequency opens the **keypad** (MHz) with the band buttons; *⚙ > Memorias* has the list (tap = tune; *Borrar* = delete), *Guardar* (save), *Split*, the **CTCSS tone** (− / +, the 50-tone table) and the **filter** (SDRconnect). Same in the WebUI and the app (`catset` `band` / `bw` and `mem` commands).

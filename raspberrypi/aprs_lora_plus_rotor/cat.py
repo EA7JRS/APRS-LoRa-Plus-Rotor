@@ -27,6 +27,7 @@ import time
 from . import rigtools
 
 from .audio import AudioHub, left_channel
+from .decoder import Decoder
 
 log = logging.getLogger("cat")
 
@@ -1289,6 +1290,7 @@ class Cat:
         self.proc: RigctldProcess | None = None
         self.rig: Rig | None = None
         self.audio: AudioHub | None = None              # sonido del equipo, si lo da (por ahora, SDRconnect)
+        self.decoder: Decoder | None = None             # CW, RTTY y PSK sobre ese sonido
         self.tracker = CatTracker(int(cfg.get("trackStep", 50)))
         self._ptt_since = 0.0
         t = cfg.get("type", "none")
@@ -1309,6 +1311,7 @@ class Cat:
                                      autostart=cfg.get("start", True) is not False)
             self.audio = AudioHub()
             self.rig.audio = self.audio
+            self.decoder = Decoder(self.audio)
             self.rig.want_antenna = str(cfg.get("antenna") or "").strip()[:40]
             self.rig.want_profile = str(cfg.get("profile") or "").strip()[:60]
         if self.rig:
@@ -1355,6 +1358,8 @@ class Cat:
         if x:
             d["x"] = x.event()
         d.update(r.extra_event())
+        if self.decoder is not None:
+            d["dc"] = 1 if self.decoder.on else 0       # hay descodificador, y si está encendido
         ms = r.modes()
         if ms:
             d["modes"] = ms

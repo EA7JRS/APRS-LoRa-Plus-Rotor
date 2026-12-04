@@ -323,6 +323,28 @@ class ApiSession:
             if m.dirty:
                 h.save_rig_memory()
             out.append(dumps(m.event(g.st)))
+        elif c == "dec":                                # descodificador de CW / RTTY / PSK sobre el sonido del equipo
+            dec = getattr(h.cat, "decoder", None) if h.cat else None
+            if dec is None:
+                err(c, "no audio")
+                return out
+            num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)  # noqa: E731
+            if "mode" in d and not dec.set_mode(str(d["mode"]), float(d["hz"]) if num(d.get("hz")) else None):
+                err(c, "mode")
+                return out
+            if "mode" not in d and "hz" in d and not (num(d["hz"]) and dec.set_hz(float(d["hz"]))):
+                err(c, "hz")
+                return out
+            if "rev" in d and not dec.set_reverse(bool(d["rev"])):
+                err(c, "rev")
+                return out
+            if d.get("clear"):
+                dec.clear()
+            if isinstance(d.get("on"), bool):
+                dec.set_on(d["on"])
+            since, ws = d.get("since", -1), d.get("ws", -1)
+            out.append(dumps(dec.event(since if isinstance(since, int) and not isinstance(since, bool) else -1,
+                                       ws if isinstance(ws, int) and not isinstance(ws, bool) else -1)))
         elif c == "riglist":                            # emisoras del Hamlib de este equipo y puertos serie, para elegir en la WebUI
             from . import cat as _cat
             cfg = getattr(h, "cfg", None)
