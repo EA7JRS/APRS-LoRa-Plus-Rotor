@@ -27,6 +27,7 @@ import time
 from . import rigtools
 
 from .audio import AudioHub, left_channel
+from .beacons import Beacons
 from .decoder import Decoder
 
 log = logging.getLogger("cat")
@@ -1291,6 +1292,7 @@ class Cat:
         self.rig: Rig | None = None
         self.audio: AudioHub | None = None              # sonido del equipo, si lo da (por ahora, SDRconnect)
         self.decoder: Decoder | None = None             # CW, RTTY y PSK sobre ese sonido
+        self.beacons: Beacons | None = None             # FT8, FT4, WSPR, FST4W y balizas de CW sobre ese sonido
         self.tracker = CatTracker(int(cfg.get("trackStep", 50)))
         self._ptt_since = 0.0
         t = cfg.get("type", "none")
@@ -1312,6 +1314,7 @@ class Cat:
             self.audio = AudioHub()
             self.rig.audio = self.audio
             self.decoder = Decoder(self.audio)
+            self.beacons = Beacons(self.audio, dial=lambda: self.rig.st.freq, decoder=self.decoder)   # la posición la pone el programa
             self.rig.want_antenna = str(cfg.get("antenna") or "").strip()[:40]
             self.rig.want_profile = str(cfg.get("profile") or "").strip()[:60]
         if self.rig:
@@ -1360,6 +1363,8 @@ class Cat:
         d.update(r.extra_event())
         if self.decoder is not None:
             d["dc"] = 1 if self.decoder.on else 0       # hay descodificador, y si está encendido
+        if self.beacons is not None:
+            d["bc"] = 1 if self.beacons.on else 0       # hay balizas, y si están encendidas
         ms = r.modes()
         if ms:
             d["modes"] = ms

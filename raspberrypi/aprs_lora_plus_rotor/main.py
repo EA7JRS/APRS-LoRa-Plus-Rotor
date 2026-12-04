@@ -123,6 +123,8 @@ class Daemon(ApiHost):
         self.stop_event = asyncio.Event()
         self.bt: Bluetooth | None = None
         self.cat = Cat(d["cat"]) if d["cat"]["type"] != "none" else None
+        if self.cat and self.cat.beacons is not None:
+            self.cat.beacons.position = lambda: self.lan.position()   # distancia y rumbo a cada baliza
         self.rigmem = rigtools.RigMemory()                 # bandas y memorias de la emisora (cat.bands / cat.mem)
         self.rigmem.from_cfg(d["cat"])
         self.sweep = rigtools.SignalSweep()                # barrido de señal / auto-pico con el S-meter del CAT
@@ -613,6 +615,8 @@ class Daemon(ApiHost):
             if self.cat and now - last_note >= 1.0:
                 last_note = now
                 self.rigmem.note(self.cat.rig.st)
+                if self.cat.beacons is not None:
+                    self.cat.beacons.cw_text()          # balizas de CW: lo nuevo del descodificador
             if self.sweep.running and self.cat:
                 az, _ = self.rotor.get_pos()
                 moving = bool(self.rotor.status() & (ST_MOVING | ST_BUSY))

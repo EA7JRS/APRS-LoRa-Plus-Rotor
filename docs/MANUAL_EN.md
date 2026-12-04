@@ -292,6 +292,8 @@ On the Raspberry Pi, `cat.type: "hamlib"` runs Hamlib's real `rigctld` with any 
 
 **Decoder** (Raspberry / Linux): the *Descodificador* card of Radio (CAT) turns what is received in CW, RTTY and BPSK31 / 63 into text; touch the signal on its waterfall to set the tone there. Receive only.
 
+**Beacons** (Raspberry / Linux): the *Balizas* card of Radio (CAT) lists what is heard in FT8, FT4, WSPR and FST4W, and the CW beacons that identify with "DE" (with the decoder in CW): time, mode, signal, frequency, message and, when a locator is given, distance and bearing, with *Apuntar* to turn the rotor towards the station. The receiver must be in USB with the dial on the band frequency, and the computer clock must be right. The installer builds the decoders; when they are missing the mode shows «sin instalar». Receive only. Details in [CAT.md](CAT.md).
+
 **PTT**: off by default (`cat.ptt: false`). When on, it only transmits while held and is released after `cat.pttMaxS` seconds. Receivers (SDRconnect, SDR++) have no PTT.
 
 **Bands and memories**: every ham band (160 m … 23 cm) remembers its last frequency and mode; going back to it restores them (`cat.bands`). Up to **20 memories** with name, frequency, mode, uplink (split) and CTCSS tone (`cat.mem`). On the screen, tapping the frequency opens the **keypad** (MHz) with the band buttons; *⚙ > Memorias* has the list (tap = tune; *Borrar* = delete), *Guardar* (save), *Split*, the **CTCSS tone** (− / +, the 50-tone table) and the **filter** (SDRconnect). Same in the WebUI and the app (`catset` `band` / `bw` and `mem` commands).

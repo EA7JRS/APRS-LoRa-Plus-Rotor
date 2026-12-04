@@ -319,6 +319,8 @@ En la Raspberry Pi, `cat.type: "hamlib"` usa el `rigctld` real de Hamlib con cua
 
 **Descodificador** (Raspberry / Linux): la tarjeta *Descodificador* de Radio (CAT) pasa a texto lo que se recibe en CW, RTTY y BPSK31 / 63; se toca la señal en su cascada para poner el tono. Solo recibe.
 
+**Balizas** (Raspberry / Linux): la tarjeta *Balizas* de Radio (CAT) lista lo oído en FT8, FT4, WSPR y FST4W, y las balizas de telegrafía que se identifican con «DE» (con el descodificador en CW): hora, modo, señal, frecuencia, mensaje y, con locator, distancia y rumbo, con *Apuntar* para girar el rotor hacia la estación. El receptor ha de estar en USB con el dial en la frecuencia de la banda, y el equipo con la hora bien puesta. Los descodificadores los compila el instalador; si faltan, el modo sale como «sin instalar». Solo recibe. Detalles en [CAT.md](CAT.md).
+
 **PTT**: apagado por defecto (`cat.ptt: false`). Activado, solo emite mientras se mantiene pulsado y se suelta solo a los `cat.pttMaxS` segundos. Los receptores (SDRconnect, SDR++) no tienen PTT.
 
 **Bandas y memorias**: cada banda de aficionado (160 m … 23 cm) recuerda su última frecuencia y modo; al volver a ella, se pone lo que había (`cat.bands`). Hasta **20 memorias** con nombre, frecuencia, modo, subida (*split*) y tono CTCSS (`cat.mem`). En la pantalla: tocar la frecuencia abre el **teclado** (MHz) con los botones de banda; *⚙ > Memorias* tiene la lista (tocar = sintonizar; *Borrar*), *Guardar*, *Split*, el **tono CTCSS** (− / +, la tabla de 50) y el **filtro** (SDRconnect). En la WebUI y la app, lo mismo (órdenes `catset` `band` / `bw` y `mem`).

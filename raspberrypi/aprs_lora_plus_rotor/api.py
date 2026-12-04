@@ -345,6 +345,20 @@ class ApiSession:
             since, ws = d.get("since", -1), d.get("ws", -1)
             out.append(dumps(dec.event(since if isinstance(since, int) and not isinstance(since, bool) else -1,
                                        ws if isinstance(ws, int) and not isinstance(ws, bool) else -1)))
+        elif c == "bcn":                                # balizas: FT8, FT4, WSPR, FST4W y las de CW, sobre el sonido del equipo
+            bc = getattr(h.cat, "beacons", None) if h.cat else None
+            if bc is None:
+                err(c, "no audio")
+                return out
+            if "mode" in d and not bc.set_mode(str(d["mode"])):
+                err(c, "mode")
+                return out
+            if d.get("clear"):
+                bc.clear()
+            if isinstance(d.get("on"), bool):
+                bc.set_on(d["on"])
+            since = d.get("since", 0)
+            out.append(dumps(bc.event(since if isinstance(since, int) and not isinstance(since, bool) else 0)))
         elif c == "riglist":                            # emisoras del Hamlib de este equipo y puertos serie, para elegir en la WebUI
             from . import cat as _cat
             cfg = getattr(h, "cfg", None)

@@ -15,6 +15,7 @@
 #                                propio Pi con un transceptor RS422 (/dev/ttyAMA0, /dev/serial0: activa el UART y quita la consola)
 #                                el demonio la usa con driver hamlib model 2 (ver docs/SEATEL.md)
 #   (se pueden juntar: sudo ./install.sh --stepper --gps --link-uart; ver docs/RASPBERRY_HATS.md por el GPIO18 de los dos HAT)
+#   NO_DECODERS=1 sudo ./install.sh   sin compilar los descodificadores de balizas (FT8, FT4, WSPR, FST4W)
 #   NO_NTP=1 sudo ./install.sh   sin tocar la hora del sistema (de serie pone NTPsec con la hora del ROA y el GPS de gpsd)
 #   PI5_RTC=1 sudo ./install.sh --gps   Pi 5: deja su reloj propio (con su pila) en vez del RV-3028 del Uputronics
 set -e
@@ -64,6 +65,24 @@ rm -rf "$DEST/aprs_lora_plus_rotor"
 cp -r "$HERE/aprs_lora_plus_rotor" "$DEST/"
 # La WebUI es la misma pagina que la del firmware
 cp "$HERE/../firmware/src/web_page.h" "$DEST/aprs_lora_plus_rotor/web_page.h"
+
+# Descodificadores de balizas (FT8 / FT4, WSPR, FST4W) para el sonido del receptor: se compilan aqui. Si no se puede
+# (sin red, sin compilador), el rotor funciona igual y la tarjeta Balizas dice que faltan. NO_DECODERS=1 lo salta.
+rm -rf "$DEST/native"
+mkdir -p "$DEST/native"
+cp -r "$HERE/native/." "$DEST/native/"
+if [ -z "$NO_DECODERS" ]; then
+    SUM=$(find "$HERE/native" -type f | sort | xargs cat | cksum | cut -d" " -f1)
+    if [ "$(cat "$DEST/decoders/.sum" 2>/dev/null)" != "$SUM" ] || [ ! -x "$DEST/decoders/ft8dec" ]; then
+        echo "== Descodificadores de balizas"
+        if (apt-get install -y gcc libc6-dev git && bash "$HERE/native/build.sh" "$DEST/decoders") >/tmp/aprs-rotor-decoders.log 2>&1; then
+            echo "$SUM" > "$DEST/decoders/.sum"
+            rm -rf "$DEST/decoders/.src"
+        else
+            echo "   No se han podido compilar (ver /tmp/aprs-rotor-decoders.log). El resto sigue igual."
+        fi
+    fi
+fi
 
 if [ -n "$SEATEL" ]; then
     echo "== Antena Sea Tel: seatel_rotctld como servicio (puerto 4543, modo ENSAYO)"
@@ -230,7 +249,7 @@ set -e
 cd "$REPO"
 git config --global --add safe.directory "$REPO" 2>/dev/null || true
 git pull --ff-only
-${NO_NTP:+NO_NTP=1 }${PI5_RTC:+PI5_RTC=1 }sh "$REPO/raspberrypi/install.sh"$FLAGS
+${NO_NTP:+NO_NTP=1 }${NO_DECODERS:+NO_DECODERS=1 }${PI5_RTC:+PI5_RTC=1 }sh "$REPO/raspberrypi/install.sh"$FLAGS
 EOF
 chmod +x "$DEST/update.sh"
 

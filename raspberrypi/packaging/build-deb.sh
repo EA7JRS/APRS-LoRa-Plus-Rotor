@@ -23,6 +23,9 @@ install -d "$STAGE/opt/aprs-lora-plus-rotor/aprs_lora_plus_rotor"
   while IFS= read -r f; do install -D -m 644 "$f" "$STAGE/opt/aprs-lora-plus-rotor/aprs_lora_plus_rotor/$f"; done )
 # La WebUI es la misma pagina que la del firmware
 install -m 644 "$REPO/firmware/src/web_page.h" "$STAGE/opt/aprs-lora-plus-rotor/aprs_lora_plus_rotor/web_page.h"
+# Fuentes de los descodificadores de balizas: se compilan en el equipo (bash /opt/aprs-lora-plus-rotor/native/build.sh /opt/aprs-lora-plus-rotor/decoders)
+( cd "$RPI/native" && find . -type f -print | while IFS= read -r f; do install -D -m 644 "$f" "$STAGE/opt/aprs-lora-plus-rotor/native/$f"; done )
+chmod 755 "$STAGE/opt/aprs-lora-plus-rotor/native/build.sh"
 # La antena Sea Tel (seatel_rotctld) y el ntpsec.conf de referencia
 install -D -m 644 "$RPI/seatel_rotctld.py" "$STAGE/opt/aprs-lora-plus-rotor/seatel_rotctld.py"
 install -D -m 644 "$RPI/ntpsec.conf" "$STAGE/opt/aprs-lora-plus-rotor/ntpsec.conf"
