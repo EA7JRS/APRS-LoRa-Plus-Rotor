@@ -315,6 +315,8 @@ En la Raspberry Pi, `cat.type: "hamlib"` usa el `rigctld` real de Hamlib con cua
 3. **Usa**: botón **CAT** de la pantalla táctil, tarjeta *CAT* de la WebUI, *Rotor > Radio (CAT)* en la app, o **rigctld** de la caja (puerto 4532) desde GPredict, WSJT-X…
 4. **Satélites**: con el tracker en modo SAT, la app manda a la caja el transmisor elegido y la velocidad radial; la caja corrige el Doppler de bajada (y de subida), y al cambiar de satélite pone el modo, el *split* y el tono CTCSS (el que se escriba o el de la descripción del transmisor). GPredict puede hacerlo directamente con el rigctld de la caja.
 
+**Escuchar** (Raspberry / Linux, receptor por SDRconnect): el botón *Escuchar* de Radio (CAT) trae el sonido del receptor al navegador, con volumen e indicador de nivel; solo se pide mientras alguien escucha. Detalle en [CAT.md](CAT.md).
+
 **PTT**: apagado por defecto (`cat.ptt: false`). Activado, solo emite mientras se mantiene pulsado y se suelta solo a los `cat.pttMaxS` segundos. Los receptores (SDRconnect, SDR++) no tienen PTT.
 
 **Bandas y memorias**: cada banda de aficionado (160 m … 23 cm) recuerda su última frecuencia y modo; al volver a ella, se pone lo que había (`cat.bands`). Hasta **20 memorias** con nombre, frecuencia, modo, subida (*split*) y tono CTCSS (`cat.mem`). En la pantalla: tocar la frecuencia abre el **teclado** (MHz) con los botones de banda; *⚙ > Memorias* tiene la lista (tocar = sintonizar; *Borrar*), *Guardar*, *Split*, el **tono CTCSS** (− / +, la tabla de 50) y el **filtro** (SDRconnect). En la WebUI y la app, lo mismo (órdenes `catset` `band` / `bw` y `mem`).

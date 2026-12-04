@@ -86,6 +86,9 @@ class WebServer:
                     await self._send(writer, 401, "text/plain", b"auth", {"WWW-Authenticate": 'Basic realm="APRS LoRa+ Rotor"'})
                 elif method == "GET" and path.split("?")[0] == "/":
                     await self._send(writer, 200, "text/html; charset=utf-8", self.page)
+                elif method == "GET" and path.split("?")[0] == "/audio.pcm":
+                    await self._audio(reader, writer)
+                    break
                 elif method == "POST" and path == "/api":
                     s = ApiSession()
                     s.authed = True
@@ -103,9 +106,36 @@ class WebServer:
         finally:
             writer.close()
 
+    async def _audio(self, reader, writer):
+        """El sonido del equipo, sin cabecera: 48 kHz, 16 bits con signo (extremo menor primero), un canal, hasta que se corte."""
+        cat = getattr(self.host, "cat", None)
+        hub = getattr(cat, "audio", None)
+        if hub is None:
+            await self._send(writer, 404, "text/plain", b"no audio")
+            return
+        q = hub.subscribe()
+        if q is None:
+            await self._send(writer, 503, "text/plain", b"too many listeners")
+            return
+        try:
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\n"
+                         b"X-Audio-Rate: 48000\r\nX-Audio-Format: s16le mono\r\nConnection: close\r\n\r\n")
+            await writer.drain()
+            while True:
+                try:
+                    block = await asyncio.wait_for(q.get(), 2)
+                except asyncio.TimeoutError:
+                    if reader.at_eof() or writer.is_closing():      # el navegador se fue mientras no había sonido
+                        break
+                    continue
+                writer.write(block)
+                await writer.drain()
+        finally:
+            hub.unsubscribe(q)
+
     @staticmethod
     async def _send(writer, code: int, ctype: str, body: bytes, extra: dict | None = None):
-        reason = {200: "OK", 401: "Unauthorized", 404: "Not Found", 413: "Payload Too Large"}.get(code, "OK")
+        reason = {200: "OK", 401: "Unauthorized", 404: "Not Found", 413: "Payload Too Large", 503: "Service Unavailable"}.get(code, "OK")
         h = f"HTTP/1.1 {code} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\nCache-Control: no-store\r\n"
         for k, v in (extra or {}).items():
             h += f"{k}: {v}\r\n"

@@ -2048,6 +2048,165 @@ class TestAttitude(unittest.TestCase):
         self.assertIn("rollSign", config.validate({**c, "att": dict(c["att"], rollSign=2)}))
 
 
+class TestAudio(unittest.TestCase):
+    """Sonido del equipo: de SDRconnect a quien escucha en la WebUI."""
+
+    def test_hub(self):
+        from aprs_lora_plus_rotor import audio as A
+
+        async def run():
+            h = A.AudioHub()
+            self.assertFalse(h.wanted or h.receiving())
+            h.feed(b"\x01\x00" * 10)                         # nadie escucha: no pasa nada
+            q = h.subscribe()
+            self.assertTrue(h.wanted and h.listeners == 1 and h.receiving())
+            h.feed((1000).to_bytes(2, "little", signed=True) * 32, now=100.0)
+            self.assertEqual(h.peak, 1000)
+            self.assertEqual(len(q.get_nowait()), 64)
+            self.assertTrue(h.receiving(101.0))
+            self.assertFalse(h.receiving(103.0))              # dos segundos sin nada: ya no llega
+            for i in range(A.QUEUE_BLOCKS + 5):               # al que no da abasto se le tira lo más viejo
+                h.feed(i.to_bytes(2, "little") * 2)
+            self.assertEqual(q.qsize(), A.QUEUE_BLOCKS)
+            self.assertEqual(q.get_nowait()[:2], (5).to_bytes(2, "little"))
+            others = [h.subscribe() for _ in range(A.MAX_LISTENERS)]
+            self.assertIsNone(others[-1])                     # hay un tope de oyentes
+            h.unsubscribe(q)
+            for o in others[:-1]:
+                h.unsubscribe(o)
+            self.assertFalse(h.wanted)
+        asyncio.run(run())
+        # de dos canales intercalados, el izquierdo
+        st = b"".join(v.to_bytes(2, "little", signed=True) for v in (1, -1, 2, -2, 3, -3))
+        self.assertEqual(A.left_channel(st), b"".join(v.to_bytes(2, "little", signed=True) for v in (1, 2, 3)))
+        self.assertEqual(A.left_channel(st + b"\x07"), A.left_channel(st))      # un resto suelto se deja
+        self.assertEqual(A.left_channel(b""), b"")
+
+    def test_asks_only_while_somebody_listens(self):
+        """El sonido solo se pide con alguien escuchando y el receptor en marcha; si no llega, se pide de otra forma."""
+        from aprs_lora_plus_rotor import audio as A
+        rig = C.SdrConnectRig("127.0.0.1")
+        rig.audio = A.AudioHub()
+        sent = []
+        rig._w = object()
+        rig._send = lambda t: sent.append(json.loads(t))
+        rig.started = True
+        rig.audio_sync(10.0)
+        self.assertEqual(sent, [])                                    # nadie escucha
+        q = rig.audio._queues.__class__()                              # un oyente, sin bucle de asyncio
+        rig.audio._queues.add("oyente")
+        rig.started = False
+        rig.audio_sync(10.5)
+        self.assertEqual(sent, [])                                    # el receptor está parado
+        rig.started = True
+        rig.audio_sync(11.0)
+        self.assertEqual(sent[-1], {"event_type": "audio_stream_enable", "property": "", "device": "primary", "value": "true"})
+        rig.audio_sync(12.0)
+        self.assertEqual(len(sent), 1)                                # aún dentro del plazo
+        rig.audio_sync(14.5)
+        self.assertIs(sent[-1]["value"], True)                        # 3 s sin sonido: otra forma del valor
+        rig.audio_sync(18.0)
+        self.assertEqual(sent[-1]["value"], "1")
+        self.assertNotIn("fail", rig.extra_event()["au"])
+        rig.audio_sync(22.0)
+        self.assertTrue(rig.audio_failed and rig.extra_event()["au"]["fail"])        # ninguna sirvió: se dice
+        n = len(sent)
+        rig.audio_sync(30.0)
+        self.assertEqual(len(sent), n)                                # y no se insiste
+        rig.audio._queues.clear()
+        rig.audio_sync(31.0)
+        self.assertEqual(sent[-1]["value"], "false")                  # nadie escucha: se apaga
+        del q
+        # un mensaje binario de sonido (tipo 1) llega a la central; uno de espectro (tipo 3) no
+        rig.on_binary(b"\x03\x00" + b"\x00" * 40)
+        self.assertEqual(rig.audio.blocks, 0)
+        rig.on_binary(b"\x01\x00" + (500).to_bytes(2, "little") * 20)
+        self.assertEqual((rig.audio.blocks, rig.audio.peak), (1, 500))
+
+    def test_from_sdrconnect_to_the_browser(self):
+        """De punta a punta: un SDRconnect de pega manda sonido cuando se lo piden y sale por /audio.pcm de la WebUI."""
+        from aprs_lora_plus_rotor.web import WebServer
+
+        async def run():
+            asked = []
+            tone = b"".join(int(8000 * (1 if (i // 24) % 2 else -1)).to_bytes(2, "little", signed=True) * 2 for i in range(2400))   # 50 ms, dos canales
+
+            async def sdrconnect(reader, writer):
+                await reader.readuntil(b"\r\n\r\n")
+                writer.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+                playing = None
+
+                async def play():
+                    while True:
+                        p = b"\x01\x00" + tone
+                        writer.write(bytes([0x82, 126]) + len(p).to_bytes(2, "big") + p)
+                        await writer.drain()
+                        await asyncio.sleep(0.05)
+                try:
+                    while True:
+                        op, p = await C.ws_read(reader)
+                        d = json.loads(p)
+                        if d["event_type"] == "audio_stream_enable":
+                            asked.append(d["value"])
+                            if d["value"] == "true" and playing is None:
+                                playing = asyncio.create_task(play())
+                            elif d["value"] == "false" and playing:
+                                playing.cancel(); playing = None
+                        elif d["event_type"] == "get_property":
+                            v = {"started": "true"}.get(d["property"], "")
+                            r = json.dumps({"event_type": "get_property_response", "property": d["property"], "value": v, "device": "primary"}).encode()
+                            writer.write(bytes([0x81, 126]) + len(r).to_bytes(2, "big") + r)
+                            await writer.drain()
+                except (asyncio.IncompleteReadError, ConnectionError):
+                    pass
+                finally:
+                    if playing:
+                        playing.cancel()
+            srv = await asyncio.start_server(sdrconnect, "127.0.0.1", 0)
+            cat = C.Cat({"type": "sdrconnect", "host": "127.0.0.1", "port": srv.sockets[0].getsockname()[1]})
+            self.assertIsNotNone(cat.audio)
+            task = asyncio.create_task(cat.rig.run())
+
+            class Host:
+                pass
+            host = Host(); host.cat = cat
+            web = WebServer(host, 0, "admin", lambda: "")
+            web.server = await asyncio.start_server(web.handle, "127.0.0.1", 0)
+            wport = web.server.sockets[0].getsockname()[1]
+            for _ in range(40):
+                await asyncio.sleep(0.05)
+                if cat.rig.started:
+                    break
+            self.assertEqual(asked, [])                                   # nadie escucha todavía: no se pide
+            r, w = await asyncio.open_connection("127.0.0.1", wport)
+            w.write(b"GET /audio.pcm HTTP/1.1\r\nHost: x\r\n\r\n")
+            head = await asyncio.wait_for(r.readuntil(b"\r\n\r\n"), 3)
+            self.assertIn(b"200 OK", head)
+            self.assertIn(b"X-Audio-Rate: 48000", head)
+            pcm = await asyncio.wait_for(r.readexactly(9600), 5)            # 100 ms de un canal
+            self.assertEqual(asked, ["true"])
+            vals = {int.from_bytes(pcm[i:i + 2], "little", signed=True) for i in range(0, len(pcm), 2)}
+            self.assertEqual(vals, {8000, -8000})                         # el canal izquierdo, sin tocar
+            ev = cat.event()
+            self.assertEqual((ev["au"]["n"], ev["au"]["rx"]), (1, True))
+            self.assertEqual(ev["au"]["pk"], round(8000 * 100 / 32767))
+            w.close()
+            for _ in range(80):                                           # el navegador se va: se deja de pedir
+                await asyncio.sleep(0.05)
+                if asked[-1] == "false":
+                    break
+            self.assertEqual(asked, ["true", "false"])
+            self.assertEqual(cat.audio.listeners, 0)
+            # sin equipo con sonido, la ruta no existe
+            host.cat = None
+            r, w = await asyncio.open_connection("127.0.0.1", wport)
+            w.write(b"GET /audio.pcm HTTP/1.1\r\nHost: x\r\n\r\n")
+            self.assertIn(b"404", await asyncio.wait_for(r.readline(), 3))
+            w.close()
+            task.cancel(); web.server.close(); srv.close()
+        asyncio.run(run())
+
+
 class TestSdrHeldBy(unittest.TestCase):
     def test_notes(self):
         with tempfile.TemporaryDirectory() as d:

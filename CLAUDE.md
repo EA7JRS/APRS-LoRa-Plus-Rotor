@@ -172,3 +172,8 @@ Controlador de rotores compatible con Hamlib, manejado por el tracker APRS LoRa+
 ## Cómo trabajar
 - No publicar releases ni tocar otros repositorios sin que lo pida Manuel.
 - Antes de subir: pruebas del núcleo y de Python; la CI compila las placas.
+
+## Sonido del equipo y descodificadores (2026-12-04; Manuel: «en el panel de CAT radio sería posible incluir una tarjeta para la descodificación de los diferentes modos…», «Si adelante con el paso 1»)
+- Plan en cuatro pasos, solo Raspberry / Linux: (1) sonido en la caja y escucha en el navegador; (2) tarjeta «Descodificador» que sigue al modo (CW, RTTY, PSK, con cascada); (3) balizas (FT8 / FT4 / WSPR / FST4W y baliza CW, con lista de lo oído); (4) lo dudoso (POCSAG, APRS FSK 9600, LR-FHSS con I/Q) tras ver qué da SDRconnect. APRS LoRa no (un receptor de audio no lo demodula).
+- **Paso 1 hecho** (rama `audio-caja`): `audio.py` (`AudioHub`: colas por oyente, hasta 4, se tira lo viejo al lento; `left_channel`), `SdrConnectRig.audio_sync` (pide `audio_stream_enable` solo con oyentes y el receptor en marcha; si en 3 s no llega prueba el valor como `"true"`, `true` y `"1"`; `audio_failed`), `on_binary` (tipo 1 = sonido, 48 kHz, dos canales, 16 bits; formato de terceros, sin confirmar), `web.py` `GET /audio.pcm`, evento `cat` con `au`, WebUI: fila `#caur` (Escuchar, volumen, estado; `auToggle` con fetch en flujo y WebAudio, colchón de 0,25 s). 133 pruebas Python (una de punta a punta con SDRconnect de pega). Probado en Chrome sin cabeza con un servidor de pega. **Sin probar con SDRconnect de verdad.** Sin sonido aún con Hamlib (tarjeta USB / SCU-17, por ALSA: pendiente).
+

@@ -215,7 +215,8 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <span id="cbwr" style="display:none"><span class="mut">Filtro </span><select id="cbw" onchange="cmd({c:'catset',bw:+this.value})"></select></span></div>
 <div class="row" id="cantr" style="display:none"><span class="mut">Antena </span><span id="cants"></span></div>
 <div class="row" id="clnar" style="display:none"><span class="mut">Ganancia RF (paso) </span><button onclick="cmd({c:'catset',lna:cat.lna-1})">−</button><b id="clna"></b><button onclick="cmd({c:'catset',lna:cat.lna+1})">+</button><span class="mut" id="clnat"></span></div>
-<div class="row" id="cprofr" style="display:none"><input id="cprof" maxlength="60" placeholder="Perfil de SDRconnect (Bias-T…)" style="width:230px"><button onclick="if($('cprof').value.trim())cmd({c:'catset',prof:$('cprof').value.trim()})">Aplicar perfil</button><span class="mut" id="crun"></span></div></div>
+<div class="row" id="cprofr" style="display:none"><input id="cprof" maxlength="60" placeholder="Perfil de SDRconnect (Bias-T…)" style="width:230px"><button onclick="if($('cprof').value.trim())cmd({c:'catset',prof:$('cprof').value.trim()})">Aplicar perfil</button><span class="mut" id="crun"></span></div>
+<div class="row" id="caur" style="display:none"><button id="caub" onclick="auToggle()">Escuchar</button><label>Volumen <input id="cauv" type="range" min="0" max="100" value="60" style="width:120px" oninput="if(auGain)auGain.gain.value=this.value/100"></label><span class="mut" id="caus"></span></div></div>
 </section>
 
 <section class="pg" id="pg-ant"><h2>Antena</h2>
@@ -828,6 +829,22 @@ const fq=f=>String(Math.round(f||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 function catInit(){cat={};$('pcat').style.display='';$('pcmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');$('cmodes').innerHTML=MODES.map(([l,m])=>`<button data-cm="${m}" onclick="cmd({c:'catset',m:'${m}'})">${l}</button>`).join('');
 const p=$('cptt');p.addEventListener('pointerdown',()=>cmd({c:'catset',ptt:true}));p.addEventListener('pointerup',()=>cmd({c:'catset',ptt:false}));p.addEventListener('pointerleave',e=>{if(e.buttons)cmd({c:'catset',ptt:false})});
 catPoll();setInterval(catPoll,1000);memLoad();swPoll();setInterval(()=>{if(!swd||swd.run)swPoll()},2000)}
+// Sonido del equipo (caja en Raspberry / Linux): /audio.pcm da 48 kHz, 16 bits, un canal; se programa con un colchón de 0,25 s
+let auCtx=null,auAbort=null,auGain=null,auOn=false,auT=0;
+function auStop(){auOn=false;if(auAbort){try{auAbort.abort()}catch(e){}auAbort=null}if(auCtx){try{auCtx.close()}catch(e){}auCtx=null}auGain=null;$('caub').textContent='Escuchar'}
+async function auToggle(){if(auOn){auStop();return}
+const AC=window.AudioContext||window.webkitAudioContext;if(!AC||!window.ReadableStream){$('caus').textContent=' este navegador no puede reproducirlo';return}
+auOn=true;auCtx=new AC();auGain=auCtx.createGain();auGain.gain.value=$('cauv').value/100;auGain.connect(auCtx.destination);auAbort=new AbortController();auT=0;$('caub').textContent='Parar';
+try{const r=await fetch('/audio.pcm',{signal:auAbort.signal,cache:'no-store'});if(!r.ok||!r.body)throw new Error(r.status==503?'ya hay demasiados escuchando':'sin sonido');
+const rd=r.body.getReader();let rest=null;
+for(;;){const x=await rd.read();if(x.done||!auOn)break;let b=x.value;if(rest){const j=new Uint8Array(rest.length+b.length);j.set(rest);j.set(b,rest.length);b=j;rest=null}
+const n=b.length>>1;if(b.length&1)rest=b.slice(n*2);if(!n||!auCtx)continue;
+const now=auCtx.currentTime;if(auT>now+1.5)continue;if(auT<now+0.05)auT=now+0.25;
+const buf=auCtx.createBuffer(1,n,48000),ch=buf.getChannelData(0),dv=new DataView(b.buffer,b.byteOffset,n*2);for(let i=0;i<n;i++)ch[i]=dv.getInt16(i*2,true)/32768;
+const s=auCtx.createBufferSource();s.buffer=buf;s.connect(auGain);s.start(auT);auT+=n/48000}
+}catch(e){if(auOn&&e&&e.message)$('caus').textContent=' '+e.message}
+auStop()}
+
 async function catPoll(){try{const r=await api([{c:'cat'}]);if(r[0].e!='cat')return;cat=r[0];$('crig').textContent=cat.rig||'';$('cf').textContent=cat.l&&cat.f?fq(cat.f):'---.---.---';
 $('cm').textContent=' '+(cat.m||'')+(cat.v?' · VFO '+cat.v:'');$('cp').innerHTML=cat.ptt?' <b class="bad">TX</b>':' RX';$('cl').innerHTML=cat.l?'':' <span class="bad">sin enlace</span>';
 smSet(cat.sm);smSet(cat.sm,'2');catExt(cat.x);catAct();$('pcrig').textContent=cat.rig||'';$('pcf').textContent=cat.l&&cat.f?fq(cat.f):'---.---.---';$('pcm').textContent=' '+(cat.m||'')+(cat.band?' · '+cat.band:'')+(cat.v?' · VFO '+cat.v:'');$('pcp').innerHTML=cat.ptt?' <b class="bad">TX</b>':(cat.l?' RX':' <span class="bad">sin enlace</span>');$('pcstep').textContent='paso '+($('cst').selectedOptions[0]||{}).text;$('ctx').textContent=cat.tf?'↑ '+fq(cat.tf):'';$('ctn').textContent=cat.tn?(cat.tf?' · ':'')+'CTCSS '+cat.tn.toFixed(1)+' Hz':'';
@@ -901,6 +918,7 @@ if(mems&&mems.bands&&!$('cbands').childElementCount)$('cbands').innerHTML=mems.b
 document.querySelectorAll('[data-cb]').forEach(b=>b.style.outline=b.dataset.cb==cat.band?'2px solid var(--sel)':'');
 if(cat.ants&&cat.ants.length){$('cantr').style.display='';const k=cat.ants.join('|');if($('cants').dataset.k!==k){$('cants').dataset.k=k;$('cants').textContent='';cat.ants.forEach(a=>{const b=document.createElement('button');b.textContent=a;b.dataset.ca=a;b.onclick=()=>cmd({c:'catset',ant:a});$('cants').appendChild(b)})}document.querySelectorAll('[data-ca]').forEach(b=>b.style.outline=b.dataset.ca==cat.ant?'2px solid var(--sel)':'')}else $('cantr').style.display='none';
 if(cat.lnaR){$('clnar').style.display='';$('clna').textContent=' '+cat.lna+' ';$('clnat').textContent=' de '+cat.lnaR[0]+' a '+cat.lnaR[1]}else $('clnar').style.display='none';
+if(cat.au){$('caur').style.display='';$('caus').textContent=cat.au.fail?' SDRconnect no manda el sonido':auOn?(cat.au.rx?' sonando · nivel '+(cat.au.pk||0)+' %':(cat.run===false?' el receptor está parado':' esperando el sonido…')):''}else{$('caur').style.display='none';if(auOn)auStop()}
 if(cat.run!==undefined){$('cprofr').style.display='';$('crun').textContent=(cat.run?' receptor en marcha':' receptor parado'+(cat.busy?': puede tenerlo '+cat.busy:''))+(cat.snr!==undefined?' · S/N '+cat.snr+' dB':'')}else $('cprofr').style.display='none';
 if(cat.bw){$('cbwr').style.display='';if(!$('cbw').childElementCount)$('cbw').innerHTML=BWS.map(v=>`<option value="${v}">${(v/1000).toLocaleString('es')} kHz</option>`).join('');if(![...$('cbw').options].some(o=>+o.value==cat.bw)){const o=document.createElement('option');o.value=cat.bw;o.textContent=(cat.bw/1000).toLocaleString('es')+' kHz';$('cbw').appendChild(o)}$('cbw').value=cat.bw}
 if(!window.ibpOn)$('ibpst').textContent=cat.ibp?'En el aire: '+cat.ibp:'Sintoniza 14.100 / 18.110 / 21.150 / 24.930 / 28.200'}

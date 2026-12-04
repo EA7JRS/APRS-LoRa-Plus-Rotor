@@ -26,6 +26,8 @@ import time
 
 from . import rigtools
 
+from .audio import AudioHub, left_channel
+
 log = logging.getLogger("cat")
 
 C_KMS = 299792.458
@@ -699,6 +701,42 @@ class SdrConnectRig(Rig):
 
     receiver = True
     READ = ("device_vfo_frequency", "demodulator", "device_center_frequency", "device_sample_rate", "signal_power")
+    AUDIO_FORMS = (("true", "false"), (True, False), ("1", "0"))    # cómo decir «encendido» / «apagado»
+    BIN_AUDIO = 1                                       # mensajes binarios: 2 bytes de tipo (1 sonido, 2 I/Q, 3 espectro)
+
+    @staticmethod
+    def audio_msg(value) -> str:
+        return json.dumps({"event_type": "audio_stream_enable", "property": "", "device": "primary", "value": value}, separators=(",", ":"))
+
+    def audio_sync(self, now: float | None = None):
+        """Pide o deja de pedir el sonido según haya quien escuche. Se llama cada medio segundo."""
+        hub = self.audio
+        if hub is None or not self._w:
+            return
+        now = time.monotonic() if now is None else now
+        want = hub.wanted and self.started is True
+        if want and not self._audio_on:
+            self._audio_on, self._audio_since, self.audio_failed = True, now, False
+            self._send(self.audio_msg(self.AUDIO_FORMS[self._audio_form][0]))
+        elif not want and self._audio_on:
+            self._audio_on = False
+            self._send(self.audio_msg(self.AUDIO_FORMS[self._audio_form][1]))
+        elif want and not hub.receiving(now) and now - self._audio_since > 3.0 and not self.audio_failed:
+            # pedido hace 3 s y no llega nada: se prueba con la siguiente forma del valor
+            if self._audio_form + 1 < len(self.AUDIO_FORMS):
+                self._audio_form += 1
+                self._audio_since = now
+                log.info("SDRconnect: no llega sonido; se pide de otra forma (%r)", self.AUDIO_FORMS[self._audio_form][0])
+                self._send(self.audio_msg(self.AUDIO_FORMS[self._audio_form][0]))
+            else:
+                self.audio_failed = True
+                self._audio_form = 0
+                log.warning("SDRconnect: se pidió el sonido de todas las formas y no llega")
+
+    def on_binary(self, p: bytes):
+        """Mensaje binario de SDRconnect: 2 bytes de tipo y los datos. El sonido: 48 kHz, dos canales, 16 bits."""
+        if self.audio is not None and len(p) > 6 and int.from_bytes(p[:2], "little") == self.BIN_AUDIO:
+            self.audio.feed(left_channel(p[2:]))
 
     def __init__(self, host: str, port: int = 5454, name: str = "", autostart: bool = True):
         super().__init__()
@@ -708,6 +746,13 @@ class SdrConnectRig(Rig):
         self.autostart = bool(autostart)
         self.started: bool | None = None                # lo que dice SDRconnect; None = aún no lo ha dicho
         self._start_sent = False
+        # Sonido: solo se le pide mientras alguien escucha (audio.AudioHub). La orden es «audio_stream_enable»; cómo
+        # quiere el valor no está en la documentación que se pudo leer, así que si no llega sonido se prueban otras formas.
+        self.audio = None                               # AudioHub, lo pone Cat
+        self._audio_on = False
+        self._audio_form = 0                            # índice en AUDIO_FORMS
+        self._audio_since = 0.0
+        self.audio_failed = False                       # se pidió de todas las formas y no llegó nada
         # Tomas de antena (RSPdx / RSPdx-R2: tres; RSP2, RSPduo...): los nombres los da SDRconnect, aquí no se inventan.
         self.antennas: list[str] = []
         self.antenna = ""
@@ -844,6 +889,14 @@ class SdrConnectRig(Rig):
             d["lna"], d["lnaR"] = self.lna, [self.lna_min, self.lna_max]
         if self.snr is not None and self.started:
             d["snr"] = round(self.snr, 1)
+        if self.audio is not None:
+            # sonido: quién escucha, si llega y su nivel (0 a 100); «fail» = SDRconnect no lo manda
+            a = {"n": self.audio.listeners, "rx": self.audio.receiving()}
+            if a["rx"]:
+                a["pk"] = round(self.audio.peak * 100 / 32767)
+            if self.audio_failed:
+                a["fail"] = True
+            d["au"] = a
         return d
 
     @staticmethod
@@ -965,6 +1018,7 @@ class SdrConnectRig(Rig):
                 self.st.link = True
                 log.info("SDRconnect conectado a %s:%s", self.host, self.port)
                 self.started, self._start_sent = None, False
+                self._audio_on = False
                 self.x, self.snr = RigExt(), None
                 self._send(self.msg("get_property", "started"))
                 for p in self.READ:
@@ -975,6 +1029,8 @@ class SdrConnectRig(Rig):
                         op, p = await asyncio.wait_for(ws_read(r), 8)
                         if op == 1:
                             self.on_text(p.decode(errors="replace"))
+                        elif op == 2:
+                            self.on_binary(p)
                         elif op == 9:
                             w.write(ws_frame(10, p))
                         elif op == 8:
@@ -997,6 +1053,7 @@ class SdrConnectRig(Rig):
         i = 0
         while True:
             await asyncio.sleep(0.5)
+            self.audio_sync()
             self._send(self.msg("get_property", "signal_power"))
             i += 1
             if i % 4 == 0:
@@ -1231,6 +1288,7 @@ class Cat:
         self.cfg = cfg
         self.proc: RigctldProcess | None = None
         self.rig: Rig | None = None
+        self.audio: AudioHub | None = None              # sonido del equipo, si lo da (por ahora, SDRconnect)
         self.tracker = CatTracker(int(cfg.get("trackStep", 50)))
         self._ptt_since = 0.0
         t = cfg.get("type", "none")
@@ -1249,6 +1307,8 @@ class Cat:
             port = int(cfg.get("port") or 5454)
             self.rig = SdrConnectRig(cfg["host"], port, f"{model or 'SDRplay'} · SDRconnect {cfg['host']}:{port}",
                                      autostart=cfg.get("start", True) is not False)
+            self.audio = AudioHub()
+            self.rig.audio = self.audio
             self.rig.want_antenna = str(cfg.get("antenna") or "").strip()[:40]
             self.rig.want_profile = str(cfg.get("profile") or "").strip()[:60]
         if self.rig:
