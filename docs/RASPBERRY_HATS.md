@@ -9,7 +9,7 @@ Modelos: Pi 3B / 3B+, 4B / 400, 5 y Zero 2 W ([tabla](RASPBERRY_PI.md#modelos): 
 ## Instalación
 
 ```sh
-cd APRS-LoRa-Plus-Rotor/raspberrypi
+cd /opt/APRS-LoRa-Plus-Rotor
 sudo raspberrypi/install.sh --stepper --gps      # o solo una de las dos
 sudo reboot                            # con --gps: UART, PPS y reloj
 ```
