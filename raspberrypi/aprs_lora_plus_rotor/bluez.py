@@ -60,7 +60,9 @@ if HAVE_DBUS:
     class Advertisement(ServiceInterface):
         def __init__(self, name: str):
             super().__init__("org.bluez.LEAdvertisement1")
-            self.name = name
+            # No "self.name": ese atributo es el nombre de la interfaz D-Bus; pisarlo deja el anuncio sin interfaz y BlueZ
+            # no puede leer sus propiedades
+            self.local_name = name
 
         @dbus_property(access=PropertyAccess.READ)
         def Type(self) -> "s": return "peripheral"  # noqa: F821
@@ -69,7 +71,7 @@ if HAVE_DBUS:
         def ServiceUUIDs(self) -> "as": return [SVC_UUID]  # noqa: F821,F722
 
         @dbus_property(access=PropertyAccess.READ)
-        def LocalName(self) -> "s": return self.name  # noqa: F821
+        def LocalName(self) -> "s": return self.local_name  # noqa: F821
 
         # Sin "Includes" (p. ej. tx-power): algunos controladores solo soportan "local-name"
         # (SupportedIncludes) y rechazan el anuncio si se pide un include que no tienen.

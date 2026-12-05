@@ -2,6 +2,10 @@
 
 Mismo número de versión en todos los repositorios del proyecto (tracker, rotor, app, gateway).
 
+## Sin publicar
+
+- **Bluetooth (Raspberry / Linux): el anuncio BLE no se podía leer.** Al arrancar salía en el registro «could not find an interface "org.bluez.LEAdvertisement1" at path "/es/ea7jrs/rotor/adv0"»: el nombre del equipo pisaba el nombre de la interfaz D-Bus del anuncio y BlueZ no podía leer sus propiedades (tipo, UUID del servicio, nombre). Corregido, con su prueba.
+
 ## 5.5.5
 
 Mismo número que el tracker, el iGate / digipeater, la Display y la app Android (la 5.5.4 del rotor no se publicó). Casi todo lo nuevo es de la caja en Raspberry / Linux; las placas ESP32 y Pico cambian de número y llevan la WebUI al día. Notas en [docs/releases/v5.5.5.md](docs/releases/v5.5.5.md).
