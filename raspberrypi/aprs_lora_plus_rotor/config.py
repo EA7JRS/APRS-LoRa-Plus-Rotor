@@ -109,6 +109,11 @@ DEFAULTS["stepper"] = copy.deepcopy(stepper.DEFAULTS)
 # de alta precision) van por UBX-CFG-VALSET (base de datos de configuracion, claves CFG-MOT); "" = no tocar el receptor.
 # staticHoldCms = umbral de velocidad en cm/s (0,01 m/s), staticHoldDistM = distancia en m; 0 = deja los valores del
 # firmware del receptor. Se envia por el socket de control de gpsd (ctrlSock; vacio = no tocar el receptor). dev = puerto.
+# Actualizacion desde GitHub (Raspberry Pi / Linux), como la WebUI del iGate: notify = mirar cada 6 h y avisar en la
+# WebUI si hay version nueva; auto = instalarla sola dentro de la franja horaria [from, to) en hora local (0-23;
+# puede cruzar la medianoche; from = to es «sin franja» y no instala). Solo instala con el reloj en hora y el rotor quieto.
+DEFAULTS["update"] = {"notify": True, "auto": False, "from": 3, "to": 5}
+
 DEFAULTS["gps"] = {"on": False, "host": "127.0.0.1", "port": 2947,
                    "hold": True, "holdStart": 0.97, "holdStop": 0.5, "holdM": 15.0,
                    "ublox": "", "staticHoldCms": 20, "staticHoldDistM": 2,

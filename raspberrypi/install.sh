@@ -247,8 +247,14 @@ cat > "$DEST/update.sh" <<EOF
 # Generado por install.sh: actualiza el rotor desde git y reinstala (lo lanza el boton "Actualizar" de la WebUI).
 set -e
 cd "$REPO"
-git config --global --add safe.directory "$REPO" 2>/dev/null || true
-git pull --ff-only
+# git no trabaja en una carpeta de otro usuario: se ejecuta con su dueno (este guion corre como root)
+OWNER=\$(stat -c %U "$REPO")
+if [ "\$OWNER" = root ] || [ "\$(id -u)" != 0 ]; then
+    git config --global --add safe.directory "$REPO" 2>/dev/null || true
+    git pull --ff-only
+else
+    runuser -u "\$OWNER" -- git -C "$REPO" pull --ff-only
+fi
 ${NO_NTP:+NO_NTP=1 }${NO_DECODERS:+NO_DECODERS=1 }${PI5_RTC:+PI5_RTC=1 }sh "$REPO/raspberrypi/install.sh"$FLAGS
 EOF
 chmod +x "$DEST/update.sh"

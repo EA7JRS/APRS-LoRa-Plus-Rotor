@@ -47,6 +47,7 @@ from .kiss import KissDecoder, ax25_to_tnc2, kiss_encode, tnc2_to_ax25
 from .protocols import RotctlSession, make_server
 from .serialport import SerialPort
 from .web import WebServer
+from .updater import Schedule, Updater
 from .heading import HeadingRotor
 from .attitude import AttitudeRotor
 from .lan import Lan
@@ -739,6 +740,58 @@ class Daemon(ApiHost):
         """Reinicia el demonio (systemd lo vuelve a arrancar con la configuracion nueva)."""
         self.stop_event.set()
 
+    def _upd(self) -> Updater:
+        if getattr(self, "_updater", None) is None:
+            self._updater = Updater(UPDATE_SCRIPT, __version__)
+            self._upd_sched = Schedule(time.time())
+        return self._updater
+
+    def update_state(self, start: bool = False, settings: dict | None = None) -> dict:
+        """Estado de «Buscar actualizacion»; con start, mira ahora en GitHub (en un hilo: no para el rotor);
+        con settings, guarda el aviso, el modo y la franja horaria."""
+        u = self._upd()
+        c = self.cfg.data.setdefault("update", {"notify": True, "auto": False, "from": 3, "to": 5})
+        if settings:
+            for k in ("notify", "auto"):
+                if isinstance(settings.get(k), bool):
+                    c[k] = settings[k]
+            for k in ("from", "to"):
+                v = settings.get(k)
+                if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 23:
+                    c[k] = v
+            self.cfg.save()
+        if start:
+            u.start_check()
+            self._upd_sched.last_check = time.time()
+        d = u.event()
+        d.update(notify=bool(c.get("notify")), auto=bool(c.get("auto")), **{"from": int(c.get("from", 3)), "to": int(c.get("to", 5))})
+        return d
+
+    async def update_loop(self):
+        """Como el iGate: mira sola cada 6 h si hay version nueva y, si se eligio, la instala dentro de la franja horaria."""
+        if not os.path.exists(UPDATE_SCRIPT):
+            return
+        u = self._upd()
+        while True:
+            await asyncio.sleep(30)
+            try:
+                c = self.cfg.data.get("update") or {}
+                now = time.time()
+                if self._upd_sched.check_due(now, c):
+                    self._upd_sched.last_check = now
+                    u.start_check()
+                    continue
+                st = u.event()
+                moving = bool(self.rotor.status() & (ST_MOVING | ST_BUSY))
+                if self._upd_sched.install_due(now, c, st, moving):
+                    self._upd_sched.tried = st.get("new", "")
+                    log.info("actualizacion automatica: %s -> %s (%s)", st.get("head"), st.get("new"), st.get("avail"))
+                    e = self.self_update()
+                    if e:
+                        log.warning("actualizacion automatica: %s", e)
+            except Exception as e:  # noqa: BLE001
+                log.warning("actualizacion: %s", e)
+
     def self_update(self) -> str:
         """Lanza la actualizacion desde git (git pull + install.sh, que reinicia el servicio al final).
         Se lanza desacoplada para que sobreviva al reinicio del propio demonio. '' = lanzado; si no, el error."""
@@ -928,6 +981,7 @@ class Daemon(ApiHost):
         asyncio.create_task(self.sky_loop())
         asyncio.create_task(self.rig_loop())
         asyncio.create_task(self.tle_loop())
+        asyncio.create_task(self.update_loop())
         net = d["net"]
         servers = []
         if net["rotctld"]:

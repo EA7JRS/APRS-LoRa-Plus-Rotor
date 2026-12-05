@@ -152,6 +152,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <main class="content">
 
 <section class="pg" id="pg-main">
+<div class="c" id="updBn" style="display:none;border-color:var(--ac,#28B5E1)"><span id="updBnT"></span> <a href="#" onclick="show('about');return false">Ver en Acerca de</a></div>
 <div class="dash">
 <div class="c dialc" id="dialc"><canvas id="cmp" width="300" height="300"></canvas>
 <div class="val l t" id="hdgbox" style="display:none"><div class="lab">Rumbo</div><div class="vv s"><span id="hdgv">--</span><sup>°</sup></div></div>
@@ -563,7 +564,7 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <div class="c" data-need="fwnet"><h3>Actualizar desde la red</h3>
 <div class="row"><button onclick="fwOp('check')">Buscar actualización</button><button id="fwInst" style="display:none" onclick="fwInstall()"></button><span id="fwSt" class="mut"></span></div>
 <p class="mut">Busca la última versión publicada para esta placa (instalador web de APRS LoRa+), la baja, comprueba su SHA-256, la graba y reinicia. Hace falta que la caja esté en una red con internet (modo Cliente). El rotor se para mientras se graba.</p></div>
-<div class="c"><div class="row"><button onclick="loadCfg()">Leer</button><button onclick="saveCfg()">Guardar y reiniciar</button><a id="fwUpd" href="/update" style="display:none"><button type="button">Actualizar firmware</button></a><button id="updRow" style="display:none" onclick="doUpdate()">Actualizar software</button><span class="mut" id="updMsg"></span></div>
+<div class="c"><div class="row"><button onclick="loadCfg()">Leer</button><button onclick="saveCfg()">Guardar y reiniciar</button><a id="fwUpd" href="/update" style="display:none"><button type="button">Actualizar firmware</button></a></div>
 <textarea id="cfg" spellcheck="false"></textarea>
 <p class="mut">La configuración entera (referencia en docs/CONFIG.md). Las contraseñas aparecen: no compartas esta página.</p></div>
 </section>
@@ -576,7 +577,15 @@ try{ap()}catch(e){}setInterval(function(){if(md()==='sistema')ap()},60000);
 <p><b>APRS LoRa+</b>: <a href="https://ea7jrs.github.io/APRS-LoRa-Plus/" target="_blank" rel="noopener">ea7jrs.github.io/APRS-LoRa-Plus</a> (instalador y proyecto: tracker, app Android, rotor, gateway y display).</p>
 <p><a class="btn-donate" href="https://paypal.me/ea7jrs" target="_blank" rel="noopener" title="paypal.me/ea7jrs"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.607 4.653H8.941L6.645 19.251H1.82L4.862 0h7.995c3.754 0 6.375 2.294 6.473 5.513-.648-.478-2.105-.86-3.722-.86m6.57 5.546c0 3.41-3.01 6.853-6.958 6.853h-2.493L11.595 24H6.74l1.845-11.538h3.592c4.208 0 7.346-3.634 7.153-6.949a5.24 5.24 0 0 1 2.848 4.686M9.653 5.546h6.408c.907 0 1.942.222 2.363.541-.195 2.741-2.655 5.483-6.441 5.483H8.714Z"/></svg>Donate · PayPal.me</a></p>
 <p class="mut">Compatible con Hamlib (rotctld, rigctld), Yaesu GS-232A/B, SPID Rot2Prog y EasyComm II; CAT: Icom CI-V, Yaesu, Kenwood / Elecraft, SDRconnect (SDRplay) y rigctl. Librerías: NimBLE-Arduino, RadioLib, ArduinoJson; en la Raspberry Pi, rotctld de Hamlib. Licencia GPL-3.0-or-later.</p>
-<p class="mut">Símbolo APRS del globo: conjunto de aprs.fi (<a href="https://github.com/hessu/aprs-symbols" target="_blank" rel="noopener">hessu/aprs-symbols</a>), Heikki Hannikainen OH7LZB, CC BY-SA 2.0.</p></div></section>
+<p class="mut">Símbolo APRS del globo: conjunto de aprs.fi (<a href="https://github.com/hessu/aprs-symbols" target="_blank" rel="noopener">hessu/aprs-symbols</a>), Heikki Hannikainen OH7LZB, CC BY-SA 2.0.</p></div>
+<div class="c" id="updc" style="display:none"><h3>Actualización</h3>
+<p id="updInst"></p><p id="updSt" class="mut"></p>
+<div class="row"><button type="button" id="updChk" onclick="updCheck()">Buscar actualización</button><button type="button" id="updNow" onclick="doUpdate()">Actualizar ahora</button><span class="mut" id="updMsg"></span></div>
+<div class="row"><label><input type="checkbox" id="updNt" onchange="updSet()"> Avisar cuando haya una versión nueva</label></div>
+<div class="row"><label>Modo <select id="updAu" onchange="updSet()"><option value="0">Manual</option><option value="1">Automática</option></select></label>
+<label>Desde las <select id="updFr" onchange="updSet()"></select></label><label>hasta las <select id="updTo" onchange="updSet()"></select></label></div>
+<p class="mut">Con el aviso o el modo automático, el equipo mira en GitHub al arrancar y cada 6 horas. En automático instala la versión nueva dentro de esa franja (hora local), con el reloj en hora y el rotor quieto; el programa se reinicia.</p>
+<p class="mut"><i>Buscar actualización</i> mira en GitHub si hay una versión nueva; no cambia nada. <i>Actualizar ahora</i> la descarga en la carpeta del código, vuelve a instalar con las mismas opciones y reinicia el servicio: tarda uno o dos minutos y la página se recarga sola. La configuración se conserva. Esta página no pide más contraseña que la de la WebUI: quien entra puede actualizar.</p></div></section>
 </main></div>
 
 <div id="satModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;align-items:center;justify-content:center;padding:16px">
@@ -630,7 +639,7 @@ $('cfgBtn').addEventListener('click',e=>{e.stopPropagation();sideOpen(!$('side')
 document.addEventListener('keydown',e=>{if(e.key==='Escape')sideOpen(false)});
 function needs(){const c=(INFO&&INFO.caps)||{};const ok={cat:!!c.cat,cal:!!c.cal,ant:!!c.cat||PI,sd:!!c.sd,imuHw:!!c.imuHw,canHw:!!c.canHw,fwnet:!!c.fwnet,gyroHw:!!c.gyroHw,obj:!!c.obj,aprsfi:!!c.aprsfi};
 document.querySelectorAll('[data-plat],[data-need]').forEach(e=>{const p=!e.dataset.plat||(e.dataset.plat=='pi')==PI,n=!e.dataset.need||ok[e.dataset.need];e.style.display=p&&n?'':'none'});
-if(CFG)rotVis();$('lcdc').style.display=c.lcd?'':'none';if($('fwUpd'))$('fwUpd').style.display=PI?'none':'';$('updRow').style.display=c.update?'':'none';
+if(CFG)rotVis();$('lcdc').style.display=c.lcd?'':'none';if($('fwUpd'))$('fwUpd').style.display=PI?'none':'';$('updc').style.display=c.update?'':'none';if(c.update&&!UPD)updGet();
 const bs=$('btSel');if(bs&&!PI){[...bs.options].forEach(o=>{o.hidden=(o.value=='1'&&!c.ble)||(o.value=='2'&&!c.spp)})}}
 // ---- Ajustes: un solo Guardar (como el tracker). Los campos con data-k son claves de la configuracion; los que no
 // existen en este equipo se ocultan. Al guardar se lee la configuracion actual, se le ponen los cambios y se reinicia.
@@ -687,6 +696,22 @@ const b=$('fwInst');b.style.display=f.st=='available'?'':'none';b.textContent='I
 if(f.st=='done'){modal('Firmware '+(f.new||'')+' instalado. Reiniciando…');waitBack();return}
 if(f.st=='checking'||f.st=='downloading'||f.st=='verifying')setTimeout(()=>fwOp(''),1500)}
 function fwInstall(){if(confirm('¿Instalar la versión '+(window.FWNEW||'')+' y reiniciar? El rotor se para mientras se graba.'))fwOp('install')}
+// Actualización (Raspberry Pi / Linux): la caja mira en GitHub y aquí se enseña; instalar lo hace su ayudante
+let UPD=null,updT=null;
+const UPD_ERR={'no repo':'no encuentro la carpeta del código: instala una vez a mano con install.sh','timeout':'GitHub no contesta (¿hay internet?)','not supported':'este equipo no se actualiza así'};
+function updShow(d){UPD=d;$('updInst').innerHTML='Versión instalada: <b>'+(d.inst||'?')+'</b>'+(d.head?' <span class="mut">('+d.head+')</span>':'');
+let t='';if(d.st=='checking')t='Mirando en GitHub…';else if(d.err)t='No se ha podido mirar: '+(UPD_ERR[d.err]||d.err);
+else if(d.st=='done'){t=d.behind>0?('Hay una versión nueva: '+(d.avail||'?')+(d.avail==d.inst?' (mismo número, '+d.behind+' cambios)':'')+' · '+(d.when||'')+' · '+d.new):'Está al día.';
+if(d.dirty)t+=' Hay '+d.dirty+' archivos del código cambiados a mano: la actualización puede negarse.';
+if(d.t)t+=' Mirado a las '+new Date(d.t*1000).toLocaleTimeString()+'.'}
+else t='Pulsa «Buscar actualización» para mirar si hay una versión nueva.';
+$('updSt').textContent=t;updCtl(d);const bn=$('updBn');if(bn)bn.style.display=(d.notify&&d.behind>0&&!d.err)?'':'none';if(bn&&d.behind>0)$('updBnT').textContent='Hay una versión nueva'+(d.avail&&d.avail!=d.inst?' ('+d.avail+')':'')+'.';$('updChk').disabled=d.st=='checking';$('updNow').style.fontWeight=d.behind>0?'700':'';
+clearTimeout(updT);if(d.st=='checking')updT=setTimeout(updGet,1500)}
+function updCtl(d){const f=$('updFr'),o=$('updTo');if(!f.options.length)for(const x of[f,o])for(let h=0;h<24;h++)x.add(new Option((h<10?'0':'')+h+':00',h));
+if(d.notify===undefined)return;$('updNt').checked=!!d.notify;$('updAu').value=d.auto?'1':'0';f.value=d.from;o.value=d.to;f.disabled=o.disabled=!d.auto}
+async function updSet(){const r=await cmd({c:'update',set:{notify:$('updNt').checked,auto:$('updAu').value=='1',from:+$('updFr').value,to:+$('updTo').value}});if(r&&r[0]&&r[0].e=='upd')updShow(r[0])}
+let updAsked=0;async function updGet(){try{let r=await api([{c:'update',get:true}]);if(r[0]&&r[0].e=='upd'){if(!updAsked&&r[0].st=='idle'&&r[0].notify){updAsked=1;r=await api([{c:'update',check:true}])}updShow(r[0])}}catch(e){}}
+async function updCheck(){const r=await cmd({c:'update',check:true});if(r&&r[0]&&r[0].e=='upd')updShow(r[0])}
 async function doUpdate(){if(!confirm('¿Actualizar el software desde GitHub y reiniciar? Tarda 1-2 minutos.'))return;$('updMsg').textContent='Actualizando…';await cmd({c:'update'});modal('Actualizando y reiniciando…');waitBack()}
 // ---- Mando
 function go(){const a=parseFloat($('gaz').value),e=parseFloat($('gel').value);if(isNaN(a))return;const o={c:'pos',az:a};if(!isNaN(e))o.el=e;cmd(o)}

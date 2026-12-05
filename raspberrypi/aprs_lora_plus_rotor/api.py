@@ -82,6 +82,7 @@ class ApiHost:
     def aim_target(self) -> dict | None: return None
     def clear_fault(self): pass
     def reboot(self): pass
+    def update_state(self, start: bool = False, settings: dict | None = None) -> dict: return {"e": "upd", "st": "done", "err": "not supported"}   # buscar actualizacion
     def self_update(self) -> str: return "not supported"             # actualizar desde git y reinstalar (Raspberry Pi); "" = lanzado
     def pin(self) -> str: return ""
 
@@ -524,6 +525,10 @@ class ApiSession:
             ok(c)
             h.reboot()
         elif c == "update":                             # actualizar el software desde git y reinstalar (solo Raspberry Pi)
+            # check: mirar ahora si hay version nueva; get: lo ultimo que se supo; set: aviso, modo y franja horaria
+            if d.get("check") or d.get("get") or isinstance(d.get("set"), dict):
+                out.append(dumps(h.update_state(bool(d.get("check")), d.get("set") if isinstance(d.get("set"), dict) else None)))
+                return out
             e = h.self_update()
             ok(c) if not e else err(c, e)
         else:

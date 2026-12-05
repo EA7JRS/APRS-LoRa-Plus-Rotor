@@ -76,7 +76,7 @@ El PIN viaja en claro dentro del enlace: el BLE va cifrado; por TCP/HTTP úsalo 
 | `reboot` | — | `ok` y reinicio |
 | `fw` | `op` `check` (buscar) / `install` (instalar lo encontrado) / nada (estado) | placas con WiFi y segunda ranura (`caps.fwnet`): `{"e":"fw","st":"idle|checking|uptodate|available|downloading|verifying|done|error","cur":"5.5.3","new":"5.5.4","pct":42,"msg":"…","net":true}`. Lee `https://ea7jrs.github.io/APRS-LoRa-Plus/rotor/ota/<placa>.json`, baja el `firmware.bin`, comprueba tamaño y SHA-256, lo graba y reinicia. `err` `no fw` / `no ota` / `busy or no network` / `nothing to install` |
 | `lcd` | `bright` 10-100, `dimS` (s, 0 = nunca), `mode` 0 auto / 1 claro / 2 oscuro (cualquiera; -1 o ausente = no cambiar) | pantalla de la placa al momento y guardado sin reiniciar (WebUI > Ajustes); `err` «no lcd» sin pantalla |
-| `update` | — | solo Raspberry Pi (`caps.update`): `git pull` + `install.sh` y reinicio. Lanza `/opt/aprs-lora-plus-rotor/update.sh` desacoplado; `ok` si se lanzó |
+| `update` | — o `check` / `get` / `set` | solo Raspberry Pi (`caps.update`). Sin campos: `git pull` + `install.sh` y reinicio (lanza `/opt/aprs-lora-plus-rotor/update.sh` desacoplado; `ok` si se lanzó). `check:true` mira en GitHub (no cambia nada), `get:true` da lo último que se supo y `set:{notify,auto,from,to}` guarda el aviso, el modo automático y la franja horaria (horas locales 0–23); las tres contestan con el evento `upd`: `st` (`idle` / `checking` / `done`), `inst`, `head`, `new`, `behind`, `avail`, `when`, `dirty`, `err`, `t`, y `notify`, `auto`, `from`, `to` |
 
 Orden desconocida: `{"e":"err","c":"…","m":"unknown"}`. Línea que no es JSON: `{"e":"err","m":"bad json"}`.
 

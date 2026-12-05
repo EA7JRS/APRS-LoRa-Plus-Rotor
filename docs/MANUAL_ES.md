@@ -59,7 +59,7 @@ En la **Raspberry Pi** el rotor lo maneja el `rotctld` de Hamlib, así que sirve
 | LoRa APRS | módulo externo | módulo externo | — | — | — | HAT SX1262 | HAT SX1262 | TNC KISS |
 | Pantalla táctil | — | — | ✔ vertical | ✔ apaisada | ✔ apaisada 7" | — | — | — |
 | USB como controlador | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | USB gadget (Zero 2 W) |
-| Actualización por la WebUI | placas de 8 MB | ✔ | ✔ | ✔ | ✔ | ✔ | — | ✔ (botón «Actualizar software»; o `git pull` + `install.sh`) |
+| Actualización por la WebUI | placas de 8 MB | ✔ | ✔ | ✔ | ✔ | ✔ | — | ✔ (tarjeta «Actualización»: buscar, avisar, manual o automática con franja horaria; o `git pull` + `install.sh`) |
 
 Entornos de PlatformIO: `esp32dev`, `esp32s3`, `waveshare_c5_lcd35`, `waveshare_s3_amoled241`, `waveshare_s3_lcd7b`, `waveshare_s3_lcd7`, `pico2w`, `pico2`.
 
@@ -417,7 +417,7 @@ Más detalles en [RASPBERRY_PI.md](RASPBERRY_PI.md) y [RASPBERRY_HATS.md](RASPBE
 ## 16. Actualizaciones y LED
 
 - **WebUI → Actualizar firmware** (o `http://APRS-Rotor.local/update`): sube el `firmware.bin` de la release. No está disponible en los ESP32 de 4 MB; usa el instalador web.
-- **Raspberry Pi → WebUI → Acerca de → «Actualizar software»**: hace `git pull` y vuelve a lanzar `install.sh` con las opciones que usaste al instalar (conserva tu configuración y reinicia). Ya no hace falta SSH. (Sigue valiendo hacerlo a mano, con tu usuario: `cd /opt/APRS-LoRa-Plus-Rotor && git pull && sudo raspberrypi/install.sh --stepper --gps`, con las opciones que usaste. Detalle en [RASPBERRY_PI.md](RASPBERRY_PI.md#actualizar).)
+- **Raspberry Pi → WebUI → Acerca de → tarjeta «Actualización»** (*Buscar actualización*, aviso de versión nueva en el panel, modo manual o automático con franja horaria; *Actualizar ahora*): hace `git pull` y vuelve a lanzar `install.sh` con las opciones que usaste al instalar (conserva tu configuración y reinicia). Ya no hace falta SSH. (Sigue valiendo hacerlo a mano, con tu usuario: `cd /opt/APRS-LoRa-Plus-Rotor && git pull && sudo raspberrypi/install.sh --stepper --gps`, con las opciones que usaste. Detalle en [RASPBERRY_PI.md](RASPBERRY_PI.md#actualizar).)
 - **Instalador web**: siempre vale y conserva la configuración, salvo que elijas borrar.
 - **Versión**: todos los proyectos APRS LoRa+ llevan el mismo número; actualiza a la vez el tracker, el rotor y la app.
 - **LED de estado** (placas que lo tienen): fijo = moviéndose; parpadeo rápido = fallo; destello lento = en reposo.

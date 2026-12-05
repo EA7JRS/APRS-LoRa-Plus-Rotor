@@ -83,7 +83,7 @@ Capturas de la **versión 5.5.5** generadas en el PC con `firmware/test_host/lcd
 | NMEA 2000 por CAN (rumbo, viento, posición y hora del barco; solo escucha) | — | — | — | — | ✔ | — | — | — |
 | GPS propio con PPS y reloj (Uputronics GPS/RTC HAT) | — | — | — | — | — | — | — | ✔ |
 | GPS u-blox propio por un conector (NMEA por UART), con filtro de equipo parado y static hold (m8 / m10 / x20) | ✔ | ✔ | ✔ | ✔ | ✔ | — | — | ✔ (Uputronics) |
-| Actualización por la WebUI | placas de 8 MB | ✔ | ✔ | ✔ | ✔ | ✔ | — | ✔ (botón «Actualizar software»; o `git pull` + `install.sh`) |
+| Actualización por la WebUI | placas de 8 MB | ✔ | ✔ | ✔ | ✔ | ✔ | — | ✔ (tarjeta «Actualización»: buscar, avisar, manual o automática con franja horaria; o `git pull` + `install.sh`) |
 
 > **Funciones nuevas** (cielo, satélites con transpondedores, modelo de apuntado): solo en la ESP32-C5 y las ESP32-S3 de 16 MB con pantalla, y en la Raspberry Pi. El ESP32 de 4 MB y la Pico 2 / 2 W se quedan con lo que tienen (poca memoria).
 
@@ -124,7 +124,7 @@ sudo raspberrypi/install.sh --link-uart         # + pantalla LCD-7 / 7B por cabl
 sudo raspberrypi/install.sh --seatel            # antena Sea Tel por RS422 (seatel_rotctld como rotctld, puerto 4543)
 ```
 
-Al acabar dice la dirección de la WebUI, con su puerto. **Actualizar:** botón *Actualizar software* de la WebUI (Acerca de), o a mano `cd /opt/APRS-LoRa-Plus-Rotor && git pull && sudo raspberrypi/install.sh` con las mismas opciones. **Comprobar que todo está bien:** `sudo sh raspberrypi/comprobar.sh`. El paso a paso, qué hace el instalador, cómo saber que ha ido bien y los fallos corrientes están en [docs/RASPBERRY_PI.md](docs/RASPBERRY_PI.md#instalación).
+Al acabar dice la dirección de la WebUI, con su puerto. **Actualizar:** tarjeta *Actualización* de la WebUI (Acerca de: busca, avisa y, si se elige, instala sola de madrugada), o a mano `cd /opt/APRS-LoRa-Plus-Rotor && git pull && sudo raspberrypi/install.sh` con las mismas opciones. **Comprobar que todo está bien:** `sudo sh raspberrypi/comprobar.sh`. El paso a paso, qué hace el instalador, cómo saber que ha ido bien y los fallos corrientes están en [docs/RASPBERRY_PI.md](docs/RASPBERRY_PI.md#instalación).
 
 La Pi con los HAT se maneja a la vez desde una pantalla LCD-7 / LCD-7B (por WiFi, `driver` 2 contra su rotctld, o por cable) y desde la app por Bluetooth: [Emparejar la Pi](docs/RASPBERRY_HATS.md#emparejar-la-pi-con-una-pantalla-o-con-la-app).
 

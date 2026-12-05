@@ -75,7 +75,7 @@ Qué hace, por este orden:
 4. Copia el programa a `/opt/aprs-lora-plus-rotor`.
 5. Compila los descodificadores de balizas (FT8, FT4, WSPR, FST4W) para un receptor por SDRconnect. Necesita salida a GitHub y tarda un par de minutos la primera vez; si no puede, lo dice y sigue (`/tmp/aprs-rotor-decoders.log`). `NO_DECODERS=1` lo salta.
 6. La primera vez crea `/etc/aprs-lora-plus-rotor/config.json`; si ya existe, la conserva.
-7. Deja el ayudante del botón *Actualizar software* (`/opt/aprs-lora-plus-rotor/update.sh`), que recuerda la carpeta del código y las opciones usadas.
+7. Deja el ayudante de la tarjeta *Actualización* (`/opt/aprs-lora-plus-rotor/update.sh`), que recuerda la carpeta del código y las opciones usadas.
 8. Arranca el servicio `aprs-lora-plus-rotor` y lo deja puesto para cada arranque.
 
 *Ha ido bien si* al final sale `Active: active (running)` y la línea `Listo. WebUI: http://<IP>:<puerto>`. Con `--gps` o `--link-uart` hay que reiniciar la Raspberry después (`sudo reboot`).
@@ -104,7 +104,11 @@ Lleva `sudo` porque la configuración solo la puede leer root. Cada línea sale 
 
 Hay dos formas, y hacen lo mismo:
 
-- **Desde la WebUI:** Acerca de > **Actualizar software**. Hace `git pull` en la carpeta del código y vuelve a lanzar `install.sh` con las opciones que usaste al instalar. Conserva la configuración y reinicia el servicio.
+- **Desde la WebUI:** Acerca de > tarjeta **Actualización** > *Actualizar ahora*. Hace `git pull` en la carpeta del código y vuelve a lanzar `install.sh` con las opciones que usaste al instalar. Conserva la configuración y reinicia el servicio.
+  - *Buscar actualización* mira en GitHub si hay versión nueva y no cambia nada.
+  - *Avisar cuando haya una versión nueva* (encendido de serie): el equipo mira a los 2 minutos de arrancar y cada 6 horas, y lo dice en el panel.
+  - *Modo*: **Manual** (de serie) o **Automática**, que instala sola dentro de la franja horaria elegida (de serie de 03:00 a 05:00, hora local), con el reloj en hora, el rotor quieto y el código sin tocar a mano.
+  - Tras actualizar a esta versión desde una anterior, lanza una vez a mano `sudo raspberrypi/install.sh`: instala el ayudante nuevo, que hace el `git pull` con el usuario dueño de la carpeta del código.
 - **A mano**, con tu usuario:
 
 ```sh
