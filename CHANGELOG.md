@@ -4,6 +4,7 @@ Mismo número de versión en todos los repositorios del proyecto (tracker, rotor
 
 ## Sin publicar
 
+- **`raspberrypi/comprobar.sh`**: repasa la instalación en Raspberry / Linux desde el terminal (paquetes, Hamlib, programa, configuración sin secretos, servicio, WebUI, Bluetooth, hora, descodificadores) y dice qué está bien y qué falta. Solo lee.
 - **Instalación y actualización en Raspberry / Linux, paso a paso** ([docs/RASPBERRY_PI.md](docs/RASPBERRY_PI.md#instalación)): con qué usuario se da cada orden (el normal, con `sudo` donde hace falta; no como `root`), el código en `/opt/APRS-LoRa-Plus-Rotor`, qué hace `install.sh`, cómo saber que ha ido bien, las dos formas de actualizar y los fallos corrientes. README y manuales remiten ahí.
 - `install.sh` anuncia la WebUI con el puerto de la configuración (antes siempre decía 8080).
 - **Bluetooth (Raspberry / Linux): el anuncio BLE no se podía leer.** Al arrancar salía en el registro «could not find an interface "org.bluez.LEAdvertisement1" at path "/es/ea7jrs/rotor/adv0"»: el nombre del equipo pisaba el nombre de la interfaz D-Bus del anuncio y BlueZ no podía leer sus propiedades (tipo, UUID del servicio, nombre). Corregido, con su prueba.

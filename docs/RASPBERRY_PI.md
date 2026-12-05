@@ -89,6 +89,17 @@ systemctl status aprs-lora-plus-rotor --no-pager | head -12
 journalctl -u aprs-lora-plus-rotor -b --no-pager | tail -40
 ```
 
+### Comprobar la instalación
+
+Un guion repasa todo y dice qué está bien y qué falta: paquetes, Hamlib, el programa instalado y si coincide con el código, la configuración, el servicio, la WebUI y su puerto, el Bluetooth, la hora y los descodificadores de balizas. Solo lee, no cambia nada, y de la configuración enseña únicamente datos sin secreto (nunca el PIN ni las contraseñas), así que su salida se puede pegar tal cual para pedir ayuda.
+
+```sh
+cd /opt/APRS-LoRa-Plus-Rotor
+sudo sh raspberrypi/comprobar.sh
+```
+
+Lleva `sudo` porque la configuración solo la puede leer root. Cada línea sale como `[ OK ]`, `[AVISO]` (no impide funcionar, o es opcional) o `[FALTA]` (hay que arreglarlo; la propia línea dice cómo), y al final hay un resumen.
+
 ### Actualizar
 
 Hay dos formas, y hacen lo mismo:
