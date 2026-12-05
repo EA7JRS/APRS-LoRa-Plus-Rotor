@@ -262,7 +262,9 @@ sleep 2
 systemctl --no-pager status aprs-lora-plus-rotor | head -n 12
 IP=$(hostname -I | awk '{print $1}')
 echo
-echo "Listo. WebUI: http://$IP:8080  (usuario admin, contraseña = PIN 123456 hasta que lo cambies)"
+# El puerto de la WebUI es el de la configuracion (net.webPort), no siempre el 8080 de serie
+WEBPORT=$(python3 -c "import json,sys; print(int(json.load(open(sys.argv[1])).get('net',{}).get('webPort',8080)))" "$CONF/config.json" 2>/dev/null || echo 8080)
+echo "Listo. WebUI: http://$IP:$WEBPORT  (usuario admin; la contraseña es el PIN, 123456 de serie, mientras no pongas otra)"
 echo "rotctld (Hamlib NET rotctl, modelo 2): $IP:4533   ·   modelos de Hamlib: rotctl -l"
 [ -z "$NO_NTP" ] && echo "Hora: ntpq -p (servidores del ROA; GPS y PPS si gpsd los da)"
 [ -n "$STEPPER" ] && echo "Motores: ajusta stepper.az / stepper.el (micropasos de los DIP, gear, dps) en la configuracion"
