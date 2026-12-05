@@ -364,7 +364,7 @@ cd /opt/APRS-LoRa-Plus-Rotor
 sudo raspberrypi/install.sh    # Zero 2 W como GS-232B por USB para el PC: sudo raspberrypi/install.sh --gadget
 ```
 
-El código queda en `/opt/APRS-LoRa-Plus-Rotor` y el programa instalado en `/opt/aprs-lora-plus-rotor` (en minúsculas: es otra carpeta); la configuración, en `/etc/aprs-lora-plus-rotor`, no se pisa. Al acabar, el instalador dice la dirección de la WebUI con su puerto. Paso a paso, actualización y fallos corrientes: [RASPBERRY_PI.md](RASPBERRY_PI.md#instalación).
+Se instala con tu usuario normal y `sudo`, no desde una sesión de root (`su -`, `sudo -i`); `install.sh` avisa si se lanza así. El código queda en `/opt/APRS-LoRa-Plus-Rotor` y el programa instalado en `/opt/aprs-lora-plus-rotor` (en minúsculas: es otra carpeta); la configuración, en `/etc/aprs-lora-plus-rotor`, no se pisa. Al acabar, el instalador dice la dirección de la WebUI con su puerto. Paso a paso, actualización y fallos corrientes: [RASPBERRY_PI.md](RASPBERRY_PI.md#instalación).
 
 Modelos: **Pi 3B / 3B+, 4B / 400, 5 y Zero 2 W** (Bookworm o posterior). `install.sh` detecta el modelo: en la 3B+ y la Zero 2 W el GPS va por el mini UART y no hay segundo UART para la pantalla por cable (adaptador USB-serie); en la Pi 5 el GPS va por `ttyAMA0`, la pantalla por `uart3-pi5` y su reloj propio se apaga para que mande el del Uputronics (`PI5_RTC=1` lo deja). Tabla en [RASPBERRY_PI.md](RASPBERRY_PI.md#modelos).
 

@@ -123,6 +123,7 @@ sudo raspberrypi/install.sh        # con las mismas opciones que al instalar (--
 |---|---|---|
 | `fatal: no es un repositorio git` | Estás en `/opt/aprs-lora-plus-rotor` (el programa instalado), no en el código | `cd /opt/APRS-LoRa-Plus-Rotor` |
 | `fatal: detected dubious ownership` («posesión dudosa detectada») | La carpeta es de otro usuario (por ejemplo, se clonó con `sudo`) | `sudo chown -R "$USER" /opt/APRS-LoRa-Plus-Rotor`, o usa `sudo git pull` |
+| Al instalar sale «AVISO: estas en una sesion de root» | Se lanzó `install.sh` desde una sesión de root (`su -`, `sudo -i`), no con tu usuario y `sudo` | Funciona, pero la carpeta del código puede quedar a nombre de `root` y la actualización fallará. Sal de root (`exit`), `sudo chown -R $USER /opt/APRS-LoRa-Plus-Rotor` y repite `sudo raspberrypi/install.sh` |
 | `git pull` dice que hay cambios locales | Se tocó algún archivo del código | `git status` los enseña; `git stash` los aparta |
 | La WebUI no abre | El puerto no es el que crees | La última línea de `install.sh` dice cuál es; o `sudo ss -ltnp \| grep python3` |
 | Un modo de Balizas sale «sin instalar» | No se pudieron compilar los descodificadores | Mira `/tmp/aprs-rotor-decoders.log` y repite `install.sh` con red |
