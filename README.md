@@ -112,12 +112,19 @@ Primer arranque: abre el punto de acceso **APRS-Rotor** (contraseña `aprsrotor`
 
 ## Raspberry Pi
 
+Con tu usuario normal, no como `root`: solo llevan `sudo` las órdenes que lo necesitan. El código va en `/opt/APRS-LoRa-Plus-Rotor`; `install.sh` copia el programa a `/opt/aprs-lora-plus-rotor` (en minúsculas: es otra carpeta) y conserva la configuración de `/etc/aprs-lora-plus-rotor`.
+
 ```sh
-cd raspberrypi && sudo ./install.sh                     # rotor de Hamlib por su controlador (Pi 3B / 3B+, 4, 5, Zero 2 W: detecta el modelo)
-cd raspberrypi && sudo ./install.sh --stepper --gps     # motores paso a paso (Waveshare Stepper Motor HAT) + Uputronics GPS/RTC HAT
-cd raspberrypi && sudo ./install.sh --link-uart         # + pantalla LCD-7 / 7B por cable (GPIO8 / 9, GS-232B)
-cd raspberrypi && sudo ./install.sh --seatel            # antena Sea Tel por RS422 (seatel_rotctld como rotctld, puerto 4543)
+sudo mkdir -p /opt/APRS-LoRa-Plus-Rotor && sudo chown "$USER" /opt/APRS-LoRa-Plus-Rotor
+git clone https://github.com/EA7JRS/APRS-LoRa-Plus-Rotor /opt/APRS-LoRa-Plus-Rotor
+cd /opt/APRS-LoRa-Plus-Rotor
+sudo raspberrypi/install.sh                     # rotor de Hamlib por su controlador (Pi 3B / 3B+, 4, 5, Zero 2 W: detecta el modelo)
+sudo raspberrypi/install.sh --stepper --gps     # motores paso a paso (Waveshare Stepper Motor HAT) + Uputronics GPS/RTC HAT
+sudo raspberrypi/install.sh --link-uart         # + pantalla LCD-7 / 7B por cable (GPIO8 / 9, GS-232B)
+sudo raspberrypi/install.sh --seatel            # antena Sea Tel por RS422 (seatel_rotctld como rotctld, puerto 4543)
 ```
+
+Al acabar dice la dirección de la WebUI, con su puerto. **Actualizar:** botón *Actualizar software* de la WebUI (Acerca de), o a mano `cd /opt/APRS-LoRa-Plus-Rotor && git pull && sudo raspberrypi/install.sh` con las mismas opciones. El paso a paso, qué hace el instalador, cómo saber que ha ido bien y los fallos corrientes están en [docs/RASPBERRY_PI.md](docs/RASPBERRY_PI.md#instalación).
 
 La Pi con los HAT se maneja a la vez desde una pantalla LCD-7 / LCD-7B (por WiFi, `driver` 2 contra su rotctld, o por cable) y desde la app por Bluetooth: [Emparejar la Pi](docs/RASPBERRY_HATS.md#emparejar-la-pi-con-una-pantalla-o-con-la-app).
 

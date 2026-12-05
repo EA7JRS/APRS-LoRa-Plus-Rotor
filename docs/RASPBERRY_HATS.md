@@ -10,7 +10,7 @@ Modelos: Pi 3B / 3B+, 4B / 400, 5 y Zero 2 W ([tabla](RASPBERRY_PI.md#modelos): 
 
 ```sh
 cd APRS-LoRa-Plus-Rotor/raspberrypi
-sudo ./install.sh --stepper --gps      # o solo una de las dos
+sudo raspberrypi/install.sh --stepper --gps      # o solo una de las dos
 sudo reboot                            # con --gps: UART, PPS y reloj
 ```
 
@@ -205,7 +205,7 @@ El rotctld no tiene contraseña (como el de Hamlib): solo en una red de confianz
 El UART de los pines 8 / 10 es el del GPS, así que la pantalla va por **otro UART en GPIO8 (TX) y GPIO9 (RX)**, libres con los dos HAT:
 
 ```sh
-sudo ./install.sh --link-uart          # se puede juntar con --stepper --gps
+sudo raspberrypi/install.sh --link-uart          # se puede juntar con --stepper --gps
 sudo reboot
 ```
 

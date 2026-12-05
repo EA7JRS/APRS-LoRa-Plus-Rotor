@@ -39,13 +39,96 @@ Los pasos por segundo son un tope estimado (los pulsos los da Python con lgpio; 
 
 ## Instalación
 
+> **Con qué usuario.** Todo se hace con **tu usuario normal**, no como `root`: las órdenes que necesitan permisos de administrador llevan `sudo` delante y las demás no. No abras una sesión de root (`sudo su`): `git` protesta en una carpeta que no es suya y `~` pasa a ser `/root`.
+
+| Paso | Quién |
+|---|---|
+| 1. Descargar el código | `sudo` solo para crear la carpeta; el `git clone`, tu usuario |
+| 2. Instalar | `sudo` |
+| Actualizar a mano | `git pull`, tu usuario; `install.sh`, `sudo` |
+
+Hay dos carpetas en `/opt`, y no son la misma: **`/opt/APRS-LoRa-Plus-Rotor`** es el código (el clon de git; aquí se hace `git pull`) y **`/opt/aprs-lora-plus-rotor`**, en minúsculas, es el programa instalado, que crea y renueva `install.sh`. La configuración está aparte, en `/etc/aprs-lora-plus-rotor/config.json`, y ninguna instalación ni actualización la pisa.
+
+**1. Descargar el código.** *(tu usuario; `sudo` solo para crear la carpeta)*
+
 ```sh
-git clone https://github.com/EA7JRS/APRS-LoRa-Plus-Rotor
-cd APRS-LoRa-Plus-Rotor/raspberrypi
-sudo ./install.sh              # Zero 2 W como GS-232B por USB para el PC: sudo ./install.sh --gadget
+sudo mkdir -p /opt/APRS-LoRa-Plus-Rotor && sudo chown "$USER" /opt/APRS-LoRa-Plus-Rotor
+git clone https://github.com/EA7JRS/APRS-LoRa-Plus-Rotor /opt/APRS-LoRa-Plus-Rotor
+cd /opt/APRS-LoRa-Plus-Rotor
 ```
 
-Instala `libhamlib-utils`, `python3-dbus-next`, `bluez` y **NTPsec** (hora: `nts1.roa.es` con NTS, `hora.roa.es`, `minuto.roa.es` del Real Instituto y Observatorio de la Armada, `pool.ntp.org` y el GPS / PPS de gpsd si lo hay; `raspberrypi/ntpsec.conf`, el original queda en `/etc/ntpsec/ntp.conf.orig`; `NO_NTP=1 sudo ./install.sh` no lo toca), copia el programa a `/opt/aprs-lora-plus-rotor`, crea `/etc/aprs-lora-plus-rotor/config.json` y arranca el servicio `aprs-lora-plus-rotor`.
+*Ha ido bien si* `ls` enseña `raspberrypi`, `firmware` y `docs`.
+
+**2. Instalar.** *(con `sudo`)* Una sola orden, con las opciones de tu equipo (se pueden juntar; la lista completa está al principio de `raspberrypi/install.sh`):
+
+```sh
+sudo raspberrypi/install.sh                     # rotor de Hamlib por su controlador
+sudo raspberrypi/install.sh --stepper --gps     # motores paso a paso (Waveshare Stepper Motor HAT) + Uputronics GPS/RTC HAT
+sudo raspberrypi/install.sh --gadget            # Zero 2 W como GS-232B por USB para el PC
+```
+
+Qué hace, por este orden:
+
+1. Mira el modelo de Raspberry y lo dice (`== Raspberry Pi 5 Model B Rev 1.1 (pi5)`).
+2. Instala los paquetes: `libhamlib-utils`, `python3-dbus-next`, `bluez` y lo que pidan las opciones.
+3. Pone la hora con **NTPsec** (`nts1.roa.es` con NTS, `hora.roa.es`, `minuto.roa.es` del Real Instituto y Observatorio de la Armada, `pool.ntp.org` y el GPS / PPS de gpsd si lo hay; `raspberrypi/ntpsec.conf`, el original queda en `/etc/ntpsec/ntp.conf.orig`). `NO_NTP=1 sudo raspberrypi/install.sh` no la toca.
+4. Copia el programa a `/opt/aprs-lora-plus-rotor`.
+5. Compila los descodificadores de balizas (FT8, FT4, WSPR, FST4W) para un receptor por SDRconnect. Necesita salida a GitHub y tarda un par de minutos la primera vez; si no puede, lo dice y sigue (`/tmp/aprs-rotor-decoders.log`). `NO_DECODERS=1` lo salta.
+6. La primera vez crea `/etc/aprs-lora-plus-rotor/config.json`; si ya existe, la conserva.
+7. Deja el ayudante del botón *Actualizar software* (`/opt/aprs-lora-plus-rotor/update.sh`), que recuerda la carpeta del código y las opciones usadas.
+8. Arranca el servicio `aprs-lora-plus-rotor` y lo deja puesto para cada arranque.
+
+*Ha ido bien si* al final sale `Active: active (running)` y la línea `Listo. WebUI: http://<IP>:<puerto>`. Con `--gps` o `--link-uart` hay que reiniciar la Raspberry después (`sudo reboot`).
+
+**3. Abrir la WebUI:** la dirección de esa última línea, desde cualquier equipo de la red. Usuario `admin`; la contraseña es el PIN (`123456` de serie) mientras no pongas otra. El puerto de serie es el **8080**; si lo usa otro programa, cámbialo en la WebUI (Configuración, campo *Puerto WebUI*) o en `net.webPort` del fichero de configuración, y reinicia el servicio.
+
+**Si algo no arranca:**
+
+```sh
+systemctl status aprs-lora-plus-rotor --no-pager | head -12
+journalctl -u aprs-lora-plus-rotor -b --no-pager | tail -40
+```
+
+### Actualizar
+
+Hay dos formas, y hacen lo mismo:
+
+- **Desde la WebUI:** Acerca de > **Actualizar software**. Hace `git pull` en la carpeta del código y vuelve a lanzar `install.sh` con las opciones que usaste al instalar. Conserva la configuración y reinicia el servicio.
+- **A mano**, con tu usuario:
+
+```sh
+cd /opt/APRS-LoRa-Plus-Rotor
+git pull
+sudo raspberrypi/install.sh        # con las mismas opciones que al instalar (--stepper --gps…)
+```
+
+`git pull` debe listar los archivos que cambian o decir «Ya está actualizado». Después recarga la WebUI con Ctrl+F5: la versión se lee en Acerca de.
+
+| Lo que sale | Por qué | Qué hacer |
+|---|---|---|
+| `fatal: no es un repositorio git` | Estás en `/opt/aprs-lora-plus-rotor` (el programa instalado), no en el código | `cd /opt/APRS-LoRa-Plus-Rotor` |
+| `fatal: detected dubious ownership` | La carpeta es de otro usuario (por ejemplo, se clonó con `sudo`) | `sudo chown -R "$USER" /opt/APRS-LoRa-Plus-Rotor`, o usa `sudo git pull` |
+| `git pull` dice que hay cambios locales | Se tocó algún archivo del código | `git status` los enseña; `git stash` los aparta |
+| La WebUI no abre | El puerto no es el que crees | La última línea de `install.sh` dice cuál es; o `sudo ss -ltnp \| grep python3` |
+| Un modo de Balizas sale «sin instalar» | No se pudieron compilar los descodificadores | Mira `/tmp/aprs-rotor-decoders.log` y repite `install.sh` con red |
+
+**Si el código está en tu carpeta personal** (instalaciones anteriores, `~/APRS-LoRa-Plus-Rotor`), llévalo a `/opt` y reinstala para que el botón de la WebUI anote la carpeta nueva:
+
+```sh
+sudo mv ~/APRS-LoRa-Plus-Rotor /opt/APRS-LoRa-Plus-Rotor
+cd /opt/APRS-LoRa-Plus-Rotor && sudo raspberrypi/install.sh
+```
+
+### Desinstalar
+
+```sh
+sudo systemctl disable --now aprs-lora-plus-rotor
+sudo rm /etc/systemd/system/aprs-lora-plus-rotor.service && sudo systemctl daemon-reload
+```
+
+El programa (`/opt/aprs-lora-plus-rotor`), el código (`/opt/APRS-LoRa-Plus-Rotor`) y la configuración (`/etc/aprs-lora-plus-rotor`) no se borran: quítalos a mano si ya no los quieres.
+
+## Primer ajuste
 
 Elige el modelo de tu controlador (`rotctl -l | less`) y edítalo en la WebUI (`http://IP:8080`, usuario `admin`, contraseña = PIN) o en el fichero:
 

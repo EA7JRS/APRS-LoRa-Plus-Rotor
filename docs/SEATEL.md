@@ -18,9 +18,9 @@ El puerto solo admite un programa a la vez.
 ## Con la caja APRS LoRa+ Rotor (Raspberry Pi)
 
 ```sh
-sudo ./install.sh --seatel                             # USB-RS422 en /dev/ttyUSB0; servicio en 4543 (ENSAYO)
-SEATEL_DEV=/dev/ttyUSB1 sudo ./install.sh --seatel     # otro adaptador USB
-SEATEL_DEV=/dev/ttyAMA0 sudo ./install.sh --seatel     # UART del Pi (con transceptor RS422): activa el UART y reinicia
+sudo raspberrypi/install.sh --seatel                             # USB-RS422 en /dev/ttyUSB0; servicio en 4543 (ENSAYO)
+SEATEL_DEV=/dev/ttyUSB1 sudo raspberrypi/install.sh --seatel     # otro adaptador USB
+SEATEL_DEV=/dev/ttyAMA0 sudo raspberrypi/install.sh --seatel     # UART del Pi (con transceptor RS422): activa el UART y reinicia
 ```
 
 El servicio `aprs-lora-plus-seatel` arranca `seatel_rotctld` en el puerto **4543** en modo **ensayo**. Cuando lo hayas probado, añade `--allow-real-motion` a su línea `ExecStart` (`sudo systemctl edit --full aprs-lora-plus-seatel`) y reinícialo. Luego, en la configuración del demonio del rotor (WebUI ⚙ > Rotor, o `config.json`):

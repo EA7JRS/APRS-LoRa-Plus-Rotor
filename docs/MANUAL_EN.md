@@ -328,11 +328,16 @@ LoRa APRS is slow: it is not for satellite tracking. More in [APRS_CONTROL.md](A
 
 ## 14. Raspberry Pi
 
+As your normal user, not as `root`: only the commands that need it carry `sudo`.
+
 ```sh
-git clone https://github.com/EA7JRS/APRS-LoRa-Plus-Rotor
-cd APRS-LoRa-Plus-Rotor/raspberrypi
-sudo ./install.sh              # Zero 2 W as a USB GS-232B for the PC: sudo ./install.sh --gadget
+sudo mkdir -p /opt/APRS-LoRa-Plus-Rotor && sudo chown "$USER" /opt/APRS-LoRa-Plus-Rotor
+git clone https://github.com/EA7JRS/APRS-LoRa-Plus-Rotor /opt/APRS-LoRa-Plus-Rotor
+cd /opt/APRS-LoRa-Plus-Rotor
+sudo raspberrypi/install.sh    # Zero 2 W as a USB GS-232B for the PC: sudo raspberrypi/install.sh --gadget
 ```
+
+The code stays in `/opt/APRS-LoRa-Plus-Rotor` and the installed program in `/opt/aprs-lora-plus-rotor` (lower case: a different folder); the configuration, in `/etc/aprs-lora-plus-rotor`, is never overwritten. When it ends, the installer prints the WebUI address with its port. Step by step, updating and common failures (in Spanish): [RASPBERRY_PI.md](RASPBERRY_PI.md#instalación).
 
 Models: **Pi 3B / 3B+, 4B / 400, 5 and Zero 2 W** (Bookworm or later). `install.sh` detects the model: on the 3B+ and the Zero 2 W the GPS uses the mini UART and there is no second UART for the screen by cable (USB-serial adapter); on the Pi 5 the GPS uses `ttyAMA0`, the screen `uart3-pi5`, and its own clock is turned off so the Uputronics one rules (`PI5_RTC=1` keeps it). Table in [RASPBERRY_PI.md](RASPBERRY_PI.md#modelos) (Spanish).
 
@@ -347,7 +352,7 @@ Models: **Pi 3B / 3B+, 4B / 400, 5 and Zero 2 W** (Bookworm or later). `install.
 **No controller, with stepper motors** (Waveshare Stepper Motor HAT) and **its own GPS** (Uputronics GPS/RTC HAT):
 
 ```sh
-sudo ./install.sh --stepper --gps && sudo reboot
+sudo raspberrypi/install.sh --stepper --gps && sudo reboot
 ```
 
 - `"driver": "stepper"`: motor 1 = azimuth, motor 2 = elevation. In `stepper.az` / `stepper.el` set the microsteps of the DIP switches (`micro`, 32 from the factory), the gear ratio (`gear`), the speed (`dps`) and the acceleration (`accel`). The WebUI (⚙ menu > **Antena** / Antenna) shows, for the chosen microstep, the exact DIP positions (D0-D2 azimuth, D3-D5 elevation) and the HAT's current/supply settings.
@@ -362,12 +367,12 @@ sudo ./install.sh --stepper --gps && sudo reboot
 - **Third axis (inclination / cross-level)** for stabilised antennas such as the Satlink FB250+ dome: it goes on a separate driver (**TMC2209**) on free GPIOs (STEP 5, DIR 6, ENABLE 23, active low); off by default (`stepper.x.on`). It is independent of az/el; commanded from API / WebUI / app (`axis` command). On a **mobile** install (car / boat), with attitude compensation (`att.on`) and `att.level`, the axis **auto-levels** the roll: it turns to cancel the heel up to its limit and the az/el trims the rest, keeping the antenna on target. Limits `stepper.minX`/`maxX` (±41.25° by default). See [ATTITUDE.md](ATTITUDE.md) and [RASPBERRY_HATS.md](RASPBERRY_HATS.md) (Spanish).
 - **Antenna selector**: the same box drives different antennas by choosing a profile. `fb250plus` (FB250+ dome, 3 axes, 1/16 microstep) and `generic-2axis` ship in; your own go in `/etc/aprs-lora-plus-rotor/antennas/`. Commands `antennas` (list) and `antenna` (select): it loads the mechanical data over `stepper` and reboots. See [RASPBERRY_HATS.md](RASPBERRY_HATS.md#selector-de-antenas).
 - **Radio astronomy (H1 line, 1420 MHz)**: the rotor tracks a **fixed point in the sky** with Earth's sidereal rotation (WebUI **📡 H1** button): type RA/Dec (J2000) or galactic *l*/*b*, or pick a source (galactic centre, Cygnus, Cassiopeia A…). For a drift scan, point and stop tracking. Pointing only; reception is on the SDR. See [RADIOASTRONOMIA.md](RADIOASTRONOMIA.md) (Spanish).
-- **Sea Tel marine antenna**: with `sudo ./install.sh --seatel` the box drives a Sea Tel antenna over RS422 (the `seatel_rotctld` program presents it as a Hamlib rotor on port 4543; the daemon uses it with `driver` hamlib `model` 2). Sun/Moon/satellite/H1 tracking, the app and the WebUI all work with it. **No stop command: it is not an emergency stop.** See [SEATEL.md](SEATEL.md) and the [manual](Manual_seatel_rotctld.pdf) (Spanish).
+- **Sea Tel marine antenna**: with `sudo raspberrypi/install.sh --seatel` the box drives a Sea Tel antenna over RS422 (the `seatel_rotctld` program presents it as a Hamlib rotor on port 4543; the daemon uses it with `driver` hamlib `model` 2). Sun/Moon/satellite/H1 tracking, the app and the WebUI all work with it. **No stop command: it is not an emergency stop.** See [SEATEL.md](SEATEL.md) and the [manual](Manual_seatel_rotctld.pdf) (Spanish).
 
 **Pairing the Pi** (all three can be used at the same time):
 
 - **LCD-7 / LCD-7B screen over WiFi**: on the screen, `"driver": 2` and `"remote": {"host": "<Pi IP>", "port": 4533}`. It is a client of the Pi's rotctld: it takes its limits, reads the position and sends move, stop and park; with no answer it shows the **LINK** fault and reconnects by itself.
-- **Screen by cable**: `sudo ./install.sh --link-uart` (Pi 4: `uart4`, Pi 5: `uart3-pi5`, on GPIO8 TX / GPIO9 RX; `/dev/rotor-link` as a GS-232B at 9600; Pi 3 and Zero 2 W with a 3.3 V USB-serial adapter). Wiring: screen TX (GPIO43) to Pi pin 21, RX (GPIO44) to pin 24, GND to pin 25. On the screen, `driver` 1, `serial.proto` 1, `serial.baud` 9600.
+- **Screen by cable**: `sudo raspberrypi/install.sh --link-uart` (Pi 4: `uart4`, Pi 5: `uart3-pi5`, on GPIO8 TX / GPIO9 RX; `/dev/rotor-link` as a GS-232B at 9600; Pi 3 and Zero 2 W with a 3.3 V USB-serial adapter). Wiring: screen TX (GPIO43) to Pi pin 21, RX (GPIO44) to pin 24, GND to pin 25. On the screen, `driver` 1, `serial.proto` 1, `serial.baud` 9600.
 - **App over Bluetooth**: Rotor tab → scan → the Pi; Android asks to pair with no number and the app sends the box PIN. Do not set `dtoverlay=disable-bt`.
 
 More in [RASPBERRY_PI.md](RASPBERRY_PI.md) and [RASPBERRY_HATS.md](RASPBERRY_HATS.md) (in Spanish).
@@ -385,7 +390,7 @@ More in [RASPBERRY_PI.md](RASPBERRY_PI.md) and [RASPBERRY_HATS.md](RASPBERRY_HAT
 ## 16. Updates and LED
 
 - **WebUI → Actualizar firmware** (or `http://APRS-Rotor.local/update`): upload the release `firmware.bin`. Not available on 4 MB ESP32 boards; use the web installer.
-- **Raspberry Pi → WebUI → About → "Update software"**: runs `git pull` and re-runs `install.sh` with the options you installed with (keeps your configuration and restarts). No SSH needed. (You can still do it by hand: `cd ~/APRS-LoRa-Plus-Rotor && git pull && cd raspberrypi && sudo ./install.sh --stepper --gps`.)
+- **Raspberry Pi → WebUI → About → "Update software"**: runs `git pull` and re-runs `install.sh` with the options you installed with (keeps your configuration and restarts). No SSH needed. (You can still do it by hand: `cd ~/APRS-LoRa-Plus-Rotor && git pull && cd raspberrypi && sudo raspberrypi/install.sh --stepper --gps`.)
 - **Web installer**: always works and keeps the configuration unless you choose to erase.
 - **Version**: all APRS LoRa+ projects share the same number; update the tracker, the rotor and the app together.
 - **Status LED** (boards that have one): steady = moving; fast blink = fault; slow flash = idle.
