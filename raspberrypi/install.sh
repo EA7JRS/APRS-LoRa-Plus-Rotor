@@ -35,6 +35,13 @@ done
 SEATEL_DEV=${SEATEL_DEV:-/dev/ttyUSB0}      # puerto de la PCU Sea Tel (--seatel); cambia con SEATEL_DEV=...
 
 if [ "$(id -u)" != "0" ]; then echo "Ejecuta con sudo"; exit 1; fi
+# Sesion de root (su -, sudo -i, entrar como root): funciona, pero no es lo previsto. La carpeta del codigo y lo que se
+# cree quedan a nombre de root, y luego git y el boton de actualizar fallan («posesion dudosa»).
+if [ -z "${SUDO_USER:-}" ] || [ "${SUDO_USER:-}" = root ]; then
+  echo "AVISO: estas en una sesion de root. Esto se instala con tu usuario normal y sudo:" >&2
+  echo "         sudo raspberrypi/install.sh" >&2
+  echo "       Como root, la carpeta del codigo puede quedar a nombre de root y la actualizacion fallara." >&2
+fi
 HERE=$(cd "$(dirname "$0")" && pwd)
 # Modelo: pi3 (3B / 3B+), pi4, pi5, zero2 u other (aprs_lora_plus_rotor/board.py)
 MODEL=$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo Linux)
