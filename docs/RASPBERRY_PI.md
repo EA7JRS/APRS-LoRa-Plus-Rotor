@@ -135,6 +135,29 @@ sudo mv ~/APRS-LoRa-Plus-Rotor /opt/APRS-LoRa-Plus-Rotor
 cd /opt/APRS-LoRa-Plus-Rotor && sudo raspberrypi/install.sh
 ```
 
+### Hamlib más reciente (opcional)
+
+`install.sh` pone el Hamlib de Debian (`libhamlib-utils`), que basta para casi todo. Si tu rotor o tu emisora necesitan un modelo o una corrección que solo está en una versión posterior, se compila el de GitHub y se instala en `/usr/local`, sin quitar el de Debian. Con tu usuario normal:
+
+```sh
+sudo apt install git build-essential autoconf automake libtool pkg-config libusb-1.0-0-dev libreadline-dev
+sudo mkdir -p /opt/hamlib-src && sudo chown "$USER" /opt/hamlib-src
+git clone https://github.com/Hamlib/Hamlib.git /opt/hamlib-src
+cd /opt/hamlib-src
+git tag | sort -V | tail -3        # opcional: git checkout <la etiqueta más alta> para la última publicada; sin esto, la de desarrollo
+./bootstrap && ./configure --prefix=/usr/local
+make -j4                           # en una Pi Zero 2 W, make -j2 (tarda bastante)
+sudo make install && sudo ldconfig
+which rotctld rigctld; rotctld --version
+sudo systemctl restart aprs-lora-plus-rotor
+```
+
+`which` debe dar `/usr/local/bin/…`: el servicio busca `rotctld` y `rigctld` por ese orden de carpetas y pasa a usar los nuevos al reiniciar. Para fijar uno concreto, pon su ruta en `hamlib.rotctld` o en `cat.rigctld` de la configuración. Comprueba después que el rotor responde y que el modelo sigue siendo el mismo número (`rotctl -l`, `rigctl -l`).
+
+- **Actualizarlo:** `cd /opt/hamlib-src && git pull && make -j4 && sudo make install && sudo ldconfig` y reiniciar el servicio.
+- **Volver al de Debian:** `cd /opt/hamlib-src && sudo make uninstall && sudo ldconfig` y reiniciar el servicio.
+- Los programas de los repositorios compilados contra el Hamlib de Debian (WSJT-X, fldigi, JS8Call…) siguen con su biblioteca; no se rompen.
+
 ### Desinstalar
 
 ```sh
