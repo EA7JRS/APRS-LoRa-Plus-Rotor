@@ -18,6 +18,7 @@
 #   NO_DECODERS=1 sudo ./install.sh   sin compilar los descodificadores de balizas (FT8, FT4, WSPR, FST4W)
 #   NO_NTP=1 sudo ./install.sh   sin tocar la hora del sistema (de serie pone NTPsec con la hora del ROA y el GPS de gpsd)
 #   PI5_RTC=1 sudo ./install.sh --gps   Pi 5: deja su reloj propio (con su pila) en vez del RV-3028 del Uputronics
+#   NO_HARDEN=1 sudo ./install.sh   sin las limitaciones de seguridad del servicio (hardening.conf), por si algo no va con ellas
 set -e
 
 GADGET=""; STEPPER=""; GPS=""; LINK=""; LINKDEV=""; SEATEL=""; NOBLE=""
@@ -262,12 +263,20 @@ if [ "\$OWNER" = root ] || [ "\$(id -u)" != 0 ]; then
 else
     runuser -u "\$OWNER" -- git -C "$REPO" pull --ff-only
 fi
-${NO_NTP:+NO_NTP=1 }${NO_DECODERS:+NO_DECODERS=1 }${PI5_RTC:+PI5_RTC=1 }sh "$REPO/raspberrypi/install.sh"$FLAGS
+${NO_NTP:+NO_NTP=1 }${NO_DECODERS:+NO_DECODERS=1 }${PI5_RTC:+PI5_RTC=1 }${NO_HARDEN:+NO_HARDEN=1 }sh "$REPO/raspberrypi/install.sh"$FLAGS
 EOF
 chmod +x "$DEST/update.sh"
 
 echo "== Servicio"
 install -m 644 "$HERE/aprs-lora-plus-rotor.service" /etc/systemd/system/
+# Limitaciones de seguridad aparte, para poder quitarlas sin tocar el servicio (NO_HARDEN=1)
+DROPIN=/etc/systemd/system/aprs-lora-plus-rotor.service.d
+if [ -n "${NO_HARDEN:-}" ]; then
+    rm -f "$DROPIN/hardening.conf"
+    echo "sin limitaciones de seguridad (NO_HARDEN=1)"
+else
+    install -D -m 644 "$HERE/hardening.conf" "$DROPIN/hardening.conf"
+fi
 systemctl daemon-reload
 systemctl enable aprs-lora-plus-rotor
 systemctl restart aprs-lora-plus-rotor

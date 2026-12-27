@@ -5,7 +5,12 @@ After=network-online.target bluetooth.service
 Wants=network-online.target
 
 [Service]
-Type=simple
+# notify: el programa dice a systemd cuando ha arrancado (READY=1) y, mientras vive, avisa cada 15 s (WATCHDOG=1).
+# Si se cuelga sin caerse, o se para el hilo de los motores, systemd deja de oirlo y lo reinicia a los 30 s.
+Type=notify
+NotifyAccess=main
+WatchdogSec=30
+TimeoutStartSec=120
 ExecStart=/usr/bin/python3 -m aprs_lora_plus_rotor.main -c /etc/aprs-lora-plus-rotor/config.json
 WorkingDirectory=/opt/aprs-lora-plus-rotor
 Environment=PYTHONUNBUFFERED=1
@@ -13,6 +18,7 @@ Restart=always
 RestartSec=2
 # Puertos serie del rotor (dialout) y Bluetooth (bluetooth)
 SupplementaryGroups=dialout bluetooth
+# Las limitaciones de seguridad van aparte, en aprs-lora-plus-rotor.service.d/hardening.conf (se quitan borrandolo)
 
 [Install]
 WantedBy=multi-user.target

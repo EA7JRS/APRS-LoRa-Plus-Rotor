@@ -375,6 +375,7 @@ Modelos: **Pi 3B / 3B+, 4B / 400, 5 y Zero 2 W** (Bookworm o posterior). `instal
    ```
 3. Puertos: rotctld 4533, JSON 4534, WebUI 8080. Bluetooth: BLE para la app y SPP para el tracker. APRS por un TNC KISS (`aprs.kiss` = `tcp:IP:8001` del tracker o iGate en KISS, o `serial:/dev/ttyACM0:115200`).
 4. Registro: `journalctl -u aprs-lora-plus-rotor -f`.
+5. **Se recupera solo**: si una parte del programa (seguimiento del cielo, emisora, TLE, GPS, red…) falla por un error, se vuelve a lanzar sola a los pocos segundos y *Información* muestra la tarea y el error. Si el programa entero se cuelga, systemd lo reinicia a los 30 s (`WatchdogSec`). La posición de los motores paso a paso y la configuración se guardan forzando la escritura en la tarjeta (un corte de luz no las deja vacías); la configuración guarda además la versión anterior en `config.json.bak`, que se usa si la principal no se puede leer.
 
 **Sin controlador, con motores paso a paso** (Waveshare Stepper Motor HAT) y **GPS propio** (Uputronics GPS/RTC HAT):
 
@@ -413,6 +414,7 @@ Más detalles en [RASPBERRY_PI.md](RASPBERRY_PI.md) y [RASPBERRY_HATS.md](RASPBE
 - **Anemómetro en la caja** (`wind.anemoPin`, `wind.kmhPerHz`, `wind.pullup`): uno de cazoletas con ampolla reed (cierra el contacto al pasar el imán), entre un pin de la placa y masa. La caja cuenta los impulsos y cada segundo pasa a la protección el viento medio de 2 min y la racha (la mayor media de 3 s de los últimos 2 min); el tiempo de internet de la app deja de usarse. `kmhPerHz` = km/h por impulso por segundo: 2,4 en los de las estaciones baratas (Misol, Fine Offset, SparkFun), 3,62 en el Davis 6410; si no lo sabes, compáralo con otro anemómetro: *Datos de la caja* muestra los impulsos por segundo. Conexión en [HARDWARE.md](HARDWARE.md). Un cable cortado da 0 m/s: compruébalo de vez en cuando.
 - **PTT de la emisora**: apagado salvo `cat.ptt: true`; solo mientras se mantiene pulsado y con límite de tiempo (`cat.pttMaxS`).
 - **APRS**: lista de indicativos y, mejor, código TOTP. El contenido viaja sin cifrar, como piden las normas de radioaficionado.
+- **Raspberry / Linux**: el servicio corre como root (lo necesitan el Bluetooth, el GPIO y los puertos serie) pero encerrado por systemd (`hardening.conf`): no puede escribir en el sistema fuera de su configuración, `/var/lib/aprs-lora-plus-rotor` y `/opt`, ni cargar módulos del núcleo, cambiar el nombre del equipo o ganar privilegios. Si algo deja de funcionar con ello, se quita (ver [RASPBERRY_PI.md](RASPBERRY_PI.md#seguridad-del-servicio)).
 
 ## 16. Actualizaciones y LED
 

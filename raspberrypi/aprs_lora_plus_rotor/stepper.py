@@ -22,7 +22,7 @@ import os
 import threading
 import time
 
-from . import board, encoder, tmc2209
+from . import board, encoder, sysd, tmc2209
 from .protocols import (MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, MOVE_UP, ST_BUSY, ST_MOVING, ST_MOVING_AZ, ST_MOVING_DOWN,
                         ST_MOVING_EL, ST_MOVING_LEFT, ST_MOVING_RIGHT, ST_MOVING_UP, Rotor)
 
@@ -432,13 +432,11 @@ class StepperRotor(Rotor):
             return False
 
     def save(self):
+        """La posicion contada, forzada a la tarjeta (fsync): un corte de luz justo despues no deja el archivo
+        vacio. Sin copia .bak: una posicion vieja seria peor que «sin fijar» (NOPOS), que obliga a fijarla."""
         d = {n: round(a.deg, 3) for n, a in self.axes.items()}
         try:
-            os.makedirs(os.path.dirname(self.state_path) or ".", exist_ok=True)
-            tmp = self.state_path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(d, f)
-            os.replace(tmp, self.state_path)
+            sysd.atomic_write(self.state_path, json.dumps(d), backup=False)
         except OSError as e:
             log.warning("no se pudo guardar la posicion: %s", e)
 
@@ -652,6 +650,10 @@ class StepperRotor(Rotor):
 
     async def run(self):
         self.start()
+
+    def alive(self) -> bool:
+        """False si el hilo de pasos arranco y se ha parado sin que se lo pidieran (para el watchdog de systemd)."""
+        return self._quit or self._thread.ident is None or self._thread.is_alive()
 
     def close(self):
         self._quit = True

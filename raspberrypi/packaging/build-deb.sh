@@ -31,6 +31,7 @@ install -D -m 644 "$RPI/seatel_rotctld.py" "$STAGE/opt/aprs-lora-plus-rotor/seat
 install -D -m 644 "$RPI/ntpsec.conf" "$STAGE/opt/aprs-lora-plus-rotor/ntpsec.conf"
 # Servicio systemd
 install -D -m 644 "$RPI/aprs-lora-plus-rotor.service" "$STAGE/lib/systemd/system/aprs-lora-plus-rotor.service"
+install -D -m 644 "$RPI/hardening.conf" "$STAGE/lib/systemd/system/aprs-lora-plus-rotor.service.d/hardening.conf"
 # Documentacion minima
 install -D -m 644 "$REPO/README.md" "$STAGE/usr/share/doc/$PKG/README.md"
 

@@ -131,6 +131,10 @@ PUERTO=${PUERTO:-8080}
 titulo "Rotor · servicio"
 servicio "$SVC"
 U=$(systemctl show -p User --value "$SVC" 2>/dev/null); dato "corre como: ${U:-root}"
+W=$(systemctl show -p WatchdogUSec --value "$SVC" 2>/dev/null)
+case "$W" in ""|0|infinity) aviso "sin watchdog de systemd: reinstala con install.sh para que reinicie solo si se cuelga" ;; *) ok "watchdog de systemd: $W" ;; esac
+[ -f /etc/systemd/system/$SVC.service.d/hardening.conf ] || [ -f /lib/systemd/system/$SVC.service.d/hardening.conf ] \
+  && ok "limitaciones de seguridad puestas (hardening.conf)" || dato "sin limitaciones de seguridad (hardening.conf; NO_HARDEN=1 o instalación antigua)"
 R=$(systemctl show -p NRestarts --value "$SVC" 2>/dev/null); [ "${R:-0}" -gt 0 ] 2>/dev/null && aviso "se ha reiniciado solo $R veces desde que arrancó: journalctl -u $SVC -b --no-pager | grep -i -B5 traceback"
 for p in rotctld rigctld; do pgrep -x "$p" >/dev/null 2>&1 && dato "$p en marcha: $(pgrep -a -x "$p" | head -1 | cut -d' ' -f2- | cut -c1-90)"; done
 systemctl is-active gpsd >/dev/null 2>&1 && ok "gpsd en marcha" || dato "gpsd: parado o sin instalar (solo hace falta con GPS)"

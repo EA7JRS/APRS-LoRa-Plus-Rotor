@@ -804,6 +804,7 @@ const b=i.box||{};if(b.bat)add('Batería',(b.bat.pct!=null?b.bat.pct+' % · ':''
 if(b.imu)add('Inclinación',b.imu.roll+'° / '+b.imu.pitch+'°'+(b.imu.el!=null?' · el '+b.imu.el+'°':''));
 if(i.can)add('CAN',(i.can.state||'')+' · '+(i.can.kbps||'')+' kbps · '+(i.can.frames||0)+' tramas');
 if(i.lan)add('Red local',(i.lan.tcp?'TCP ok':'TCP —')+' · '+(i.lan.lines||0)+' líneas');
+if(i.tasks)for(const[k,v]of Object.entries(i.tasks))add('<span style="color:var(--warn,#ffb347)">⚠ Tarea '+sEsc(k)+'</span>',sEsc(v.err)+' · '+v.n+(v.n==1?' fallo':' fallos')+' · último '+new Date(v.t*1000).toLocaleTimeString()+' · se relanza sola');
 if(i.lim)add('Rango','AZ '+i.lim.minAz+'–'+i.lim.maxAz+'° · EL '+i.lim.minEl+'–'+i.lim.maxEl+'°');if(i.heap)add('Memoria libre',Math.round(i.heap/1024)+' KB');
 $('infoKv').innerHTML=R.map(([k,v])=>'<div class="k">'+k+'</div><div>'+v+'</div>').join('')}
 // ---- Antena de la Raspberry: perfiles, calibracion, Inmarsat, modelo de apuntado, StallGuard

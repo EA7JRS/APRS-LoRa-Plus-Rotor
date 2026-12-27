@@ -35,7 +35,7 @@ import sys
 import threading
 import time
 
-from . import __version__, antennas, astro, board, geo, sat, pointing, peak, drift, rigtools
+from . import __version__, antennas, astro, board, geo, sat, pointing, peak, drift, rigtools, sysd
 from .api import ApiHost, ApiSession, pos_event  # noqa: F401
 from .protocols import ST_BUSY, ST_MOVING
 from .aprs import AprsConfig, AprsControl, LORA_HEADER, parse_position, status_line
@@ -122,6 +122,9 @@ class Daemon(ApiHost):
         self.kiss_serial: SerialPort | None = None
         self.started = time.monotonic()
         self.stop_event = asyncio.Event()
+        self._tasks: dict[str, asyncio.Task] = {}          # tareas vigiladas (referencia: que no las recoja el GC)
+        self.task_errors: dict[str, dict] = {}             # el ultimo fallo de cada tarea, para Informacion
+        self.healthy = True                                # False = no avisar al watchdog de systemd (que reinicie)
         self.bt: Bluetooth | None = None
         self.cat = Cat(d["cat"]) if d["cat"]["type"] != "none" else None
         if self.cat and self.cat.beacons is not None:
@@ -155,7 +158,8 @@ class Daemon(ApiHost):
                 **({"rig": self.cat.proc.last_error or "ok"} if self.cat and self.cat.proc else {}),
                 **({"lan": self.lan.info()} if self.lan.info() else {}),
                 **({"gyro": self.gyro.info()} if self.gyro.info() else {}),
-                **self._traffic_info()}
+                **self._traffic_info(),
+                **({"tasks": {k: dict(v) for k, v in self.task_errors.items()}} if self.task_errors else {})}
 
     def _traffic_info(self) -> dict:
         x: dict = {}
@@ -968,20 +972,86 @@ class Daemon(ApiHost):
                 self.aprs_send(f"{base}:>{st} {a['comment']}")
             await asyncio.sleep(every)
 
+    # ---- tareas vigiladas -----------------------------------------------------------------------------------------------
+    RESTART_MIN, RESTART_MAX, STABLE_S = 2.0, 60.0, 120.0
+
+    def spawn(self, name: str, factory) -> asyncio.Task:
+        """Lanza factory() (una corrutina) vigilada: si falla con un error, lo apunta (log e Informacion) y la vuelve
+        a lanzar tras 2 s, 4 s ... hasta 60 s entre intentos (vuelve a 2 s si funciono 2 min seguidos). Si termina
+        sin error, se queda terminada."""
+        t = asyncio.create_task(self._supervise(name, factory), name=name)
+        self._tasks[name] = t
+        return t
+
+    async def _supervise(self, name: str, factory):
+        delay = self.RESTART_MIN
+        while True:
+            t0 = time.monotonic()
+            try:
+                await factory()
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                if time.monotonic() - t0 >= self.STABLE_S:
+                    delay = self.RESTART_MIN
+                n = self.task_errors.get(name, {}).get("n", 0) + 1
+                self.task_errors[name] = {"err": f"{type(e).__name__}: {e}"[:160], "t": int(time.time()), "n": n}
+                log.exception("tarea %s: fallo %d, se vuelve a lanzar en %.0f s", name, n, delay)
+                await asyncio.sleep(delay)
+                delay = min(self.RESTART_MAX, delay * 2.0)
+
+    def _loop_exception(self, loop, ctx):
+        """Errores de tareas sueltas (las que lanzan los modulos por su cuenta): al registro y a Informacion."""
+        e = ctx.get("exception")
+        task = ctx.get("task") or ctx.get("future")
+        name = task.get_name() if isinstance(task, asyncio.Task) else "asyncio"
+        if e is not None and not isinstance(e, asyncio.CancelledError):
+            n = self.task_errors.get(name, {}).get("n", 0) + 1
+            self.task_errors[name] = {"err": f"{type(e).__name__}: {e}"[:160], "t": int(time.time()), "n": n}
+        loop.default_exception_handler(ctx)
+
+    def health(self) -> str:
+        """'' si todo va; si no, el motivo (y el watchdog de systemd deja de recibir avisos: reinicia el servicio)."""
+        if isinstance(self.base, StepperRotor) and not self.base.alive():
+            return "hilo de los motores parado"
+        return ""
+
+    async def watchdog_loop(self):
+        """WATCHDOG=1 a systemd mientras el bucle principal responde y health() no da fallo. Si el programa se
+        cuelga (no se cae), systemd deja de oirlo y lo reinicia al pasar WatchdogSec."""
+        every = sysd.watchdog_interval()
+        if every is None:
+            return
+        log.info("watchdog de systemd: aviso cada %.0f s", every)
+        while True:
+            why = self.health()
+            if why:
+                if self.healthy:
+                    log.error("watchdog: %s; systemd reiniciara el servicio", why)
+                    sysd.notify("STATUS=" + why)
+                self.healthy = False
+            else:
+                self.healthy = True
+                sysd.notify("WATCHDOG=1")
+            await asyncio.sleep(every)
+
     # ---- arranque -------------------------------------------------------------------------------------------------------
     async def run(self):
         d = self.cfg.data
         if self.proc:
             self.proc.start()
-        asyncio.create_task(self.rotor.run())
-        asyncio.create_task(self.gps.run())
-        asyncio.create_task(self.lan.run())
-        asyncio.create_task(self.gyro.run())
-        asyncio.create_task(self.traffic.run())           # receptores AIS / ADS-B de la red (traffic.py)
-        asyncio.create_task(self.sky_loop())
-        asyncio.create_task(self.rig_loop())
-        asyncio.create_task(self.tle_loop())
-        asyncio.create_task(self.update_loop())
+        asyncio.get_running_loop().set_exception_handler(self._loop_exception)
+        self.spawn("rotor", self.rotor.run)
+        self.spawn("gps", self.gps.run)
+        self.spawn("lan", self.lan.run)
+        self.spawn("gyro", self.gyro.run)
+        self.spawn("traffic", self.traffic.run)           # receptores AIS / ADS-B de la red (traffic.py)
+        self.spawn("sky", self.sky_loop)
+        self.spawn("rig", self.rig_loop)
+        self.spawn("tle", self.tle_loop)
+        self.spawn("update", self.update_loop)
+        self.spawn("watchdog", self.watchdog_loop)
         net = d["net"]
         servers = []
         if net["rotctld"]:
@@ -989,18 +1059,18 @@ class Daemon(ApiHost):
             log.info("rotctld publico en el puerto %s", net["rotctldPort"])
         servers.append(await asyncio.start_server(self.api_client, "0.0.0.0", int(net["apiPort"])))
         if self.cat:
-            asyncio.create_task(self.cat.run())
+            self.spawn("cat", self.cat.run)
             if d["cat"]["server"]:
                 servers.append(await asyncio.start_server(self.cat.rigctld_client, "0.0.0.0", int(d["cat"]["serverPort"])))
                 log.info("rigctld de la emisora en el puerto %s", d["cat"]["serverPort"])
         if net["web"]:
             web = WebServer(self, int(net["webPort"]), net["webUser"], lambda: net["webPass"] or d["pin"])
             await web.start()
-        for sp in d["serialPorts"]:
-            asyncio.create_task(self.serial_server(sp))
+        for i, sp in enumerate(d["serialPorts"]):
+            self.spawn(f"serial{i}", lambda sp=sp: self.serial_server(sp))
         if d["aprs"]["enabled"]:
-            asyncio.create_task(self.aprs_link())
-            asyncio.create_task(self.aprs_beacon())
+            self.spawn("aprs", self.aprs_link)
+            self.spawn("beacon", self.aprs_beacon)
         if d["bt"]["ble"] or d["bt"]["spp"]:
             self.bt = Bluetooth(d["bt"], d["name"], self.rotor, self, ApiSession,
                                 lambda: make_server(int(d["bt"]["sppProto"])))
@@ -1008,8 +1078,12 @@ class Daemon(ApiHost):
                 await self.bt.start()
             except Exception as e:  # noqa: BLE001
                 log.error("Bluetooth: %s", e)
+        sysd.notify(f"READY=1\nSTATUS=APRS LoRa+ Rotor {__version__} en marcha")   # Type=notify: ya arrancado
         await self.stop_event.wait()
         log.info("parando")
+        sysd.notify("STOPPING=1")
+        for t in self._tasks.values():
+            t.cancel()
         for s in servers:
             s.close()
         if self.proc:

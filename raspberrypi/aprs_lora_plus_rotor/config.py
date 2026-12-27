@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 
 from .aprs import b32key
-from . import geo, stepper
+from . import geo, stepper, sysd
 
 from . import __version__ as VERSION
+
+log = logging.getLogger("config")
 MASK = "********"
 DEFAULT_PATH = "/etc/aprs-lora-plus-rotor/config.json"
 
@@ -271,10 +274,12 @@ class Config:
 
     def load(self) -> bool:
         try:
-            with open(self.path, encoding="utf-8") as f:
-                d = _merge(DEFAULTS, json.load(f))
+            raw, from_bak = sysd.read_json(self.path)        # roto tras un corte de luz: la copia .bak
         except FileNotFoundError:
             return False
+        if from_bak:
+            log.warning("%s no se puede leer: uso la copia %s.bak", self.path, self.path)
+        d = _merge(DEFAULTS, raw)
         err = validate(d)
         if err:
             raise ValueError(err)
@@ -282,12 +287,8 @@ class Config:
         return True
 
     def save(self):
-        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=1, ensure_ascii=False)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, self.path)
+        """Escrita entera y forzada a la tarjeta (fsync), con la version anterior en .bak (lleva el PIN: 0600)."""
+        sysd.atomic_write(self.path, json.dumps(self.data, indent=1, ensure_ascii=False), mode=0o600)
 
     def to_json(self, secrets: bool = True) -> str:
         d = copy.deepcopy(self.data)

@@ -348,6 +348,7 @@ Models: **Pi 3B / 3B+, 4B / 400, 5 and Zero 2 W** (Bookworm or later). `install.
    ```
 3. Ports: rotctld 4533, JSON 4534, WebUI 8080. Bluetooth: BLE for the app and SPP for the tracker. APRS through a KISS TNC (`aprs.kiss` = `tcp:IP:8001` for a tracker or iGate in KISS mode, or `serial:/dev/ttyACM0:115200`).
 4. Log: `journalctl -u aprs-lora-plus-rotor -f`.
+5. **Recovers by itself**: if one part of the program (sky tracking, radio, TLE, GPS, network…) fails with an error, it is restarted a few seconds later and *Información* shows the task and the error. If the whole program hangs, systemd restarts it after 30 s (`WatchdogSec`). The stepper motor position and the configuration are saved with the write forced to the card (a power cut does not leave them empty); the configuration also keeps the previous version in `config.json.bak`, used if the main file cannot be read.
 
 **No controller, with stepper motors** (Waveshare Stepper Motor HAT) and **its own GPS** (Uputronics GPS/RTC HAT):
 
@@ -385,6 +386,7 @@ More in [RASPBERRY_PI.md](RASPBERRY_PI.md) and [RASPBERRY_HATS.md](RASPBERRY_HAT
 - **Wind** (`wind`): `on` (off by default), `park` (gust in m/s to park, 15), `resume` (m/s to resume, 10), `hold` (minutes without strong gusts, 15). While parked the screen, WebUI and app show "WIND" and the wind, and the rotor rejects any movement (STOP and Park still work). Without new data it stays parked; *Borrar fallo* (clear fault) releases it by hand until the next strong gust. The data comes from the internet (the nearest weather station, every 15 min): it does not replace an anemometer on the tower.
 - **Anemometer on the box** (`wind.anemoPin`, `wind.kmhPerHz`, `wind.pullup`): a cup anemometer with a reed switch (closes as the magnet passes), between a board pin and ground. The box counts the pulses and every second feeds the protection with the 2-minute average wind and the gust (the highest 3-second average of the last 2 minutes); the app's internet weather is no longer used. `kmhPerHz` = km/h per pulse per second: 2.4 for cheap weather-station ones (Misol, Fine Offset, SparkFun), 3.62 for the Davis 6410; if unknown, compare it with another anemometer: the box data shows the pulses per second. Wiring in [HARDWARE.md](HARDWARE.md). A cut cable reads 0 m/s: check it now and then.
 - **Radio PTT**: off unless `cat.ptt: true`; only while held and with a time limit (`cat.pttMaxS`).
+- **Raspberry / Linux**: the service runs as root (Bluetooth, GPIO and serial ports need it) but sandboxed by systemd (`hardening.conf`): it cannot write to the system outside its configuration, `/var/lib/aprs-lora-plus-rotor` and `/opt`, load kernel modules, change the hostname or gain privileges. If something stops working because of it, remove it (see [RASPBERRY_PI.md](RASPBERRY_PI.md#seguridad-del-servicio)).
 - **APRS**: callsign list and, better, a TOTP code. The content travels unencrypted, as amateur radio rules require.
 
 ## 16. Updates and LED

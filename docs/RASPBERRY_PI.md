@@ -208,6 +208,30 @@ Comprueba con `bluetoothctl show` que el adaptador está encendido. En la Zero 2
 journalctl -u aprs-lora-plus-rotor -f
 ```
 
+## Si algo falla: se recupera solo
+
+- **Una parte del programa falla** (seguimiento del cielo, emisora, TLE, GPS, red local, puertos serie, APRS…): se vuelve a lanzar sola a los 2 s, y si sigue fallando espera cada vez más, hasta 60 s entre intentos. El error sale en el registro con su traza y en la WebUI, en *Información*, como «⚠ Tarea …» con cuántas veces ha fallado.
+- **El programa entero se cuelga** (no responde, pero no se cae): el servicio es `Type=notify` con `WatchdogSec=30`. El programa avisa a systemd cada 15 s; si deja de hacerlo, o si se para el hilo de los motores paso a paso, systemd lo reinicia. Se ve con `systemctl show -p WatchdogUSec,NRestarts aprs-lora-plus-rotor`.
+- **Corte de luz**: la configuración y la posición contada de los motores se escriben enteras y forzadas a la tarjeta (`fsync`), así que no quedan vacías ni a medias. La configuración guarda además la versión anterior en `/etc/aprs-lora-plus-rotor/config.json.bak` y se usa si la principal no se puede leer (sale un aviso en el registro). La posición de los motores no tiene copia a propósito: una posición vieja sería peor que «sin fijar» (`NOPOS`), que obliga a fijarla.
+
+## Seguridad del servicio
+
+El servicio corre como root, porque el Bluetooth (D-Bus de BlueZ), el GPIO de los motores, los puertos serie, el I2C y el CAN lo piden, pero encerrado por systemd con `/etc/systemd/system/aprs-lora-plus-rotor.service.d/hardening.conf` (lo pone `install.sh`; en el paquete .deb va en `/lib/systemd/system/aprs-lora-plus-rotor.service.d/`):
+
+- solo puede escribir en su configuración (`/etc/aprs-lora-plus-rotor`), en `/var/lib/aprs-lora-plus-rotor`, en `/opt` y en `/tmp`; `/usr`, `/boot` y el resto de `/etc` quedan de solo lectura;
+- no puede ganar privilegios (`NoNewPrivileges`), cargar módulos del núcleo, cambiar sus ajustes (`/proc/sys`, `/sys`) ni el nombre del equipo, crear espacios de nombres, usar tiempo real ni crear archivos con setuid.
+
+No se cierran `/tmp` (Navtex y Wefax dejan ahí la nota de que tienen el SDRplay), `/home` (instalaciones antiguas con el código ahí) ni `/dev`.
+
+Si algo deja de funcionar con esto, quítalo como root (o con `sudo`) y cuéntalo para ajustarlo:
+
+```sh
+sudo rm /etc/systemd/system/aprs-lora-plus-rotor.service.d/hardening.conf
+sudo systemctl daemon-reload && sudo systemctl restart aprs-lora-plus-rotor
+```
+
+Para que las actualizaciones no lo vuelvan a poner, instala con `NO_HARDEN=1` (como tu usuario normal, con `sudo`): `NO_HARDEN=1 sudo sh raspberrypi/install.sh`. `comprobar.sh` dice si está puesto y si hay watchdog.
+
 ## Probar sin Raspberry
 
 ```sh
