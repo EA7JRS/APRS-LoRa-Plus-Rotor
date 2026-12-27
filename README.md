@@ -1,4 +1,4 @@
-<p align="center"><a href="https://ea7jrs.github.io/APRS-LoRa-Plus/"><img src="docs/img/aprs-lora-plus-banner.jpg" alt="APRS LoRa+ · Tracker · APRS · Map · Alerts" width="100%"></a></p>
+<p align="center"><a href="https://aprsloraplus.com/"><img src="docs/img/aprs-lora-plus-banner.jpg" alt="APRS LoRa+ · Tracker · APRS · Map · Alerts" width="100%"></a></p>
 
 # APRS LoRa+ Rotor
 
@@ -83,6 +83,7 @@ Capturas de la **versión 5.5.5** generadas en el PC con `firmware/test_host/lcd
 | NMEA 2000 por CAN (rumbo, viento, posición y hora del barco; solo escucha) | — | — | — | — | ✔ | — | — | — |
 | GPS propio con PPS y reloj (Uputronics GPS/RTC HAT) | — | — | — | — | — | — | — | ✔ |
 | GPS u-blox propio por un conector (NMEA por UART), con filtro de equipo parado y static hold (m8 / m10 / x20) | ✔ | ✔ | ✔ | ✔ | ✔ | — | — | ✔ (Uputronics) |
+| Se recupera sola: tareas que fallan se relanzan (aviso en *Información*), watchdog de systemd, guardado a prueba de cortes de luz, servicio encerrado (`hardening.conf`) | — | — | — | — | — | — | — | ✔ |
 | Actualización por la WebUI | placas de 8 MB | ✔ | ✔ | ✔ | ✔ | ✔ | — | ✔ (tarjeta «Actualización»: buscar, avisar, manual o automática con franja horaria; o `git pull` + `install.sh`) |
 
 > **Funciones nuevas** (cielo, satélites con transpondedores, modelo de apuntado): solo en la ESP32-C5 y las ESP32-S3 de 16 MB con pantalla, y en la Raspberry Pi. El ESP32 de 4 MB y la Pico 2 / 2 W se quedan con lo que tienen (poca memoria).
@@ -91,11 +92,13 @@ Capturas de la **versión 5.5.5** generadas en el PC con `firmware/test_host/lcd
 
 ## Versión
 
-Todos los repositorios del proyecto llevan **el mismo número de versión**: el rotor es la **5.5.5**, como el tracker APRS LoRa+. Se publican juntos.
+Todos los repositorios del proyecto llevan **el mismo número de versión**: el rotor es la **5.5.13**, como el tracker APRS LoRa+ y el iGate / digipeater (del 5.5.6 al 5.5.12 el rotor no se publicó). Notas: [docs/releases/v5.5.13.md](docs/releases/v5.5.13.md); historial completo en [CHANGELOG.md](CHANGELOG.md).
+
+**Novedades de la 5.5.13** (casi todo en la caja Raspberry Pi / Linux): se recupera sola (las partes que fallan se relanzan y systemd la reinicia si se cuelga), guarda la configuración y la posición a prueba de cortes de luz, el servicio va encerrado por systemd, la WebUI tiene la tarjeta **Actualización** (buscar, avisar, manual o automática con franja horaria) y la cabecera como Navtex y Wefax, `comprobar.sh` repasa la instalación, y se corrige el anuncio Bluetooth (BLE) que BlueZ no podía leer. La web del proyecto pasa a **aprsloraplus.com**.
 
 ## Instalar
 
-**Instalador web** (Chrome o Edge, placa por USB): https://ea7jrs.github.io/APRS-LoRa-Plus/install/ → elige **Rotor** y tu placa. ESP32, ESP32-S3 y ESP32-C5 se instalan desde el navegador; para la Pico 2 / Pico 2 W descarga el `.uf2` y cópialo a la unidad que aparece al conectarla con BOOTSEL pulsado. El instalador reconoce la placa conectada y su versión (pregunta `APRS-INFO?` por USB).
+**Instalador web** (Chrome o Edge, placa por USB): https://aprsloraplus.com/install/ → elige **Rotor** y tu placa. ESP32, ESP32-S3 y ESP32-C5 se instalan desde el navegador; para la Pico 2 / Pico 2 W descarga el `.uf2` y cópialo a la unidad que aparece al conectarla con BOOTSEL pulsado. El instalador reconoce la placa conectada y su versión (pregunta `APRS-INFO?` por USB).
 
 ## Firmware (ESP32, ESP32-S3, ESP32-C5, Pico 2)
 

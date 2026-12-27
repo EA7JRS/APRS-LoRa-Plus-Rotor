@@ -5,7 +5,7 @@
 
 #pragma once
 // Actualizar el firmware desde la red (WebUI > Avanzado > Buscar actualización, orden «fw»): lee
-// https://ea7jrs.github.io/APRS-LoRa-Plus/rotor/ota/<placa>.json (lo publica la release con el instalador web), baja el
+// https://aprsloraplus.com/rotor/ota/<placa>.json (lo publica la release con el instalador web), baja el
 // firmware.bin, comprueba tamaño y SHA-256, lo graba en la otra ranura y reinicia. En una tarea aparte: el rotor sigue
 // atendido mientras baja (se para al empezar a grabar).
 #include <Arduino.h>

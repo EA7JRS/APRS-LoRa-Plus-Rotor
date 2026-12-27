@@ -2,8 +2,11 @@
 
 Mismo número de versión en todos los repositorios del proyecto (tracker, rotor, app, gateway).
 
-## Sin publicar
+## 5.5.13
 
+Mismo número que el tracker APRS LoRa+ y el iGate / digipeater (del 5.5.6 al 5.5.12 el rotor no se publicó). Casi todo es de la caja en Raspberry Pi / Linux; las placas ESP32 y Pico cambian de número, buscan las actualizaciones en **aprsloraplus.com** (el dominio nuevo de la web del proyecto; el antiguo sigue redirigiendo) y llevan la WebUI al día. Notas: [docs/releases/v5.5.13.md](docs/releases/v5.5.13.md).
+
+- **Web del proyecto en aprsloraplus.com** (instalador web, actualizaciones de las placas, enlaces de la WebUI, la pantalla y los documentos); `ea7jrs.github.io/APRS-LoRa-Plus` lleva allí.
 - **Raspberry / Linux: el programa se recupera solo.** Las partes que corren a la vez (seguimiento del cielo, emisora, TLE, GPS, red local, giroscopios, tráfico AIS / ADS-B, puertos serie, APRS, actualización) se lanzaban sin vigilancia: si una fallaba por un error, se paraba en silencio y el resto seguía (por ejemplo, la WebUI decía «siguiendo» y el rotor no se movía) hasta reiniciar. Ahora se vuelven a lanzar solas (2 s, y cada vez más tarde hasta 60 s) y *Información* muestra «⚠ Tarea …» con el error y cuántas veces ha fallado.
 - **Raspberry / Linux: watchdog de systemd.** El servicio pasa a `Type=notify` con `WatchdogSec=30`: el programa dice cuándo ha arrancado y avisa cada 15 s; si se cuelga sin caerse, o se para el hilo de los motores paso a paso, systemd lo reinicia.
 - **Raspberry / Linux: guardado a prueba de cortes de luz.** La configuración y la posición de los motores se escriben forzadas a la tarjeta (`fsync` del archivo y de la carpeta); la configuración guarda la versión anterior en `config.json.bak` y la usa si la principal está rota.

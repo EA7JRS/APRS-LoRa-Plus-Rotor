@@ -1,6 +1,6 @@
 # APRS LoRa+ Rotor — User manual
 
-*Version 5.5.5 · © 2026 Manuel - EA7JRS · GPL-3.0-or-later · [Español](MANUAL_ES.md) · [Quick start](QUICKSTART_EN.md)*
+*Version 5.5.13 · © 2026 Manuel - EA7JRS · GPL-3.0-or-later · [Español](MANUAL_ES.md) · [Quick start](QUICKSTART_EN.md)*
 
 The WebUI and the touch screen are in Spanish; their labels are given here as they appear, with the English meaning in brackets.
 
@@ -69,7 +69,7 @@ PlatformIO environments: `esp32dev`, `esp32s3`, `waveshare_c5_lcd35`, `waveshare
 
 ### Web installer (recommended)
 
-1. Open **https://ea7jrs.github.io/APRS-LoRa-Plus/install/** in Chrome or Edge (they have Web Serial).
+1. Open **https://aprsloraplus.com/install/** in Chrome or Edge (they have Web Serial).
 2. Choose **Rotor** and your board, plug it in by USB and press **Install**. The installer recognises the connected board and the version it runs.
 3. **Pico 2 / Pico 2 W**: download the `.uf2` file, plug the board in with **BOOTSEL** held down and copy the file to the drive that appears.
 

@@ -21,7 +21,7 @@
 #include "services.h"
 
 #ifndef ROTOR_OTA_BASE
-    #define ROTOR_OTA_BASE "https://ea7jrs.github.io/APRS-LoRa-Plus/rotor/"   // el instalador web (GitHub Pages del tracker)
+    #define ROTOR_OTA_BASE "https://aprsloraplus.com/rotor/"   // el instalador web (GitHub Pages del tracker, dominio propio)
 #endif
 
 namespace FwUpd {

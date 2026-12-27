@@ -1,6 +1,6 @@
 # APRS LoRa+ Rotor — Quick start guide
 
-*Version 5.5.5 · © 2026 Manuel - EA7JRS · [Español](QUICKSTART_ES.md) · Full manual: [MANUAL_EN.md](MANUAL_EN.md)*
+*Version 5.5.13 · © 2026 Manuel - EA7JRS · [Español](QUICKSTART_ES.md) · Full manual: [MANUAL_EN.md](MANUAL_EN.md)*
 
 Hamlib-compatible antenna rotor controller. It is driven by the APRS LoRa+ tracker, the APRS LoRa+ Android app, its own touch screen (Waveshare boards) and any Hamlib program (GPredict, Look4Sat, PstRotator…).
 
@@ -19,7 +19,7 @@ Hamlib-compatible antenna rotor controller. It is driven by the APRS LoRa+ track
 
 ## 2. Install the firmware
 
-1. Open **https://ea7jrs.github.io/APRS-LoRa-Plus/install/** in Chrome or Edge.
+1. Open **https://aprsloraplus.com/install/** in Chrome or Edge.
 2. Choose **Rotor**, plug the board in by USB and press **Install**.
 3. Pico 2: download the `.uf2`, hold **BOOTSEL** while plugging it in and copy the file to the drive that appears.
 

@@ -1566,7 +1566,7 @@ namespace Lcd {
             auto para = [&](const std::string& txt, uint16_t c) { for (const std::string& l : wrap(S, txt, aw)) lines.push_back({l, c}); };
             para("APRS LoRa+ Rotor " + s.ver, FG);
             para("© 2026 Manuel - EA7JRS", FG);
-            para("ea7jrs.github.io/APRS-LoRa-Plus", ACC);
+            para("aprsloraplus.com", ACC);
             para("paypal.me/ea7jrs", ACC);
             para("GPL-3.0-or-later", MUT);                                               // fuentes DejaVu: NOTICE_FONTS.md
             const int textH = (int)lines.size() * lh;
